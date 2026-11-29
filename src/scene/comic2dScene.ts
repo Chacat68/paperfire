@@ -445,10 +445,10 @@ export function createComic2DScene(
   // 缓存 HUD / 底部操作台 / 气泡尺寸，避免 60fps 主循环中每帧触发布局重排（Forced Reflow）
   const layoutCache = {
     deckTop: 640,
-    topSafeHotspot: 92,
-    topSafeBubble: 112,
-    bubbleW: 360,
-    bubbleH: 136
+    topSafeHotspot: 96,
+    topSafeBubble: 118,
+    bubbleW: 400,
+    bubbleH: 216
   };
 
   function measureLayout() {
@@ -1121,7 +1121,12 @@ export function createComic2DScene(
             sbCueEl.hidden = !dialogue.cue;
           }
           if (sbLineEl) renderRichBubbleLine(sbLineEl, dialogue.line);
-          if (sbFootEl) sbFootEl.hidden = dialogue.finished;
+          if (sbFootEl) {
+            sbFootEl.textContent = dialogue.finished
+              ? '讲述完毕 · 请在下方选择处理方式'
+              : '点击气泡或按 1 继续听下去 ›';
+            sbFootEl.classList.toggle('done', dialogue.finished);
+          }
           bubbleEl.hidden = false;
           bubbleEl.classList.remove('pop');
           void bubbleEl.offsetWidth;

@@ -495,6 +495,23 @@ export function buildSiteMoves(state: GameState): ActionOption[] {
           has('vir_tactic') ? '已无视腹语定局' : ''
         );
       }
+      if (order.id === 'n_vir_drowned_student') {
+        return siteAction(
+          'vir-paper-boat',
+          '奇策 · 改扎乌篷纸船贴镇水符',
+          '零消耗 · 局面 −2 · 阴气 −1 · 额外 +6 纸火点（看破溺亡水厄，以船代马送归）',
+          () => {
+            state.h = Math.max(0, state.h - 1);
+            state.pts += 6;
+            recordStep(
+              'vir_tactic',
+              '你搁下白纸马，亲手糊出一叶乌篷纸船贴上镇水符轻声道：「姑娘，桥下水冷，马过不去，坐船回家吧。」女学生愣了一瞬，湿冷怨气骤然化作暖雾，低声致谢（局面 −2，阴气 −1，纸火点 +6）！',
+              2
+            );
+          },
+          has('vir_tactic') ? '乌篷纸船已备妥' : ''
+        );
+      }
       return null;
     })();
     moves = [

@@ -106,6 +106,7 @@ export function makeActionButton(
     .join(' ');
   button.dataset.action = move.id;
   button.disabled = Boolean(move.reason);
+  button.title = move.reason ? `${move.reason} · ${move.detail}` : move.detail;
 
   if (key) {
     const shortcut = document.createElement('kbd');
@@ -163,6 +164,7 @@ function makeOrderCard(
     .join(' ');
   button.dataset.action = move.id;
   button.disabled = Boolean(move.reason);
+  button.title = move.reason ? `${move.reason} · ${move.detail}` : move.detail;
 
   if (key) {
     button.dataset.key = key;
@@ -223,21 +225,36 @@ export function renderStage(
   stageEl: HTMLElement,
   state: GameState,
   screen: StageView,
-  isSceneInteractive: boolean,
+  _isSceneInteractive: boolean,
   onHighlight: (actionId: string, active: boolean) => void
 ): Map<string, ActionOption> {
   const nighttime = isNightPhase(state.phase);
   const inSite = state.phase === 'site';
-  const focused = inSite && isSceneInteractive;
-  const locked = focused ? screen.moves.filter((m) => Boolean(m.reason)) : [];
-  const available = focused ? screen.moves.filter((m) => !m.reason) : screen.moves;
-
-  const hasCards = available.some((m) => m.presentation === 'card' && m.card);
-  const cardMoves = available.filter((m) => m.presentation === 'card' && m.card);
-  const controlMoves = available.filter((m) => m.presentation === 'control');
-  const normalMoves = available.filter((m) => m.presentation !== 'card' && m.presentation !== 'control');
-
+  const isOutcomePhase = state.phase === 'end' || state.phase === 'bad_end';
   const inStreet = state.phase === 'day' && state.dayTab === 'street';
+
+  // 统一所有阶段进入固定三段式外框：顶栏(36px) + 主交互区(左主槽+右固定196px控制槽) + 底栏常驻反馈(24px)
+  const siteControlIds = new Set(['press', 'flee']);
+  const availableMoves = screen.moves.filter((m) => !m.reason);
+  const lockedMoves = screen.moves.filter((m) => Boolean(m.reason));
+  const orderedMoves = inSite ? [...availableMoves, ...lockedMoves] : screen.moves;
+
+  const cardMoves = orderedMoves.filter((m) => m.presentation === 'card' && m.card);
+  const hasCards = cardMoves.length > 0;
+  const controlMoves = isOutcomePhase
+    ? orderedMoves
+    : inSite
+      ? orderedMoves.filter((m) => siteControlIds.has(m.id))
+      : orderedMoves.filter((m) => m.presentation === 'control');
+  const normalMoves = isOutcomePhase
+    ? []
+    : orderedMoves.filter(
+        (m) =>
+          m.presentation !== 'card' &&
+          m.presentation !== 'control' &&
+          !(inSite && siteControlIds.has(m.id))
+      );
+
   const stampChar =
     state.phase === 'bad_end'
       ? '终'
@@ -254,118 +271,113 @@ export function renderStage(
                 : '阳';
 
   const hasDialogue = Boolean(screen.dialogue);
-  const compactMode = hasCards || state.phase === 'day' || state.phase === 'board' || state.phase === 'settle';
   const showCounterSystemBtn =
     (!hasDialogue || inStreet) && (state.phase === 'day' || state.phase === 'board' || state.phase === 'settle');
 
-  if (compactMode) {
-    const isTrapAlertNotice = Boolean(
-      screen.notice &&
-        (screen.notice.includes('系统侦测警示') ||
-          screen.notice.includes('听声辨影') ||
-          screen.notice.includes('识破破绽'))
-    );
-    const tipText = !inSite
-      ? screen.dialogue && !inStreet
+  const isTrapAlertNotice = Boolean(
+    screen.notice &&
+      (screen.notice.includes('系统侦测警示') ||
+        screen.notice.includes('听声辨影') ||
+        screen.notice.includes('识破破绽'))
+  );
+
+  const tipText = isOutcomePhase
+    ? screen.notice ?? ''
+    : inSite
+      ? screen.description
+      : screen.dialogue && !inStreet
         ? screen.dialogue.finished
           ? isTrapAlertNotice
             ? screen.notice!
             : screen.dialogue.summaryNote ?? screen.notice ?? ''
           : `${screen.dialogue.speaker}讲述中（${screen.dialogue.step}/${screen.dialogue.total}），点气泡或按 1 继续`
-        : screen.notice ?? ''
+        : screen.notice ?? '';
+
+  const defaultHint = inSite
+    ? '按 1–9 施展仪轨/道具 · 局面归零后方可交付'
+    : inStreet
+      ? '按 ←/→ 或 A/D 巡街 · G 返回纸扎铺 · S 纸火系统'
+      : isOutcomePhase
+        ? '可回溯至今日清晨重整，或翻开卷宗切换起局'
+        : '按 1–9 快捷行动 · L 账本 · R 人物卷 · S 纸火系统';
+
+  const fbText =
+    isOutcomePhase
+      ? defaultHint
+      : inSite
+        ? state.message || defaultHint
+        : (!hasDialogue || inStreet) && state.message && state.message !== tipText && state.phase !== 'settle'
+          ? state.message
+          : defaultHint;
+
+  const badgeRightText = inSite
+    ? `可用 ${availableMoves.length} · 锁定 ${lockedMoves.length}`
+    : isOutcomePhase
+      ? `第 ${state.day}/${state.maxDay} 日`
       : '';
-    const hasControlCol = controlMoves.length > 0 || showCounterSystemBtn;
 
-    stageEl.innerHTML = `<div class="deck-shell">
-      <div class="deck-bar">
-        <div class="deck-bar-left">
-          <span class="phase-stamp${inSite ? ' site' : inStreet ? ' street' : ''}" aria-hidden="true">${stampChar}</span>
-          <h2 id="stage-title" tabindex="-1"></h2>
-          <p id="stage-description" class="deck-tip${isTrapAlertNotice && screen.dialogue?.finished ? ' alert-tip' : ''}"></p>
-        </div>
-        <div class="deck-bar-right"></div>
+  stageEl.innerHTML = `<div class="deck-shell">
+    <div class="deck-bar">
+      <div class="deck-bar-left">
+        <span class="phase-stamp${inSite ? ' site' : inStreet ? ' street' : ''}" aria-hidden="true">${stampChar}</span>
+        <h2 id="stage-title" tabindex="-1"></h2>
+        <p id="stage-description" class="deck-tip${isTrapAlertNotice && screen.dialogue?.finished ? ' alert-tip' : ''}"></p>
       </div>
-      <div class="deck-main${hasControlCol ? ' with-controls' : ''}" id="actions">
-        ${hasCards ? '<div class="card-hand" id="card-hand"></div>' : '<div class="actions" id="normal-actions"></div>'}
-        ${hasControlCol ? '<div class="deck-controls" id="deck-controls"></div>' : ''}
+      ${badgeRightText ? `<span class="deck-bar-badge">${badgeRightText}</span>` : ''}
+    </div>
+    <div class="deck-main with-controls" id="actions">
+      <div class="deck-primary" id="deck-primary">
+        ${
+          isOutcomePhase
+            ? '<div class="outcome-panel" id="outcome-panel"></div>'
+            : hasCards
+              ? '<div class="card-hand" id="card-hand"></div>'
+              : '<div class="actions" id="normal-actions"></div>'
+        }
       </div>
-      <p id="feedback" class="feedback deck-feedback" role="status" tabindex="-1"></p>
-    </div>`;
+      <div class="deck-controls" id="deck-controls"></div>
+    </div>
+    <p id="feedback" class="feedback deck-feedback${fbText === defaultHint ? ' muted' : ''}" role="status" tabindex="-1"></p>
+  </div>`;
 
-    const titleEl = stageEl.querySelector<HTMLElement>('#stage-title')!;
-    const descEl = stageEl.querySelector<HTMLElement>('#stage-description')!;
-    const fbEl = stageEl.querySelector<HTMLElement>('#feedback')!;
-    titleEl.textContent = screen.title;
-    descEl.textContent = tipText;
-    descEl.hidden = !tipText;
-    if ((!hasDialogue || inStreet) && state.message && state.message !== tipText && state.phase !== 'settle') {
-      fbEl.textContent = state.message;
-    }
+  const titleEl = stageEl.querySelector<HTMLElement>('#stage-title')!;
+  const descEl = stageEl.querySelector<HTMLElement>('#stage-description')!;
+  const fbEl = stageEl.querySelector<HTMLElement>('#feedback')!;
+  titleEl.textContent = screen.title;
+  descEl.textContent = tipText;
+  descEl.hidden = !tipText;
+  fbEl.textContent = fbText;
 
-    let shortcut = 0;
-    if (hasCards) {
-      const handEl = stageEl.querySelector<HTMLElement>('#card-hand')!;
-      handEl.replaceChildren(
-        ...cardMoves.map((move) => makeOrderCard(move, move.reason ? '' : String(++shortcut), onHighlight))
-      );
-    } else {
-      const normalEl = stageEl.querySelector<HTMLElement>('#normal-actions')!;
-      normalEl.classList.toggle('single-col', normalMoves.length === 1);
-      normalEl.replaceChildren(
-        ...normalMoves.map((move) => makeActionButton(move, move.reason ? '' : String(++shortcut), onHighlight))
-      );
-    }
-
-    const ctrlEl = stageEl.querySelector<HTMLElement>('#deck-controls');
-    if (ctrlEl) {
-      const ctrlNodes: HTMLElement[] = [];
-      if (showCounterSystemBtn) {
-        ctrlNodes.push(makeSystemExchangeButton(state));
-      }
-      ctrlNodes.push(
-        ...controlMoves.map((move) => makeActionButton(move, move.reason ? '' : String(++shortcut), onHighlight))
-      );
-      ctrlEl.replaceChildren(...ctrlNodes);
-    }
-  } else {
-    // 履约现场 / 结局 / 坏结局：保持左右剧场分栏
-    stageEl.innerHTML = `<div class="stage-grid">
-      <div class="story">
-        <div class="nameplate">
-          <span class="phase-stamp${inSite ? ' site' : ''}" aria-hidden="true">${stampChar}</span>
-          <h2 id="stage-title" tabindex="-1"></h2>
-        </div>
-        <p id="stage-description" class="lede"></p>
-        ${!inSite && screen.notice ? `<p class="notice">${screen.notice}</p>` : ''}
-        <p id="feedback" class="feedback" role="status" tabindex="-1"></p>
-      </div>
-      <div class="commands">
-        <div class="actions${available.length === 1 ? ' single-col' : ''}" id="actions"></div>
-        ${locked.length ? `<details class="locked-moves"><summary>暂不可用的动作（${locked.length}）</summary><div class="actions" id="locked-actions"></div></details>` : ''}
-      </div>
-    </div>`;
-
-    const titleEl = stageEl.querySelector<HTMLElement>('#stage-title')!;
-    const descEl = stageEl.querySelector<HTMLElement>('#stage-description')!;
-    const fbEl = stageEl.querySelector<HTMLElement>('#feedback')!;
-    titleEl.textContent = screen.title;
-    descEl.textContent = screen.description;
-    if (state.phase !== 'end') {
-      fbEl.textContent = state.message;
-    }
-
-    let shortcut = 0;
-    const actionsEl = stageEl.querySelector<HTMLElement>('#actions')!;
-    const actionNodes: HTMLElement[] = available.map((move) =>
-      makeActionButton(move, move.reason ? '' : String(++shortcut), onHighlight)
+  let shortcut = 0;
+  if (isOutcomePhase) {
+    const outEl = stageEl.querySelector<HTMLElement>('#outcome-panel')!;
+    const p = document.createElement('p');
+    p.className = 'lede';
+    p.textContent = screen.description;
+    outEl.replaceChildren(p);
+  } else if (hasCards) {
+    const handEl = stageEl.querySelector<HTMLElement>('#card-hand')!;
+    handEl.replaceChildren(
+      ...cardMoves.map((move) => makeOrderCard(move, move.reason ? '' : String(++shortcut), onHighlight))
     );
-    actionsEl.replaceChildren(...actionNodes);
-
-    const lockedEl = stageEl.querySelector<HTMLElement>('#locked-actions');
-    if (lockedEl) {
-      lockedEl.replaceChildren(...locked.map((move) => makeActionButton(move, '', onHighlight)));
-    }
+  } else {
+    const normalEl = stageEl.querySelector<HTMLElement>('#normal-actions')!;
+    normalEl.classList.toggle('single-col', normalMoves.length === 1);
+    normalEl.classList.toggle('triple-col', normalMoves.length >= 5);
+    normalEl.replaceChildren(
+      ...normalMoves.map((move) => makeActionButton(move, move.reason ? '' : String(++shortcut), onHighlight))
+    );
   }
+
+  const ctrlEl = stageEl.querySelector<HTMLElement>('#deck-controls')!;
+  const ctrlNodes: HTMLElement[] = [];
+  if (showCounterSystemBtn) {
+    ctrlNodes.push(makeSystemExchangeButton(state));
+  }
+  ctrlNodes.push(
+    ...controlMoves.map((move) => makeActionButton(move, move.reason ? '' : String(++shortcut), onHighlight))
+  );
+  ctrlEl.replaceChildren(...ctrlNodes);
 
   return new Map(screen.moves.map((m) => [m.id, m]));
 }

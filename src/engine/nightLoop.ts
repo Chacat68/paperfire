@@ -5,8 +5,15 @@ import {
   getNightOrderById,
   getScheduledNightOrder
 } from '../data/night';
-import { buildDailyQuests, FAVOR_CARDS } from '../data/systemShop';
-import type { ActionOption, CardIconKind, GameState, NightOrderDef, NightOutcome } from '../data/types';
+import { buildDailyQuests, DIARY_PAGES, FAVOR_CARDS } from '../data/systemShop';
+import type {
+  ActionOption,
+  CardIconKind,
+  GameState,
+  InspectionToolId,
+  NightOrderDef,
+  NightOutcome
+} from '../data/types';
 import { DAY_DURATION_SEC, hasSkill, hasToken, markCharacterMet, note, recordVisit, refreshDayOrders } from './state';
 import { snapshotDayStart, syncAndClaimDailyQuests } from './systemEngine';
 
@@ -42,6 +49,8 @@ function pickNightOrderIcon(order: NightOrderDef): CardIconKind {
       return 'opera';
     case 'puppet_twins':
       return 'doll';
+    case 'drowned_student':
+      return 'umbrella';
     default:
       return 'lantern';
   }
@@ -68,9 +77,14 @@ export function computeThreatBreakdown(state: GameState, order: NightOrderDef): 
   const eyeBonus = hasSkill(state, 'sight_eye') ? 1 : 0;
   const maskBonus =
     order.id === 'n15_final_ledger' && state.tokens.some((t) => t.id === 'opera_mask_jade') ? 1 : 0;
+  const oarBonus =
+    (order.id === 'n12_drowned_ferry' || order.id === 'n_vir_drowned_student') &&
+    hasToken(state, 'bridge_lantern_oar')
+      ? 1
+      : 0;
   const threat = Math.max(
     1,
-    Math.min(5, order.risk + yinBonus + proxyBonus + handleBonus - bellBonus - eyeBonus - maskBonus)
+    Math.min(5, order.risk + yinBonus + proxyBonus + handleBonus - bellBonus - eyeBonus - maskBonus - oarBonus)
   );
 
   const parts: string[] = [`基础 ${order.risk}`];
@@ -80,6 +94,7 @@ export function computeThreatBreakdown(state: GameState, order: NightOrderDef): 
   if (bellBonus > 0) parts.push(`铜铃 −${bellBonus}`);
   if (eyeBonus > 0) parts.push(`法眼 −${eyeBonus}`);
   if (maskBonus > 0) parts.push(`残玉 −${maskBonus}`);
+  if (oarBonus > 0) parts.push(`船桨 −${oarBonus}`);
 
   return { threat, parts };
 }
@@ -131,6 +146,25 @@ export function settleNight(state: GameState, result: NightOutcome): void {
     if (order.favorCardReward && !state.favorCards.includes(order.favorCardReward)) {
       state.favorCards.push(order.favorCardReward);
       extraText += ` 获得人情卡「${FAVOR_CARDS[order.favorCardReward].name}」。`;
+    }
+    // 关键里程碑夜自然拾得前任老板日记残页（推进 4 阶段暗线）
+    const milestoneDiaryMap: Record<number, string> = {
+      3: 'diary_1',
+      5: 'diary_2',
+      6: 'diary_3',
+      10: 'diary_4',
+      13: 'diary_5'
+    };
+    const autoDiaryId = milestoneDiaryMap[state.day];
+    if (autoDiaryId) {
+      state.diaryPageIds ??= [];
+      if (!state.diaryPageIds.includes(autoDiaryId)) {
+        state.diaryPageIds.push(autoDiaryId);
+        const diaryDef = DIARY_PAGES.find((p) => p.id === autoDiaryId);
+        if (diaryDef) {
+          extraText += ` 柜角暗格松动，拾得《${diaryDef.title}》！`;
+        }
+      }
     }
     recordVisit(state, {
       day: state.day,
@@ -415,6 +449,12 @@ export function dawn(state: GameState): void {
     state.h = Math.max(0, state.h - 1);
   }
 
+  // 南桥乌篷船桨（溺死女学生信物）被动：晨雾拂净柜台，每日天亮洁净 +1
+  const oarTriggered = hasToken(state, 'bridge_lantern_oar');
+  if (oarTriggered) {
+    state.c += 1;
+  }
+
   // 生存口粮消耗（P0 #5）
   let starveNote = '';
   if (state.ration >= 1) {
@@ -449,6 +489,8 @@ export function dawn(state: GameState): void {
   state.selectedNightOrderId = null;
   state.todayNightOrders = [];
   state.rejectedNightOrderIds = [];
+  state.inspectedNightOrderIds = {};
+  state.nightToolUsesToday = 0;
   state.dialogueStep = 0;
   state.listenedOrderIds = [];
   state.deposit = 0;
@@ -510,6 +552,9 @@ export function dawn(state: GameState): void {
   if (elegyTriggered) {
     note(state, '【断弦红丝谱】晨雾散尽前隐约响起一节安魂琴音，替铺面涤荡阴气 −1。');
   }
+  if (oarTriggered) {
+    note(state, '【南桥乌篷船桨】门外江雾尽散，铺台微露水汽清新（洁净 +1）。');
+  }
 
   if (starveNote) {
     note(state, starveNote);
@@ -517,6 +562,55 @@ export function dawn(state: GameState): void {
 
   refreshDayOrders(state);
   snapshotDayStart(state);
+}
+
+export const MAX_NIGHT_TOOL_USES = 2;
+
+export function buildInspectionText(order: NightOrderDef, toolId: InspectionToolId): string {
+  if (toolId === 'red_thread') {
+    if (order.inspection?.redThread) return `【红线墨斗】${order.inspection.redThread}`;
+    if (order.isTrap) {
+      return `【红线墨斗 · 崩断示警】朱砂红线刚弹过门槛竟在半空「崩」然寸断！门外「${order.client}」并非守规夜客，实乃诱杀邪祟！`;
+    }
+    return `【红线墨斗 · 紧绷不颤】朱砂红线自门框弹直微颤却寸丝未断——「${order.client}」虽带阴气，却在永安正册之中，非诱杀陷阱。`;
+  }
+  if (order.inspection?.bronzeMirror) return `【破旧铜镜】${order.inspection.bronzeMirror}`;
+  if (order.isTrap) {
+    return `【破旧铜镜 · 照出破绽】铜镜斜映门外，镜中竟无此人正影，只浮出一行破绽：${order.trapClueHint ?? order.intelHintVerified}`;
+  }
+  return `【破旧铜镜 · 照影核忌】铜镜映出此客真容与一行古篆忌讳：「${order.taboo}」（已自动核实今夜禁忌）。`;
+}
+
+export function getNightInspectionFeedback(state: GameState, order: NightOrderDef): string | null {
+  const used = state.inspectedNightOrderIds?.[order.id];
+  if (!used || used.length === 0) return null;
+  const latest = used[used.length - 1];
+  return buildInspectionText(order, latest);
+}
+
+/** Uses an unlocked folk tool (Red Thread or Bronze Mirror) on a night guest during dialogue decision. */
+export function inspectNightGuest(
+  state: GameState,
+  order: NightOrderDef,
+  toolId: InspectionToolId
+): string | null {
+  if (state.phase !== 'board') return null;
+  if (!state.unlockedTools?.includes(toolId)) return null;
+  state.inspectedNightOrderIds ??= {};
+  state.nightToolUsesToday ??= 0;
+  const prevUsed = state.inspectedNightOrderIds[order.id] ?? [];
+  if (prevUsed.includes(toolId)) return buildInspectionText(order, toolId);
+  if (state.nightToolUsesToday >= MAX_NIGHT_TOOL_USES) return null;
+
+  state.inspectedNightOrderIds[order.id] = [...prevUsed, toolId];
+  state.nightToolUsesToday += 1;
+
+  if (toolId === 'bronze_mirror' && !order.isTrap && !state.informedDays.includes(state.day)) {
+    state.informedDays.push(state.day);
+  }
+  const text = buildInspectionText(order, toolId);
+  note(state, text);
+  return text;
 }
 
 export function buildNightBoardMoves(state: GameState): ActionOption[] {
@@ -607,6 +701,43 @@ export function buildNightBoardMoves(state: GameState): ActionOption[] {
               ? '婉拒此位 · 仍可转听别家'
               : '疑有破绽 · 严词拒接守门';
 
+      const toolMoves: ActionOption[] = [];
+      const unlockedTools = state.unlockedTools ?? [];
+      const inspectedList = state.inspectedNightOrderIds?.[order.id] ?? [];
+      const usesLeft = Math.max(0, MAX_NIGHT_TOOL_USES - (state.nightToolUsesToday ?? 0));
+      if (unlockedTools.includes('red_thread')) {
+        const already = inspectedList.includes('red_thread');
+        toolMoves.push({
+          id: `inspect_red_thread_${order.id}`,
+          title: already ? '红线墨斗 · 已测邪' : '法器 · 红线墨斗测邪',
+          detail: already
+            ? order.isTrap
+              ? '红线已寸断 · 确系诱杀'
+              : '红线未断 · 非诱杀邪祟'
+            : `免费勘验 · 辨真伪（今夜余 ${usesLeft}/${MAX_NIGHT_TOOL_USES} 次）`,
+          skill: true,
+          reason: already ? '已对此客弹过红线' : usesLeft <= 0 ? '今夜法器勘验次数已用尽' : '',
+          run: () => {
+            inspectNightGuest(state, order, 'red_thread');
+          }
+        });
+      }
+      if (unlockedTools.includes('bronze_mirror')) {
+        const already = inspectedList.includes('bronze_mirror');
+        toolMoves.push({
+          id: `inspect_bronze_mirror_${order.id}`,
+          title: already ? '破旧铜镜 · 已照影' : '法器 · 破旧铜镜照影',
+          detail: already
+            ? '已照出此客底细与禁忌'
+            : `免费勘验 · 显真身核忌（今夜余 ${usesLeft}/${MAX_NIGHT_TOOL_USES} 次）`,
+          skill: true,
+          reason: already ? '已对此客照过铜镜' : usesLeft <= 0 ? '今夜法器勘验次数已用尽' : '',
+          run: () => {
+            inspectNightGuest(state, order, 'bronze_mirror');
+          }
+        });
+      }
+
       return [
         {
           id: `accept_night_${order.id}`,
@@ -642,6 +773,7 @@ export function buildNightBoardMoves(state: GameState): ActionOption[] {
             }
           }
         },
+        ...toolMoves,
         {
           id: 'back_to_night_board',
           title: '听另一位',

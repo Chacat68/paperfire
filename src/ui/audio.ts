@@ -8,7 +8,8 @@ export type ViralAudioKind =
   | 'senior'
   | 'zodiac_goat'
   | 'jester'
-  | 'puppets';
+  | 'puppets'
+  | 'drowned_student';
 
 export interface SfxEngine {
   readonly enabled: boolean;
@@ -28,6 +29,8 @@ export interface SfxEngine {
   creak(): void;
   slap(): void;
   badEnd(): void;
+  redThreadSnap(): void;
+  mirrorReveal(): void;
   viralCue(kind: ViralAudioKind): void;
 }
 
@@ -373,6 +376,22 @@ export function createSfx(): SfxEngine {
         tone(ac, 'triangle', 196, 146.8, 0.95, 0.035, 0.08);
       });
     },
+    redThreadSnap() {
+      runOrQueue((ac) => {
+        // 弹线测邪：紧绷墨线「崩」然弹响
+        tone(ac, 'sawtooth', 720, 210, 0.14, 0.036, 0);
+        tone(ac, 'triangle', 480, 165, 0.18, 0.032, 0.03);
+        noise(ac, 0.06, 2100, 2.2, 0.03, 0);
+      });
+    },
+    mirrorReveal() {
+      runOrQueue((ac) => {
+        // 破旧铜镜：空灵古铜共鸣嗡响
+        tone(ac, 'sine', 880, 868, 0.45, 0.028, 0);
+        tone(ac, 'triangle', 1320, 1296, 0.36, 0.018, 0.04);
+        tone(ac, 'sine', 440, 434, 0.52, 0.022, 0.08);
+      });
+    },
     viralCue(kind: ViralAudioKind) {
       runOrQueue((ac) => {
         if (kind === 'courier') {
@@ -413,6 +432,12 @@ export function createSfx(): SfxEngine {
             tone(ac, 'triangle', f, f * 0.65, 0.035, 0.032, d);
             noise(ac, 0.028, 1750, 2.2, 0.02, d);
           }
+        } else if (kind === 'drowned_student') {
+          // 南旧桥溺死女学生：冰冷河水三连滴答 + 桥底空灵叹息泛音
+          tone(ac, 'sine', 1120, 620, 0.08, 0.032, 0);
+          tone(ac, 'sine', 960, 540, 0.09, 0.028, 0.16);
+          tone(ac, 'sine', 330, 312, 0.52, 0.022, 0.24);
+          noise(ac, 0.22, 520, 1.4, 0.018, 0.18);
         } else {
           // 镜廊双生提线木偶师：木关节「咯哒」拧转 + 绷紧朱砂细丝拨颤
           tone(ac, 'triangle', 460, 290, 0.05, 0.044, 0);

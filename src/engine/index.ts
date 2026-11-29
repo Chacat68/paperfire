@@ -5,11 +5,11 @@ import {
 } from '../data/characters';
 import { DAY_META, NIGHT_ORDERS, getNightOrderById, getScheduledNightOrder } from '../data/night';
 import { ORDER_BY_ID } from '../data/orders';
-import { FAVOR_CARDS, SHOP_UPGRADES, SYSTEM_SKILLS } from '../data/systemShop';
+import { DIARY_PAGES, FAVOR_CARDS, INSPECTION_TOOLS, SHOP_UPGRADES, SYSTEM_SKILLS } from '../data/systemShop';
 import type { GameState, StageView } from '../data/types';
 import { buildDayOrderMoves, buildStreetMoves } from './dayLoop';
 import { evaluateEnding } from './meta';
-import { buildNightBoardMoves } from './nightLoop';
+import { buildNightBoardMoves, getNightInspectionFeedback } from './nightLoop';
 import { buildSettleShopMoves } from './settleLoop';
 import { buildSiteMoves } from './siteLoop';
 import { OUTCOME_LABELS, hasSkill } from './state';
@@ -49,7 +49,10 @@ export {
   computeInitialThreat,
   triggerNightTrap,
   exposeNightTrap,
-  rejectRealNightOrder
+  rejectRealNightOrder,
+  inspectNightGuest,
+  getNightInspectionFeedback,
+  MAX_NIGHT_TOOL_USES
 } from './nightLoop';
 export {
   syncAndClaimDailyQuests,
@@ -60,18 +63,28 @@ export {
   scanTonightTrapIntel,
   forecastTomorrowIntel,
   decryptTownIntel,
+  decryptDiaryPage,
+  buyInspectionTool,
+  computeRecognitionState,
+  getSystemProgressUnlocks,
+  isIntelDocRevealed,
+  isDiaryPageRevealed,
+  isRuleRevealed,
+  isToolRevealed,
   getSystemDiagnostics,
   redeemSystemSupply,
   buyShopUpgrade,
   snapshotDayStart,
-  rollbackToLastDay
+  rollbackToLastDay,
+  type RecognitionState,
+  type SystemProgressUnlocks
 } from './systemEngine';
 
 export function isNightPhase(phase: GameState['phase']): boolean {
   return phase === 'board' || phase === 'site' || phase === 'settle' || phase === 'bad_end';
 }
 
-export function getStageView(state: GameState, openRoutes: () => void): StageView {
+export function getStageView(state: GameState, onRestart: () => void): StageView {
   if (state.phase === 'bad_end') {
     return {
       title: '灯火俱灭 · 规则清算',
@@ -84,14 +97,14 @@ export function getStageView(state: GameState, openRoutes: () => void): StageVie
           detail: '回到今日卯时清晨快照，优先兑换生存口粮与净纸稳住局势',
           primary: true,
           run: () => {
-            if (!rollbackToLastDay(state)) openRoutes();
+            if (!rollbackToLastDay(state)) onRestart();
           }
         },
         {
           id: 'replay',
-          title: '翻开卷宗，另选章节',
-          detail: '切换其他起局或重开一周目',
-          run: openRoutes
+          title: '重新开铺 · 从第一日重来',
+          detail: '清除本局进度，从第一日清晨重新开启永安纸扎铺',
+          run: onRestart
         }
       ]
     };
@@ -127,23 +140,26 @@ export function getStageView(state: GameState, openRoutes: () => void): StageVie
 
       const scannedTrap = Boolean(state.scannedTrapDays?.includes(state.day));
       const echoSense = hasSkill(state, 'sight_echo');
-      const notice = !finished
-        ? '夜客正在讲述来意与经过——请细听每一处细节，讲完后再决定接单还是拒接。'
-        : selectedNight.isTrap
-          ? scannedTrap
-            ? `【系统侦测警示】${selectedNight.trapClueHint ?? selectedNight.intelHintVerified}`
-            : echoSense
-              ? `【听声辨影 · 破绽预警】${selectedNight.trapClueHint ?? selectedNight.intelHintVerified}`
+      const inspectFeedback = finished ? getNightInspectionFeedback(state, selectedNight) : null;
+      const notice = inspectFeedback
+        ? inspectFeedback
+        : !finished
+          ? '夜客正在讲述来意与经过——请细听每一处细节，讲完后再决定接单还是拒接。'
+          : selectedNight.isTrap
+            ? scannedTrap
+              ? `【系统侦测警示】${selectedNight.trapClueHint ?? selectedNight.intelHintVerified}`
+              : echoSense
+                ? `【听声辨影 · 破绽预警】${selectedNight.trapClueHint ?? selectedNight.intelHintVerified}`
+                : informed
+                  ? selectedNight.trapClueHint
+                  : '已听完对方全部说辞。细查话里的破绽与地点要求：接单照办，还是识破拒接？'
+            : promised
+              ? `日接夜交｜已收 ${state.deposit} 订金。在铺内满足借面诡客需求后结清尾款 ${selectedNight.pay - state.deposit}。`
               : informed
-                ? selectedNight.trapClueHint
-                : '已听完对方全部说辞。细查话里的破绽与地点要求：接单照办，还是识破拒接？'
-          : promised
-            ? `日接夜交｜已收 ${state.deposit} 订金。在铺内满足借面诡客需求后结清尾款 ${selectedNight.pay - state.deposit}。`
-            : informed
-              ? selectedNight.intelHintVerified
-              : selectedNight.peak
-                ? `【顶格高压 · 仅 ${selectedNight.turns} 回合】已听完来意，请决定是否开门履约。`
-                : '已听完对方全部说辞。确认无诱杀破绽后再决定接单、拒接，或先听另一位来客。';
+                ? selectedNight.intelHintVerified
+                : selectedNight.peak
+                  ? `【顶格高压 · 仅 ${selectedNight.turns} 回合】已听完来意，请决定是否开门履约。`
+                  : '已听完对方全部说辞。确认无诱杀破绽后再决定接单、拒接，或先听另一位来客。';
 
       const profile = getCharacterForNightOrder(selectedNight);
       return {
@@ -213,41 +229,44 @@ export function getStageView(state: GameState, openRoutes: () => void): StageVie
 
   if (state.phase === 'end') {
     const endingId = evaluateEnding(state);
-    const trueEnding = endingId === 'true_ending';
+    const diaryCount = state.diaryPageIds?.length ?? 0;
 
     const title =
       endingId === 'true_ending'
-        ? '【真结局】阴阳双稳 · 纸火长明'
+        ? '【真结局 · 阴阳两安】焚契超度 · 纸火长明'
         : endingId === 'steady_foot'
-          ? '灯火稳住，在诡异小镇站稳脚跟'
+          ? '【宿命结局 · 永安镇魂】承认度 100% · 百年守铺'
           : endingId === 'barely_open'
-            ? '铺子还开着，账面勉强过得去'
-            : '夜账还欠着几句话';
+            ? '【破局结局 · 焚铺游方】柳火断契 · 独行夜雾'
+            : '【沉沦结局 · 冥墟易主】红灯尽暗 · 鬼市据铺';
 
-    const storyBranch = trueEnding
-      ? '十五日试用期满，初始经营系统解除强制绑定并交出小镇通途权限。纸马童向你拱手一笑——无论去留，这间纸扎铺已是活人与诡异皆敬畏三分的灯火所在。'
-      : state.h >= 12
-        ? '阴气仍在警戒线上，后续夜晚仍会频发被盯单，你还得继续靠系统奖励换粮续命。'
-        : '阴气压在门槛以下，你靠白天活人单与夜里诡异履约撑过了艰难周期，换足了活下去的生存物资。';
+    const storyBranch =
+      endingId === 'true_ending'
+        ? '你摊开前任老板留下的五篇日记残页，以活人街坊的真心信赖与满街亡魂的善缘香火冲破了「镇魂契约残灵」的死局。角落那尊红袍纸人化作一缕青烟微笑散去，系统承认度轰然归零——你不再是替身纸偶，而是真正以血肉活人之身执掌永安纸扎铺的灯火掌柜。'
+        : endingId === 'steady_foot'
+          ? `十五日终审稳稳过关，但你未能集齐全部前任日记残页（已阅 ${diaryCount}/${DIARY_PAGES.length}）识破契约真相。脑海里的系统承认度悄然跳至 100%——你亲手替老镇封固了冥墟阵眼百年，自身魂影却坐进了柜角竹凳。许多年后的一个雨夜，又有一位迷茫的「穿越者」推开了永安纸扎铺的木门……`
+          : endingId === 'barely_open'
+            ? '你不愿被困死在永安阵眼与红灯规矩里，趁终审交接的缝隙点起柳木真火焚断旧账，拎起半捆朱砂纸料踏入茫茫夜雾。从此老镇少了一位守铺掌柜，诡异长街上却多了一位来去无踪的游方纸扎匠。'
+            : '终审失衡、阴气压过阳火，门楣「纸」「火」双红灯在五更前齐齐转青。永安纸扎铺失去活人锚定，沦为冥墟鬼市在人间的新据点。';
 
     const handleLine =
-      state.handle > 0 ? `账上还留着 ${state.handle} 笔把柄。` : '账上没有留把柄。';
+      state.handle > 0 ? `账上尚留 ${state.handle} 笔把柄。` : '账上把柄已清。';
     const tokenLine =
       state.tokens.length > 0
-        ? `攒下信物：${state.tokens.map((t) => t.name).join('、')}。`
+        ? `收存信物：${state.tokens.map((t) => t.name).join('、')}。`
         : '';
 
     return {
       title,
-      description: `${storyBranch}${handleLine}${tokenLine}（纸火点 ${state.pts} · 口粮 ${state.ration} · 现金 ${state.m} · 镇民信任 ${state.ty} · 夜口碑 ${state.tn}）`,
-      notice: `${state.maxDay} 日经营周期已收束。可翻开卷宗切换不同章节或挑战 15 日完美真结局。`,
+      description: `${storyBranch} ${handleLine}${tokenLine}（日记 ${diaryCount}/${DIARY_PAGES.length} · 纸火点 ${state.pts} · 现金 ${state.m} · 信任 ${state.ty} · 夜口碑 ${state.tn}）`,
+      notice: `${state.maxDay} 日永安周期已收束。${endingId !== 'true_ending' ? '提示：集齐 5 篇《前任老板日记残页》并达成五项硬指标可解锁【真结局 · 阴阳两安】。' : '已达成完美真结局，可在系统「信息收集」查看跨周目永久总卷！'}`,
       moves: [
         {
           id: 'replay',
-          title: '翻开卷宗，另起一局',
-          detail: '对照 D1 完整 15 日局、D3 第三盏灯、D6/D10 顶格夜或 D15 终审',
+          title: '重新开铺 · 开启新一周目',
+          detail: '保留跨周目永久总卷与人物图谱，从第一日清晨再启永安纸扎铺',
           primary: true,
-          run: openRoutes
+          run: onRestart
         }
       ]
     };
@@ -376,6 +395,15 @@ export function buildLedgerNotes(state: GameState): Array<[string, string]> {
       .map((id) => SHOP_UPGRADES.find((u) => u.id === id)?.title ?? id)
       .join('、');
     lines.push(['升级', names]);
+  }
+  if (state.unlockedTools && state.unlockedTools.length > 0) {
+    const toolNames = state.unlockedTools
+      .map((id) => INSPECTION_TOOLS.find((t) => t.id === id)?.shortTitle ?? id)
+      .join('、');
+    lines.push(['法器', `${toolNames}（每夜免费勘验 2 次）`]);
+  }
+  if (state.diaryPageIds && state.diaryPageIds.length > 0) {
+    lines.push(['残页', `前任老板日记已收集 ${state.diaryPageIds.length}/${DIARY_PAGES.length} 篇（见系统「情报打探」）`]);
   }
   if (state.learnedSkills && state.learnedSkills.length > 0) {
     const skillNames = state.learnedSkills

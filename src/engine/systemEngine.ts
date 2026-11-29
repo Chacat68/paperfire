@@ -2,16 +2,80 @@ import { CHARACTER_LIST } from '../data/characters';
 import { DAY_META, getScheduledNightOrder, getScheduledTrapOrder } from '../data/night';
 import {
   CODEX_MILESTONES,
+  DIARY_PAGES,
+  INSPECTION_TOOLS,
   SHOP_UPGRADES,
   SYSTEM_INTEL_COSTS,
   SYSTEM_SKILLS,
   SYSTEM_SUPPLIES,
-  TOWN_INTEL_DOCS
+  SYSTEM_UNLOCK_DAYS,
+  TOWN_INTEL_DOCS,
+  YONGAN_SHOP_RULES
 } from '../data/systemShop';
-import type { GameState, ShopUpgradeId, SkillId } from '../data/types';
-import { VIRAL_TOKEN_IDS } from './meta';
+import type {
+  DiaryPageDef,
+  GameState,
+  InspectionToolDef,
+  InspectionToolId,
+  ShopRuleDef,
+  ShopUpgradeId,
+  SkillId,
+  TownIntelDoc
+} from '../data/types';
+import { VIRAL_TOKEN_IDS, evaluateEnding } from './meta';
 import { computeThreatBreakdown } from './nightLoop';
 import { DAY_DURATION_SEC, hasSkill, note } from './state';
+
+/** Progressive reveal helpers — keep future lore, rules, tools & spoilers hidden until earned by progress. */
+export interface SystemProgressUnlocks {
+  canScanTrap: boolean;
+  canForecastNext: boolean;
+  recognitionRevealed: boolean;
+  finalAuditRevealed: boolean;
+  diaryTruthRevealed: boolean;
+  metaArchiveRevealed: boolean;
+  revealedRules: ShopRuleDef[];
+  revealedIntelDocs: TownIntelDoc[];
+  revealedDiaryPages: DiaryPageDef[];
+  revealedTools: InspectionToolDef[];
+}
+
+export function isIntelDocRevealed(state: GameState, doc: TownIntelDoc): boolean {
+  if (state.unlockedIntelIds?.includes(doc.id)) return true;
+  return state.day >= doc.minDay;
+}
+
+export function isDiaryPageRevealed(state: GameState, page: DiaryPageDef): boolean {
+  if (state.diaryPageIds?.includes(page.id)) return true;
+  if (state.day >= page.minDay) return true;
+  if (page.prereqId && state.diaryPageIds?.includes(page.prereqId)) return true;
+  return false;
+}
+
+export function isRuleRevealed(state: GameState, rule: ShopRuleDef): boolean {
+  return state.day >= rule.minDay;
+}
+
+export function isToolRevealed(state: GameState, tool: InspectionToolDef): boolean {
+  if (state.unlockedTools?.includes(tool.id)) return true;
+  return state.day >= tool.minDay;
+}
+
+export function getSystemProgressUnlocks(state: GameState): SystemProgressUnlocks {
+  const diaryCount = state.diaryPageIds?.length ?? 0;
+  return {
+    canScanTrap: state.day >= SYSTEM_UNLOCK_DAYS.scanTrap || (state.scannedTrapDays?.length ?? 0) > 0,
+    canForecastNext: state.day >= SYSTEM_UNLOCK_DAYS.forecastNext || (state.forecastDays?.length ?? 0) > 0,
+    recognitionRevealed: state.day >= SYSTEM_UNLOCK_DAYS.recognition || diaryCount > 0 || state.phase === 'end',
+    finalAuditRevealed: state.day >= SYSTEM_UNLOCK_DAYS.finalAuditChecks || state.phase === 'end',
+    diaryTruthRevealed: state.day >= SYSTEM_UNLOCK_DAYS.diaryTruthHint || diaryCount > 0 || state.phase === 'end',
+    metaArchiveRevealed: state.day >= SYSTEM_UNLOCK_DAYS.metaArchive || state.phase === 'end',
+    revealedRules: YONGAN_SHOP_RULES.filter((r) => isRuleRevealed(state, r)),
+    revealedIntelDocs: TOWN_INTEL_DOCS.filter((d) => isIntelDocRevealed(state, d)),
+    revealedDiaryPages: DIARY_PAGES.filter((p) => isDiaryPageRevealed(state, p)),
+    revealedTools: INSPECTION_TOOLS.filter((t) => isToolRevealed(state, t))
+  };
+}
 
 /**
  * Evaluates and auto-claims completed daily quests from the initial Paperfire System.
@@ -48,6 +112,7 @@ export function syncCodexMilestones(state: GameState): number {
   const intelCount = state.unlockedIntelIds?.length ?? 0;
   const trapCount = (state.visitRecords ?? []).filter((v) => v.result === 'trap_exposed').length;
   const skillCount = state.learnedSkills?.length ?? 0;
+  const diaryCount = state.diaryPageIds?.length ?? 0;
   const viralTokenCount = state.tokens.filter((t) =>
     (VIRAL_TOKEN_IDS as readonly string[]).includes(t.id)
   ).length;
@@ -64,7 +129,9 @@ export function syncCodexMilestones(state: GameState): number {
             ? skillCount
             : ms.kind === 'viral_tokens'
               ? viralTokenCount
-              : trapCount;
+              : ms.kind === 'diary'
+                ? diaryCount
+                : trapCount;
     if (current >= ms.target) {
       state.claimedCodexMilestones.push(ms.id);
       state.pts += ms.rewardPts;
@@ -119,6 +186,7 @@ export function getIntelForecastCost(state: GameState): number {
 /** System Intel Action 1: Scan tonight's lure trap flaw & verify tonight's taboo. */
 export function scanTonightTrapIntel(state: GameState): boolean {
   if (state.phase === 'site' || state.phase === 'end' || state.phase === 'bad_end') return false;
+  if (state.day < SYSTEM_UNLOCK_DAYS.scanTrap) return false;
   state.scannedTrapDays ??= [];
   if (state.scannedTrapDays.includes(state.day)) return false;
   const cost = getIntelScanCost(state);
@@ -148,6 +216,7 @@ export function scanTonightTrapIntel(state: GameState): boolean {
 /** System Intel Action 2: Forecast tomorrow's scheduled night guest & taboo. */
 export function forecastTomorrowIntel(state: GameState): boolean {
   if (state.phase === 'site' || state.phase === 'end' || state.phase === 'bad_end') return false;
+  if (state.day < SYSTEM_UNLOCK_DAYS.forecastNext) return false;
   if (state.day >= state.maxDay) return false;
   const nextDay = state.day + 1;
   state.forecastDays ??= [];
@@ -172,6 +241,7 @@ export function decryptTownIntel(state: GameState, docId: string): boolean {
   if (state.phase === 'site' || state.phase === 'end' || state.phase === 'bad_end') return false;
   const doc = TOWN_INTEL_DOCS.find((d) => d.id === docId);
   if (!doc) return false;
+  if (!isIntelDocRevealed(state, doc)) return false;
   state.unlockedIntelIds ??= [];
   if (state.unlockedIntelIds.includes(doc.id)) return false;
   if (state.pts < doc.costPts) return false;
@@ -187,6 +257,117 @@ export function decryptTownIntel(state: GameState, docId: string): boolean {
   return true;
 }
 
+export interface RecognitionState {
+  pct: number;
+  stage: 1 | 2 | 3 | 4;
+  stageLabel: string;
+  comment: string;
+  glitchWhisper?: string;
+}
+
+/** Computes the Paperfire System's "Recognition %" (0% → 100%) tied to the 4-stage dark-line lore. */
+export function computeRecognitionState(state: GameState): RecognitionState {
+  if (state.phase === 'end') {
+    const ending = evaluateEnding(state);
+    if (ending === 'true_ending') {
+      return {
+        pct: 0,
+        stage: 4,
+        stageLabel: '契约已破',
+        comment: '【镇魂契约残灵已散】以人间香火与阴客善缘破除死契，你已由纸化人、真正自由留驻永安。'
+      };
+    }
+    if (ending === 'steady_foot') {
+      return {
+        pct: 100,
+        stage: 4,
+        stageLabel: '宿命满格',
+        comment: '【系统承认度 100%】新任镇魂守铺人已完全成器，永安阵眼重新封固百年。'
+      };
+    }
+  }
+
+  const nightSuccesses = Object.values(state.outcomes).filter((o) => o === 'success').length;
+  const raw =
+    8 +
+    Math.min(15, state.day) * 3 +
+    nightSuccesses * 2 +
+    (state.learnedSkills?.length ?? 0) * 2 +
+    ((state.unlockedIntelIds?.length ?? 0) + (state.diaryPageIds?.length ?? 0)) +
+    (state.upgrades.length + (state.unlockedTools?.length ?? 0)) * 2;
+  const pct = Math.max(8, Math.min(99, raw));
+
+  if (pct < 30) {
+    return {
+      pct,
+      stage: 1,
+      stageLabel: '初入永安',
+      comment: '宿主纸扎手感上手极快，已初步适配永安纸扎铺日夜流水。'
+    };
+  }
+  if (pct < 60) {
+    return {
+      pct,
+      stage: 2,
+      stageLabel: '阵眼共鸣',
+      comment: '宿主气脉正与老铺梁木渐合，双红灯与平安烛阳火趋于稳固。'
+    };
+  }
+  if (pct < 75) {
+    return {
+      pct,
+      stage: 3,
+      stageLabel: '契约深缚',
+      comment: '适配度持续攀升。宿主正逐步具备「永安守铺容器」的全部资质。'
+    };
+  }
+  return {
+    pct,
+    stage: 4,
+    stageLabel: '临界警戒',
+    comment: '承认度逼近 100% 封魂阈值——十五日终审将完成最终合印。',
+    glitchWhisper: '【残页噪点】不要让它到 100%……集齐五篇前任老板日记残页，别替它守百年死契！'
+  };
+}
+
+/** Decrypts one of the 5 Former Owner Diary Pages using system pts (lowers H by 1). */
+export function decryptDiaryPage(state: GameState, pageId: string): boolean {
+  if (state.phase === 'site' || state.phase === 'end' || state.phase === 'bad_end') return false;
+  const page = DIARY_PAGES.find((p) => p.id === pageId);
+  if (!page) return false;
+  if (!isDiaryPageRevealed(state, page)) return false;
+  state.diaryPageIds ??= [];
+  if (state.diaryPageIds.includes(page.id)) return false;
+  if (state.pts < page.costPts) return false;
+
+  state.pts -= page.costPts;
+  state.diaryPageIds.push(page.id);
+  state.h = Math.max(0, state.h - 1);
+  note(
+    state,
+    `【日记残页】消耗 ${page.costPts} 纸火点，破译前任老板《${page.title}》（阴气 −1，已收录 ${state.diaryPageIds.length}/${DIARY_PAGES.length}）。`
+  );
+  syncCodexMilestones(state);
+  return true;
+}
+
+/** Purchases a permanent nighttime folk inspection tool (Red Thread or Bronze Mirror). */
+export function buyInspectionTool(state: GameState, toolId: InspectionToolId): boolean {
+  if (state.phase === 'site' || state.phase === 'end' || state.phase === 'bad_end') return false;
+  const def = INSPECTION_TOOLS.find((t) => t.id === toolId);
+  if (!def) return false;
+  if (!isToolRevealed(state, def)) return false;
+  state.unlockedTools ??= [];
+  if (state.unlockedTools.includes(toolId)) return false;
+  if (state.pts < def.costPts || state.m < def.costM) return false;
+
+  state.pts -= def.costPts;
+  state.m -= def.costM;
+  state.unlockedTools.push(toolId);
+  note(state, `【法器入柜】已请得「${def.shortTitle}」永久生效，入夜听完来客话音即可一键勘验真伪！`);
+  return true;
+}
+
 export interface SystemDiagnostics {
   tonightOrderTitle: string;
   tonightClient: string;
@@ -194,6 +375,12 @@ export interface SystemDiagnostics {
   tonightWatched: boolean;
   threatFormulaParts: string[];
   estimatedThreat0: number;
+  recognition: RecognitionState;
+  diaryProgress: {
+    unlocked: number;
+    total: number;
+    readyForTrueEnding: boolean;
+  };
   visitorStats: {
     total: number;
     livingDone: number;
@@ -207,6 +394,8 @@ export interface SystemDiagnostics {
     metTotal: number;
     intelCount: number;
     intelTotal: number;
+    diaryCount: number;
+    diaryTotal: number;
     skillsCount: number;
     skillsTotal: number;
     informedCount: number;
@@ -215,6 +404,8 @@ export interface SystemDiagnostics {
     viralTokensCount: number;
     viralTokensTotal: number;
     upgradesCount: number;
+    toolsCount: number;
+    toolsTotal: number;
   };
   trueEndingChecks: Array<{ label: string; current: string; met: boolean }>;
 }
@@ -222,6 +413,8 @@ export interface SystemDiagnostics {
 export function getSystemDiagnostics(state: GameState): SystemDiagnostics {
   const order = getScheduledNightOrder(state.day, state.h);
   const { threat: estimatedThreat0, parts } = computeThreatBreakdown(state, order);
+  const recognition = computeRecognitionState(state);
+  const diaryCount = state.diaryPageIds?.length ?? 0;
 
   const records = state.visitRecords ?? [];
   const livingDone = records.filter((r) => r.kind === 'living').length;
@@ -237,6 +430,12 @@ export function getSystemDiagnostics(state: GameState): SystemDiagnostics {
     tonightWatched: Boolean(order.watched),
     threatFormulaParts: parts,
     estimatedThreat0,
+    recognition,
+    diaryProgress: {
+      unlocked: diaryCount,
+      total: DIARY_PAGES.length,
+      readyForTrueEnding: diaryCount >= DIARY_PAGES.length
+    },
     visitorStats: {
       total: records.length,
       livingDone,
@@ -250,6 +449,8 @@ export function getSystemDiagnostics(state: GameState): SystemDiagnostics {
       metTotal: CHARACTER_LIST.length,
       intelCount: state.unlockedIntelIds?.length ?? 0,
       intelTotal: TOWN_INTEL_DOCS.length,
+      diaryCount,
+      diaryTotal: DIARY_PAGES.length,
       skillsCount: state.learnedSkills?.length ?? 0,
       skillsTotal: SYSTEM_SKILLS.length,
       informedCount: state.informedDays.length,
@@ -259,7 +460,9 @@ export function getSystemDiagnostics(state: GameState): SystemDiagnostics {
         (VIRAL_TOKEN_IDS as readonly string[]).includes(t.id)
       ).length,
       viralTokensTotal: VIRAL_TOKEN_IDS.length,
-      upgradesCount: state.upgrades.length
+      upgradesCount: state.upgrades.length,
+      toolsCount: state.unlockedTools?.length ?? 0,
+      toolsTotal: INSPECTION_TOOLS.length
     },
     trueEndingChecks: [
       { label: '阴气 < 10', current: `现 ${state.h}`, met: state.h < 10 },
@@ -280,6 +483,7 @@ export function redeemSystemSupply(state: GameState, supplyId: string): boolean 
   if (state.phase === 'site' || state.phase === 'end' || state.phase === 'bad_end') return false;
   const def = SYSTEM_SUPPLIES.find((s) => s.id === supplyId);
   if (!def || state.pts < def.costPts) return false;
+  if (def.minDay && state.day < def.minDay) return false;
 
   state.pts -= def.costPts;
   switch (def.id) {
@@ -325,6 +529,7 @@ export function buyShopUpgrade(state: GameState, upgradeId: ShopUpgradeId): bool
   if (state.phase === 'site' || state.phase === 'end' || state.phase === 'bad_end') return false;
   const def = SHOP_UPGRADES.find((u) => u.id === upgradeId);
   if (!def) return false;
+  if (state.day < def.minDay) return false;
   if (state.upgrades.includes(upgradeId)) return false;
   if (state.pts < def.costPts || state.m < def.costM) return false;
 

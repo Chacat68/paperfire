@@ -1,6 +1,9 @@
 import type {
   DailyQuest,
+  DiaryPageDef,
   FavorCardId,
+  InspectionToolDef,
+  ShopRuleDef,
   ShopUpgradeId,
   SkillBranchId,
   SkillDef,
@@ -17,7 +20,9 @@ export type ShopIconKind =
   | 'copper_bell'
   | 'jade_censer'
   | 'iron_bolt'
-  | 'tall_cabinet';
+  | 'tall_cabinet'
+  | 'red_thread'
+  | 'bronze_mirror';
 
 export interface SystemSupplyDef {
   id: string;
@@ -27,6 +32,7 @@ export interface SystemSupplyDef {
   effectTags: string[];
   icon: ShopIconKind;
   costPts: number;
+  minDay?: number;
   category: 'survival' | 'talisman';
 }
 
@@ -39,6 +45,7 @@ export interface ShopUpgradeDef {
   icon: ShopIconKind;
   costPts: number;
   costM: number;
+  minDay: number;
 }
 
 export interface FavorCardDef {
@@ -106,6 +113,7 @@ export const SYSTEM_SUPPLIES: SystemSupplyDef[] = [
     effectTags: ['局面 −3', '替死保底'],
     icon: 'ward_doll',
     costPts: 28,
+    minDay: 2,
     category: 'talisman'
   }
 ];
@@ -119,7 +127,8 @@ export const SHOP_UPGRADES: ShopUpgradeDef[] = [
     effectTags: ['夜初局面 −1', '门梁显现'],
     icon: 'copper_bell',
     costPts: 30,
-    costM: 35
+    costM: 35,
+    minDay: 2
   },
   {
     id: 'jade_censer',
@@ -129,7 +138,8 @@ export const SHOP_UPGRADES: ShopUpgradeDef[] = [
     effectTags: ['每日阴气 −1', '洁净 +1'],
     icon: 'jade_censer',
     costPts: 34,
-    costM: 40
+    costM: 40,
+    minDay: 4
   },
   {
     id: 'iron_bolt',
@@ -139,7 +149,8 @@ export const SHOP_UPGRADES: ShopUpgradeDef[] = [
     effectTags: ['封门额外 −1', '木门加固'],
     icon: 'iron_bolt',
     costPts: 32,
-    costM: 38
+    costM: 38,
+    minDay: 5
   },
   {
     id: 'tall_cabinet',
@@ -149,7 +160,8 @@ export const SHOP_UPGRADES: ShopUpgradeDef[] = [
     effectTags: ['工时上限 +1', '纸柜增层'],
     icon: 'tall_cabinet',
     costPts: 28,
-    costM: 30
+    costM: 30,
+    minDay: 3
   }
 ];
 
@@ -209,6 +221,16 @@ export const SYSTEM_INTEL_COSTS = {
   forecastNext: 8
 } as const;
 
+/** 各系统功能模块的渐进解封节点（按天数逐步显现，避免首日剧透与信息过载） */
+export const SYSTEM_UNLOCK_DAYS = {
+  scanTrap: 2,
+  forecastNext: 3,
+  recognition: 3,
+  finalAuditChecks: 5,
+  diaryTruthHint: 12,
+  metaArchive: 2
+} as const;
+
 export const TOWN_INTEL_DOCS: TownIntelDoc[] = [
   {
     id: 'intel_three_lamps',
@@ -216,6 +238,7 @@ export const TOWN_INTEL_DOCS: TownIntelDoc[] = [
     title: '双红灯、平安烛与安全屋界碑',
     category: '镇界规则',
     costPts: 12,
+    minDay: 1,
     summary: '为何诱杀诡无论开价多高，都死活要哄你跨出铺门？',
     body: '老纸扎铺门楣悬着的「纸」「火」双红灯与柜台上的平安蜡烛，合称整座诡异小镇仅存的几处合法「阳火界碑」之一。凡在灯烛照耀的柜台之内，无论登门诡客位格多高，皆受阴阳契约约束、须按旧例交割；一旦掌柜自愿卸闩、吹灯或跨出门槛，系统安全屋庇护即刻失效。',
     tip: '实战结论：一切「诱你离铺/吹灯/赴外地办事」的夜单 100% 为致命诱杀诡，果断识破拒接可稳赚 +6 纸火点与 −1 阴气。'
@@ -226,6 +249,7 @@ export const TOWN_INTEL_DOCS: TownIntelDoc[] = [
     title: '纸火经营系统绑定备忘',
     category: '系统底档',
     costPts: 12,
+    minDay: 1,
     summary: '十五日试用期的真实目的，以及生存口粮为何只能在系统兑换。',
     body: '这座小镇已被旧时代民俗怪谈与现代规则缝合接管。外来者若无合法铺面身份，子时一过便会被阴雾同化。经营系统将无主老铺覆写给你，借你之手平顺十五日阴阳流水；每日所耗生存口粮实为「阳气锚定剂」，连续两日断供便会失去锚定、被小镇彻底吞没。',
     tip: '实战结论：任何时候至少预留 1 份口粮在手，临近 0 份时优先在兑换阁囤入三日应急口粮包（省 4 点）。'
@@ -236,6 +260,7 @@ export const TOWN_INTEL_DOCS: TownIntelDoc[] = [
     title: '北巷无轿纸新娘旧卷',
     category: '顶格档案',
     costPts: 12,
+    minDay: 5,
     summary: 'D6 顶格夜无声唢呐的来历与保命仪轨。',
     body: '民国二十四年冬，北巷有户大户替早逝女儿扎素纸花轿配冥婚，却因轿夫偷工少扎了轿底，新娘魂影自此无轿可乘，每逢红白冲煞便伴无声唢呐游街讨轿。她虽位格极高，但最恨旁人偷窥红盖头之下；只要垂目不视、挂朱砂红帐隔目并献素轿，便愿赠合卺红绳结相谢。',
     tip: '实战结论：D6 顶格夜开局可用专属奇策「挂朱砂红帐隔目」免耗洁净压局 −2，并留洁净 ≥ 3 走正统献轿。'
@@ -246,6 +271,7 @@ export const TOWN_INTEL_DOCS: TownIntelDoc[] = [
     title: '十里阴市与百戏游神律',
     category: '顶格档案',
     costPts: 12,
+    minDay: 9,
     summary: 'D10 大庙会为何白天欢腾、入夜成阴市借道。',
     body: '老镇城隍庙会素有「昼迎阳客、夜借阴途」的古约。第十日入夜后，百戏游神统领阴市仪仗过街，沿途商铺须把门前头两盏朱砂红灯挑得通亮以示敬道。凡有邪祟冒充锣手催你吹灯钻暗巷，实乃趁游神威压浑水摸鱼的索命纸面诡。',
     tip: '实战结论：D10 先手「挑亮前两盏朱砂长明灯」既压局 −2，又能让后续正统献三牲额外降 1 阴气。'
@@ -256,6 +282,7 @@ export const TOWN_INTEL_DOCS: TownIntelDoc[] = [
     title: '民国县志残页 · 空太师椅',
     category: '顶格档案',
     costPts: 12,
+    minDay: 12,
     summary: 'D13 屋里凭空多出的老太师椅究竟坐着谁？',
     body: '据镇志老学究藏本记载，每次十五日大清算前两夜，古戏楼旧灵必移一把空太师椅至纸火铺灯影处听三折纸偶戏。椅上究竟坐着一位还是满堂旧魂，活人绝不可回头细数——一旦数清人数，多出来的那张空座便会自动补上掌柜的名字。',
     tip: '实战结论：D13 先手「摊账掩目 · 绝不数屋里人」零消耗压局 −2，再摆三折纸戏偶鸣锣散戏，可赢「戏面残玉」直降终审初始局面。'
@@ -266,9 +293,130 @@ export const TOWN_INTEL_DOCS: TownIntelDoc[] = [
     title: '十五日终审 · 真结局核销细则',
     category: '终局密卷',
     costPts: 12,
-    summary: '公开纸火系统解除强制绑定、通往「阴阳双稳 · 纸火长明」的全部硬指标。',
-    body: '第十五夜总清算时，系统将从五项维度综合核验新掌柜的生死答卷：一须终审大账成功落印；二须铺面阴气压在 10 以下；三须账上把柄彻底清零（可用收尾铺务洗清）；四须镇民信任达到 8 以上；五须夜口碑达到 6 以上。五项俱全者，系统解除强制绑定并奉上小镇自由通途。',
-    tip: '实战结论：D14 为最后缓冲日，务必检查五项硬指标并备好「戏面残玉」与「镇魂铜铃」，更莫被终审门外的假老掌柜骗去烧账！'
+    minDay: 13,
+    summary: '公开永安纸扎铺解除强制绑定、通往「真结局 · 阴阳两安」的全部核销条件。',
+    body: '第十五夜总清算时，镇魂契约将从五项硬指标与「前任老板五篇日记残页」一并核验：终审大账成功落印、阴气低于 10、把柄清零、镇民信任 ≥ 8、夜口碑 ≥ 6；若已集齐五篇日记识破系统真相，便能以人间善缘与阴客感恩破除死契、超度前任残魂，真正以活人之身长留永安。',
+    tip: '实战结论：D14 为最后缓冲日，务必清把柄、压阴气，并集齐 5 篇《前任老板日记残页》防被 100% 承认度吞入宿命循环！'
+  }
+];
+
+export const YONGAN_SHOP_RULES: ShopRuleDef[] = [
+  {
+    id: 'rule_money',
+    num: '铁律 · 壹',
+    title: '收钱规矩',
+    minDay: 1,
+    rule: '活人付阳间现钱，诡异付冥纸阴钞；柜台只认规矩，不认情面。',
+    warning: '夜里若有来客递阳间大钞或开出离谱天价，非有大冤便是诱杀陷阱。'
+  },
+  {
+    id: 'rule_eye',
+    num: '铁律 · 贰',
+    title: '点睛禁忌',
+    minDay: 3,
+    rule: '死人纸偶严忌朱砂点睛，唯有活人替身或镇煞器物方可轻点朱砂。',
+    warning: '凡要求扎一尊「与自己一模一样」并点双瞳的，实乃替死夺舍之局。'
+  },
+  {
+    id: 'rule_bone',
+    num: '铁律 · 叁',
+    title: '料骨对应',
+    minDay: 7,
+    rule: '溺亡水厄扎乌篷纸船（马过不去），火煞须用柳木骨，枉死惊魂扎引路幡。',
+    warning: '若亡魂因恐惧撒谎错讨纸马，掌柜须看破死因改扎正器方能化解怨气。'
+  },
+  {
+    id: 'rule_lantern',
+    num: '铁律 · 肆',
+    title: '红灯界碑',
+    minDay: 1,
+    rule: '门楣「纸」「火」双红灯与柜台平安烛照耀之处，即永安铺安全屋界碑。',
+    warning: '子时后绝不吹灯、绝不卸闩、绝不跨出门槛半步，违规即失庇护。'
+  }
+];
+
+export const INSPECTION_TOOLS: InspectionToolDef[] = [
+  {
+    id: 'red_thread',
+    title: '民俗法器 · 红线墨斗',
+    shortTitle: '红线墨斗',
+    detail: '夜间听完来客话音后一键弹线测邪：遇诱杀伪装红线寸断，遇正客紧绷不颤',
+    effectTags: ['辨别诱杀', '每夜2次免费'],
+    costPts: 14,
+    costM: 10,
+    minDay: 2
+  },
+  {
+    id: 'bronze_mirror',
+    title: '民俗法器 · 破旧铜镜',
+    shortTitle: '破旧铜镜',
+    detail: '夜间一键照影显形：照破伪装破绽，或直接映出正规诡客的真实死因与禁忌',
+    effectTags: ['照影显形', '自动核忌'],
+    costPts: 20,
+    costM: 15,
+    minDay: 4
+  }
+];
+
+export const DIARY_PAGES: DiaryPageDef[] = [
+  {
+    id: 'diary_1',
+    code: '残页 · 壹',
+    stage: 1,
+    title: '前任老板的血字警告',
+    costPts: 10,
+    minDay: 2,
+    unlockHint: 'D3 熬过第三盏灯自动拾得，或消耗 10 纸火点破译',
+    body: '「后来者：这间铺子旧名叫『永安纸扎铺』，建在冥墟与人间的缝口上。别被那个冰冷声音唬住——无论它夸你手艺多神速、给多少纸火点，千万记住一句话：不要让系统承认度走到 100%……」',
+    secretNote: '批注：纸页边缘残留干涸朱砂指印，似乎写得极为仓促。'
+  },
+  {
+    id: 'diary_2',
+    code: '残页 · 贰',
+    stage: 2,
+    title: '永安铺即镇魂阵眼',
+    costPts: 10,
+    minDay: 4,
+    prereqId: 'diary_1',
+    unlockHint: 'D5 过阴差对簿关自动拾得，或消耗 10 纸火点破译',
+    body: '「街坊们都说上任老掌柜一夜间人间蒸发了。错了——我根本没能走出老镇。永安纸扎铺本就是镇压冥墟的唯一『镇魂阵眼』，百鬼躁动那夜，我不得不亲手把残魂封进柜角那尊红袍纸人里，替整条老街硬顶了十年。」',
+    secretNote: '批注：难怪那尊角落纸人偶尔会歪头看你——那不是杀意，是守望。'
+  },
+  {
+    id: 'diary_3',
+    code: '残页 · 叁',
+    stage: 3,
+    title: '所谓「系统」的真面目',
+    costPts: 10,
+    minDay: 6,
+    prereqId: 'diary_2',
+    unlockHint: 'D6 熬过无轿纸新娘自动拾得，或消耗 10 纸火点破译',
+    body: '「别再以为自己真是『点开怪谈试玩包』才穿越进来的。你脑海里那个颁布日夜指标、用纸火点吊着你命的『纸火经营系统』，根本不是什么穿越金手指——它是建铺先祖刻在梁木上的【镇魂契约残灵】。」',
+    secretNote: '批注：当承认度逼近 100%，契约便判定新守铺人已成器，可永久封入阵眼。'
+  },
+  {
+    id: 'diary_4',
+    code: '残页 · 肆',
+    stage: 3,
+    title: '纸身画皮 · 你的来历',
+    costPts: 10,
+    minDay: 9,
+    prereqId: 'diary_3',
+    unlockHint: 'D10 熬过百戏游神夜自动拾得，或消耗 10 纸火点破译',
+    body: '「你从没怀疑过吗？为何一个外行头一天就能扎出老匠十年功的纸马？为何你吃镇上饭菜不顶饿，非得每日吞一粒系统换来的口粮（阳气锚定剂）？——因为你本就是我封魂前，用最后一口阳气与半生记忆糊出的【有灵完美替身纸人】。」',
+    secretNote: '批注：纸页泪痕与墨迹晕开——「孩子，我本想借你替我撑十五天，却不忍你也困死在红灯底下。」'
+  },
+  {
+    id: 'diary_5',
+    code: '残页 · 伍',
+    stage: 4,
+    title: '破契之法 · 阴阳两安',
+    costPts: 10,
+    minDay: 12,
+    prereqId: 'diary_4',
+    unlockHint: 'D13 熬过空椅听戏诡自动拾得，或消耗 10 纸火点破译',
+    body: '「镇魂契约残灵有一条连先祖都未算到的破绽：它只认阴债与交易，不认活人真心与亡魂感恩。若你到第十五夜能攒下街坊信任（≥8）与夜客口碑（≥6）、清零把柄并压稳阴气（<10），便能以人间香火超度我这缕残魂、焚毁死契，由纸化人、真正自由留在永安！」',
+    secretNote: '终局密钥：集齐五篇残页并达成五项硬指标，D15 将开启【真结局 · 阴阳两安】！'
   }
 ];
 
@@ -278,7 +426,7 @@ export interface CodexMilestoneDef {
   detail: string;
   rewardPts: number;
   target: number;
-  kind: 'met' | 'intel' | 'traps' | 'skills' | 'viral_tokens';
+  kind: 'met' | 'intel' | 'traps' | 'skills' | 'viral_tokens' | 'diary';
 }
 
 export interface SkillBranchMeta {
@@ -490,5 +638,13 @@ export const CODEX_MILESTONES: CodexMilestoneDef[] = [
     rewardPts: 22,
     target: 3,
     kind: 'viral_tokens'
+  },
+  {
+    id: 'ms_diary_5',
+    title: '永安真相 · 集齐 5 篇前任日记',
+    detail: '找齐全部 5 篇《前任老板日记残页》，揭开永安纸扎铺与自身来历',
+    rewardPts: 26,
+    target: 5,
+    kind: 'diary'
   }
 ];

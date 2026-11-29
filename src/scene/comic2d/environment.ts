@@ -197,30 +197,50 @@ function drawShopStaticArchitecture(
   }
   ctx.restore();
 
-  // 5. 「纸马纸扎」焦墨金字横匾 & 朱砂点睛对联
-  inkRect(ctx, 646, 118, 268, 54, lerpColor('#1d1b1a', '#131415', darkness), 2.6);
+  // 5. 「永安纸扎铺」焦墨金字横匾 & 朱砂点睛昼夜变字五言对联
+  inkRect(ctx, 634, 118, 292, 54, lerpColor('#1d1b1a', '#131415', darkness), 2.6);
   ctx.strokeStyle = lerpColor('#ded4be', '#8f8b80', darkness);
   ctx.lineWidth = 1.4;
-  ctx.strokeRect(652, 124, 256, 42);
+  ctx.strokeRect(640, 124, 280, 42);
   ctx.save();
-  ctx.font = '700 30px "Songti SC","STSong","Noto Serif CJK SC",SimSun,serif';
+  ctx.font = '700 27px "Songti SC","STSong","Noto Serif CJK SC",SimSun,serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = INK;
-  ctx.fillText('纸  马  纸  扎', 782, 147);
+  ctx.fillText('永 安 纸 扎 铺', 790, 147);
   ctx.fillStyle = lerpColor('#f5eedc', '#e0dacb', darkness);
-  ctx.fillText('纸  马  纸  扎', 780, 145);
+  ctx.fillText('永 安 纸 扎 铺', 788, 145);
   ctx.restore();
-  drawRedSeal(ctx, 672, 145, 16, '老');
+  drawRedSeal(ctx, 660, 145, 16, '老');
 
-  // Cinnabar vertical couplets — piercing red accent against monochrome ink walls!
-  const coupletFill = lerpColor('#8f2018', '#521513', darkness);
-  const coupletInk = lerpColor('#f6eedc', '#e1d7c4', darkness);
-  inkRect(ctx, 556, 212, 36, 188, coupletFill, 2.2);
-  drawVerticalCalligraphy(ctx, '老号纸活', 574, 240, 44, 22, coupletInk, INK);
+  // Cinnabar vertical couplets — traditional right-to-left (右为上联、左为下联)
+  // 白昼：纸马引归途 / 烛火照永安；入夜悄然变字：纸人引冥途 / 红灯莫出门
+  const coupletFill = lerpColor('#8f2018', '#4c1312', darkness);
+  const coupletBorder = lerpColor('#d8b88a', '#b84b3c', darkness);
+  const dayCoupletInk = lerpColor('#f6eedc', '#e4d9c4', darkness);
+  const nightCoupletInk = '#f3cac0';
+  const nightBlend = Math.max(0, Math.min(1, (darkness - 0.35) / 0.4));
 
-  inkRect(ctx, 1076, 212, 36, 188, coupletFill, 2.2);
-  drawVerticalCalligraphy(ctx, '诸事平安', 1094, 240, 44, 22, coupletInk, INK);
+  for (const [bx, cx, dayText, nightText] of [
+    [555, 574, '烛火照永安', '红灯莫出门'],
+    [1075, 1094, '纸马引归途', '纸人引冥途']
+  ] as Array<[number, number, string, string]>) {
+    inkRect(ctx, bx, 202, 38, 216, coupletFill, 2.2);
+    ctx.save();
+    ctx.globalAlpha = 0.44;
+    ctx.strokeStyle = coupletBorder;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(bx + 4, 206, 30, 208);
+    if (nightBlend < 0.99) {
+      ctx.globalAlpha = 1 - nightBlend;
+      drawVerticalCalligraphy(ctx, dayText, cx, 234, 38, 21, dayCoupletInk, INK);
+    }
+    if (nightBlend > 0.01) {
+      ctx.globalAlpha = nightBlend;
+      drawVerticalCalligraphy(ctx, nightText, cx, 234, 38, 21, nightCoupletInk, '#0c0808');
+    }
+    ctx.restore();
+  }
 
   // 6. 左侧百子纸柜 (Monochrome cabinet with pale paper rolls + occasional red wedding paper!)
   drawPaperCabinet(ctx, darkness, patterns, stockCount, tallCabinet);

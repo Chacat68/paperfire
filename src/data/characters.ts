@@ -809,6 +809,21 @@ export const CHARACTER_PROFILES: Record<string, CharacterProfile> = {
     ruleOrHabit: '专属招式「只答执线人 · 换朱砂线」压局 −2 并降阴气 −1，完单赠「双生提线木栓」。',
     bubbleIdentity: '镜廊提线师 · 怀抱腹语小红偶',
     bubbleTraits: ['高举提线木架', '红偶歪头搭话', '严忌回答木偶']
+  },
+  drowned_student: {
+    id: 'drowned_student',
+    name: '南旧桥女学生',
+    title: '【异闻奇客】撒谎的溺死女学生 · 桥下水冷',
+    camp: 'eerie',
+    art: 'drowned_student',
+    sealChar: '桥',
+    firstDay: 11,
+    appearance: '民国青蓝斜襟学生袄、湿透滴水的深墨百褶裙、贴额黑发与挂着青萍水渍的白帆布鞋，怀中紧攥一沓浸潮冥纸。',
+    traits: ['裙角滴河水', '撒谎讨高头纸马', '水厄须改扎纸船'],
+    bio: '昨夜在南旧桥失足溺亡的年轻女学生，因死前对冰冷河水的极致恐惧，连自己都欺骗着坚称「只是溅湿了鞋」，红着眼央求永安纸扎铺扎一匹高头纸马冲过石桥。唯有看破死因、依《永安店规》改扎一叶乌篷纸船贴上镇水符，轻声道一句「桥下水冷，马过不去，坐船回家吧」，方能融化她浑身寒怨。',
+    ruleOrHabit: '专属奇策「改扎乌篷纸船贴镇水符」压局 −2、阴气 −1 并额外 +6 纸火点，完单赠「南桥乌篷船桨」。',
+    bubbleIdentity: '裙角滴水女学生 · 递冥纸讨纸马',
+    bubbleTraits: ['青蓝湿校服', '鞋边渗河泥', '提及南旧桥发抖']
   }
 };
 
@@ -857,6 +872,7 @@ const NIGHT_ORDER_CHAR_MAP: Record<string, string> = {
   n_vir_senior: 'crimson_senior',
   n_vir_zodiac_goat: 'zodiac_goat',
   n_vir_jester: 'zuowang_jester',
+  n_vir_drowned_student: 'drowned_student',
   n_vir_puppets: 'puppet_twins'
 };
 

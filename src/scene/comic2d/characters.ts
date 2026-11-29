@@ -22,6 +22,7 @@ import {
 } from './specialGuests';
 import {
   drawCrimsonSeniorGuest,
+  drawDrownedStudentGuest,
   drawMidnightCourierGuest,
   drawPuppetTwinsGuest,
   drawSmilingSurgeonGuest,
@@ -601,7 +602,8 @@ export type GuestVariant =
   | 'smiling_surgeon'
   | 'crimson_senior'
   | 'zuowang_jester'
-  | 'puppet_twins';
+  | 'puppet_twins'
+  | 'drowned_student';
 
 export interface GuestDrawOpts {
   variant: GuestVariant;
@@ -732,6 +734,11 @@ export function drawComicGuest(ctx: CanvasRenderingContext2D, opts: GuestDrawOpt
   }
   if (variant === 'puppet_twins') {
     drawPuppetTwinsGuest(ctx, breath, armRaised, seconds, slow, patterns);
+    ctx.restore();
+    return;
+  }
+  if (variant === 'drowned_student') {
+    drawDrownedStudentGuest(ctx, breath, armRaised, seconds, slow, patterns);
     ctx.restore();
     return;
   }

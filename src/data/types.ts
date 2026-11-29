@@ -16,6 +16,7 @@ export type ScenarioId =
   | 'd15_final';
 
 export type ShopUpgradeId = 'copper_bell' | 'jade_censer' | 'iron_bolt' | 'tall_cabinet';
+export type InspectionToolId = 'red_thread' | 'bronze_mirror';
 export type FavorCardId = 'card_liu' | 'card_chen' | 'card_boy';
 export type SkillBranchId = 'craft' | 'sight' | 'ward';
 export type SkillId =
@@ -72,7 +73,8 @@ export type EerieGuestArt =
   | 'smiling_surgeon'
   | 'crimson_senior'
   | 'zuowang_jester'
-  | 'puppet_twins';
+  | 'puppet_twins'
+  | 'drowned_student';
 
 export type CharacterCamp = 'resident' | 'living' | 'eerie' | 'trap';
 
@@ -160,6 +162,10 @@ export interface NightOrderDef {
   trapKillTitle?: string;
   trapKillNarrative?: string;
   trapExposeText?: string;
+  inspection?: {
+    redThread?: string;
+    bronzeMirror?: string;
+  };
   intelHintUnverified: string;
   intelHintVerified: string;
   steps: SiteStepDef[];
@@ -284,9 +290,43 @@ export interface TownIntelDoc {
   title: string;
   category: string;
   costPts: number;
+  minDay: number;
   summary: string;
   body: string;
   tip: string;
+}
+
+export interface DiaryPageDef {
+  id: string;
+  code: string;
+  stage: 1 | 2 | 3 | 4;
+  title: string;
+  costPts: number;
+  minDay: number;
+  prereqId?: string;
+  unlockHint: string;
+  body: string;
+  secretNote: string;
+}
+
+export interface ShopRuleDef {
+  id: string;
+  num: string;
+  title: string;
+  minDay: number;
+  rule: string;
+  warning: string;
+}
+
+export interface InspectionToolDef {
+  id: InspectionToolId;
+  title: string;
+  shortTitle: string;
+  detail: string;
+  effectTags: string[];
+  costPts: number;
+  costM: number;
+  minDay: number;
 }
 
 export interface GameState {
@@ -374,6 +414,10 @@ export interface GameState {
   scannedTrapDays?: number[];
   forecastDays?: number[];
   unlockedIntelIds?: string[];
+  diaryPageIds?: string[];
+  unlockedTools?: InspectionToolId[];
+  inspectedNightOrderIds?: Record<string, InspectionToolId[]>;
+  nightToolUsesToday?: number;
   claimedCodexMilestones?: string[];
   learnedSkills?: SkillId[];
   skillUsesTonight?: string[];

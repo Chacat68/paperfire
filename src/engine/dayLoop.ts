@@ -141,6 +141,8 @@ export function flipToNight(state: GameState): void {
   state.selectedNightOrderId = null;
   state.dialogueStep = 0;
   state.rejectedNightOrderIds = [];
+  state.inspectedNightOrderIds = {};
+  state.nightToolUsesToday = 0;
   const scheduled = getScheduledNightOrder(state.day, state.h);
   state.watchedTonight = Boolean(scheduled.watched);
   state.activeNightOrderId = scheduled.id;

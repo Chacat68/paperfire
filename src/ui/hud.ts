@@ -364,6 +364,11 @@ export function createHudController(): HudController {
         yiEl.textContent = cleanedYi;
       }
 
+      const weatherEl = document.getElementById('almanac-weather');
+      if (weatherEl) {
+        weatherEl.textContent = meta.weather ?? '浓雾封街';
+      }
+
       byId('scene-name').textContent = meta.title;
       byId('scene-line').textContent =
         state.day === 4 && !nighttime && state.rumor

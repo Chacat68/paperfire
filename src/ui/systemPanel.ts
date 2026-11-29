@@ -2,9 +2,13 @@ import { CHARACTER_PROFILES } from '../data/characters';
 import { DAY_META, getNightOrderById, getScheduledNightOrder, getScheduledTrapOrder } from '../data/night';
 import {
   CODEX_MILESTONES,
+  DIARY_PAGES,
   SKILL_BRANCHES,
   SYSTEM_SKILLS,
-  TOWN_INTEL_DOCS
+  SYSTEM_UNLOCK_DAYS,
+  TOWN_INTEL_DOCS,
+  YONGAN_SHOP_RULES,
+  type CodexMilestoneDef
 } from '../data/systemShop';
 import type { GameState, VisitRecord, VisitResultKind } from '../data/types';
 import {
@@ -13,7 +17,11 @@ import {
   getIntelForecastCost,
   getIntelScanCost,
   getSystemDiagnostics,
+  getSystemProgressUnlocks,
   hasSkill,
+  isDiaryPageRevealed,
+  isIntelDocRevealed,
+  isRuleRevealed,
   loadMetaArchive
 } from '../engine';
 
@@ -98,15 +106,20 @@ export function createSystemPanelController(): SystemPanelController {
               ? `<div class="skill-connector${prereqMet ? ' active' : ''}" aria-hidden="true"><span>↓</span></div>`
               : '';
 
+          const effectsHtml =
+            isLearned || prereqMet
+              ? sk.effects.map((ef) => `<li>${escapeHtml(ef)}</li>`).join('')
+              : `<li class="sn-veiled">习得「${escapeHtml(prereqDef?.name ?? '前置技能')}」后显现具体法门与效果</li>`;
+
           return `${connector}<article class="skill-node tier-${sk.tier}${isLearned ? ' learned' : canBuy ? ' ready' : ' locked'}">
             <div class="sn-head">
               <span class="sn-tier">${tierLabel}</span>
               <h4>${escapeHtml(sk.name)}</h4>
               <span class="sn-tag">${escapeHtml(sk.tag)}</span>
             </div>
-            <p class="sn-summary">${escapeHtml(sk.summary)}</p>
+            <p class="sn-summary">${escapeHtml(isLearned || prereqMet ? sk.summary : '高阶纸扎铺秘传，须先打牢前置根基方可窥见全貌。')}</p>
             <ul class="sn-effects">
-              ${sk.effects.map((ef) => `<li>${escapeHtml(ef)}</li>`).join('')}
+              ${effectsHtml}
             </ul>
             <div class="sn-foot">
               <span class="sn-hook">${escapeHtml(sk.hookNote)}</span>
@@ -156,6 +169,7 @@ export function createSystemPanelController(): SystemPanelController {
     if (!el) return;
 
     const diag = getSystemDiagnostics(state);
+    const unlocks = getSystemProgressUnlocks(state);
     const inLockedPhase = state.phase === 'site' || state.phase === 'end' || state.phase === 'bad_end';
     const scannedToday = (state.scannedTrapDays ?? []).includes(state.day);
     const nextDay = state.day + 1;
@@ -176,16 +190,19 @@ export function createSystemPanelController(): SystemPanelController {
       (state.forecastDays ?? []).includes(state.day) ||
       diag.tonightPeak;
 
-    const scanDisabledReason = scannedToday
-      ? '今日已扫'
-      : inLockedPhase
-        ? '当前不可用'
-        : state.pts < scanCost
-          ? '点数不足'
-          : '';
+    const scanDisabledReason = !unlocks.canScanTrap
+      ? `第 ${SYSTEM_UNLOCK_DAYS.scanTrap} 日解封`
+      : scannedToday
+        ? '今日已扫'
+        : inLockedPhase
+          ? '当前不可用'
+          : state.pts < scanCost
+            ? '点数不足'
+            : '';
 
-    const forecastDisabledReason =
-      state.day >= state.maxDay
+    const forecastDisabledReason = !unlocks.canForecastNext
+      ? `第 ${SYSTEM_UNLOCK_DAYS.forecastNext} 日解封`
+      : state.day >= state.maxDay
         ? '已至终局日'
         : forecastedTomorrow
           ? '明日已演'
@@ -216,6 +233,19 @@ export function createSystemPanelController(): SystemPanelController {
 
     const docCardsHtml = TOWN_INTEL_DOCS.map((doc) => {
       const unlocked = unlockedIds.includes(doc.id);
+      const revealed = isIntelDocRevealed(state, doc);
+
+      if (!revealed) {
+        return `<article class="intel-doc-card sealed">
+          <div class="idc-head">
+            <span class="idc-code">${escapeHtml(doc.code)}</span>
+            <span class="idc-cat">尚未解封</span>
+          </div>
+          <h4>？？？ · 封存密档</h4>
+          <p class="idc-summary">小镇异象尚未显露至此，预计第 ${doc.minDay} 日后解封查阅。</p>
+        </article>`;
+      }
+
       const disabledReason = unlocked
         ? '已解密'
         : inLockedPhase
@@ -253,10 +283,96 @@ export function createSystemPanelController(): SystemPanelController {
       </article>`;
     }).join('');
 
+    const unlockedDiaryIds = state.diaryPageIds ?? [];
+    const revealedDiaryCount = unlocks.revealedDiaryPages.length;
+    const diaryCardsHtml =
+      revealedDiaryCount === 0
+        ? '<div class="sys-sealed-hint">柜角暗格尚无异动 · 熬过首夜、随着守铺深入，前任掌柜留下的旧纸残页将逐篇浮现。</div>'
+        : `<div class="intel-doc-grid">${DIARY_PAGES.map((page) => {
+            const unlocked = unlockedDiaryIds.includes(page.id);
+            const revealed = isDiaryPageRevealed(state, page);
+
+            if (!revealed) {
+              return `<article class="intel-doc-card diary-card sealed">
+                <div class="idc-head">
+                  <span class="idc-code">${escapeHtml(page.code)}</span>
+                  <span class="idc-cat">墨迹未显</span>
+                </div>
+                <h4>？？？ · 残页尚未现世</h4>
+                <p class="idc-summary">预计第 ${page.minDay} 日后，或破译上一篇残页后浮现于柜角暗格。</p>
+              </article>`;
+            }
+
+            const disabledReason = unlocked
+              ? '已收录'
+              : inLockedPhase
+                ? '当前不可用'
+                : state.pts < page.costPts
+                  ? '点数不足'
+                  : '';
+
+            if (unlocked) {
+              return `<article class="intel-doc-card diary-card unlocked">
+                <div class="idc-head">
+                  <span class="idc-code">${escapeHtml(page.code)}</span>
+                  <span class="idc-cat">暗线 · 第 ${page.stage} 幕</span>
+                  <span class="idc-stamp">已破译</span>
+                </div>
+                <h4>${escapeHtml(page.title)}</h4>
+                <p class="idc-body">${escapeHtml(page.body)}</p>
+                <p class="idc-tip diary-note">${escapeHtml(page.secretNote)}</p>
+              </article>`;
+            }
+
+            return `<article class="intel-doc-card diary-card locked">
+              <div class="idc-head">
+                <span class="idc-code">${escapeHtml(page.code)}</span>
+                <span class="idc-cat">暗线 · 第 ${page.stage} 幕</span>
+              </div>
+              <h4>${escapeHtml(page.title)}</h4>
+              <p class="idc-summary">${escapeHtml(page.unlockHint)}</p>
+              <div class="idc-foot">
+                <span class="idc-cost">${page.costPts} 纸火点 · 阴气 −1</span>
+                <button type="button" class="intel-btn" data-action="intel_diary_${escapeHtml(page.id)}" data-card-title="${escapeHtml(page.title)}" ${disabledReason ? 'disabled' : ''}>
+                  ${disabledReason ? escapeHtml(disabledReason) : '破译残页'}
+                </button>
+              </div>
+            </article>`;
+          }).join('')}</div>`;
+
+    const rulesHtml = YONGAN_SHOP_RULES.map((r) => {
+      if (!isRuleRevealed(state, r)) {
+        return `<article class="rule-card sealed">
+          <div class="rc-head"><span class="rc-num">${escapeHtml(r.num)}</span><strong>？？？ · 纸纹未显</strong></div>
+          <p class="rc-body">老铺粉墙上的旧字尚被潮雾掩盖，预计第 ${r.minDay} 日后显现真意。</p>
+        </article>`;
+      }
+      return `<article class="rule-card">
+        <div class="rc-head"><span class="rc-num">${escapeHtml(r.num)}</span><strong>${escapeHtml(r.title)}</strong></div>
+        <p class="rc-body">${escapeHtml(r.rule)}</p>
+        <p class="rc-warn">${escapeHtml(r.warning)}</p>
+      </article>`;
+    }).join('');
+
+    const recog = diag.recognition;
+    const recogHtml = unlocks.recognitionRevealed
+      ? `<section class="recog-banner${recog.pct >= 75 ? ' danger' : ''}">
+          <div class="rb-top">
+            <span class="rb-label">系统承认度监控 · ${escapeHtml(recog.stageLabel)}</span>
+            <strong class="rb-pct">${recog.pct}%</strong>
+          </div>
+          <div class="rb-track" aria-hidden="true"><i style="width:${recog.pct}%"></i></div>
+          <p class="rb-comment">${escapeHtml(recog.comment)}</p>
+          ${recog.glitchWhisper ? `<p class="recog-glitch">${escapeHtml(recog.glitchWhisper)}</p>` : ''}
+        </section>`
+      : '';
+
     el.innerHTML = `
+      ${recogHtml}
+
       <section class="intel-banner">
         <div class="ib-main">
-          <div class="ib-kicker">今夜威胁实时推演 · 第 ${state.day} 日</div>
+          <div class="ib-kicker">今夜威胁实时推演 · 第 ${state.day} 日 · ${escapeHtml(DAY_META[state.day]?.weather ?? '浓雾封街')}</div>
           <h3>${
             revealTonightIdentity
               ? `${escapeHtml(diag.tonightClient)} · ${escapeHtml(diag.tonightOrderTitle)}`
@@ -277,38 +393,52 @@ export function createSystemPanelController(): SystemPanelController {
 
       <section class="sys-block">
         <div class="sys-block-head">
-          <h3>一 · 主动情报侦测</h3>
-          <span>消耗纸火点换取今夜防伪线索或明日先手情报</span>
+          <h3>一 · 《永安纸扎铺》店规</h3>
+          <span>已显现 ${unlocks.revealedRules.length} / ${YONGAN_SHOP_RULES.length} 条 · 余下旧规将随守铺进程浮现</span>
+        </div>
+        <div class="rules-grid">${rulesHtml}</div>
+      </section>
+
+      <section class="sys-block">
+        <div class="sys-block-head">
+          <h3>二 · 主动情报侦测</h3>
+          <span>破绽扫描第 ${SYSTEM_UNLOCK_DAYS.scanTrap} 日解封 · 天机预演第 ${SYSTEM_UNLOCK_DAYS.forecastNext} 日解封</span>
         </div>
         <div class="intel-action-grid">
-          <div class="intel-action-card${scannedToday ? ' done' : ''}">
+          <div class="intel-action-card${scannedToday ? ' done' : !unlocks.canScanTrap ? ' sealed' : ''}">
             <div class="iac-head">
               <strong>${hasEcho ? '先手镇煞扫描 · 听声半价' : '今夜破绽扫描'}</strong>
-              <span class="iac-cost">${scanCost} 纸火点${hasEcho ? ' · 洁净+1' : ''}</span>
+              <span class="iac-cost">${unlocks.canScanTrap ? `${scanCost} 纸火点${hasEcho ? ' · 洁净+1' : ''}` : `第 ${SYSTEM_UNLOCK_DAYS.scanTrap} 日解封`}</span>
             </div>
             <p class="iac-desc">${
-              hasEcho
-                ? '已习「听声辨影」，扫描费减半且入夜前附赠洁净 +1；同步核实今夜常规禁忌与诱杀破绽。'
-                : '直接核实今夜常规禁忌，并截取门外诱杀诡的破绽特征；入夜听完诱杀对话后自动弹出系统红警提示。'
+              !unlocks.canScanTrap
+                ? '首夜请先凭眼力听完来客话音分辨真伪；熬过第 1 夜后将开启系统破绽扫描。'
+                : hasEcho
+                  ? '已习「听声辨影」，扫描费减半且入夜前附赠洁净 +1；同步核实今夜常规禁忌与诱杀破绽。'
+                  : '直接核实今夜常规禁忌，并截取门外诱杀诡的破绽特征；入夜听完诱杀对话后自动弹出系统红警提示。'
             }</p>
             ${scanResultHtml}
             <div class="iac-foot">
-              <span class="iac-state">${scannedToday ? '✓ 今日破绽已锁定' : '适合无暇外出打听或高危夜防翻车'}</span>
+              <span class="iac-state">${!unlocks.canScanTrap ? '尚未解封' : scannedToday ? '✓ 今日破绽已锁定' : '适合无暇外出打听或高危夜防翻车'}</span>
               <button type="button" class="intel-btn primary" data-action="intel_scan_trap" data-card-title="今夜破绽扫描" ${scanDisabledReason ? 'disabled' : ''}>
                 ${scanDisabledReason ? escapeHtml(scanDisabledReason) : '启动扫描'}
               </button>
             </div>
           </div>
 
-          <div class="intel-action-card${forecastedTomorrow ? ' done' : ''}">
+          <div class="intel-action-card${forecastedTomorrow ? ' done' : !unlocks.canForecastNext ? ' sealed' : ''}">
             <div class="iac-head">
               <strong>${hasOmen ? '明日天机预演 · 望气半价' : '明日天机预演'}</strong>
-              <span class="iac-cost">${forecastCost} 纸火点</span>
+              <span class="iac-cost">${unlocks.canForecastNext ? `${forecastCost} 纸火点` : `第 ${SYSTEM_UNLOCK_DAYS.forecastNext} 日解封`}</span>
             </div>
-            <p class="iac-desc">提前推演第 ${Math.min(state.maxDay, nextDay)} 日常规夜客身份、禁忌与是否顶格，方便提前压阴气、留洁净或备符箓。</p>
+            <p class="iac-desc">${
+              !unlocks.canForecastNext
+                ? '站稳脚跟后于第 3 日解封：可提前一天推演次日夜客与忌讳，提前布防高危夜。'
+                : `提前推演第 ${Math.min(state.maxDay, nextDay)} 日常规夜客身份、禁忌与是否顶格，方便提前压阴气、留洁净或备符箓。`
+            }</p>
             ${forecastResultHtml}
             <div class="iac-foot">
-              <span class="iac-state">${forecastedTomorrow ? '✓ 明日夜情已推演' : '提前一天布防，避开顶格夜猝死'}</span>
+              <span class="iac-state">${!unlocks.canForecastNext ? '尚未解封' : forecastedTomorrow ? '✓ 明日夜情已推演' : '提前一天布防，避开顶格夜猝死'}</span>
               <button type="button" class="intel-btn primary" data-action="intel_forecast_next" data-card-title="明日天机预演" ${forecastDisabledReason ? 'disabled' : ''}>
                 ${forecastDisabledReason ? escapeHtml(forecastDisabledReason) : '推演明日'}
               </button>
@@ -319,8 +449,20 @@ export function createSystemPanelController(): SystemPanelController {
 
       <section class="sys-block">
         <div class="sys-block-head">
-          <h3>二 · 小镇机密档案解密</h3>
-          <span>已解密 ${unlockedIds.length} / ${TOWN_INTEL_DOCS.length} 份 · 每解密 1 份阴气 −1，集齐触发高额点赏</span>
+          <h3>三 · 前任老板日记残页</h3>
+          <span>${
+            revealedDiaryCount === 0
+              ? '尚未现世 · 随守铺进度于柜角暗格浮现'
+              : `已破译 ${unlockedDiaryIds.length} / 已显 ${revealedDiaryCount} 篇 · 逐篇揭开永安旧事`
+          }</span>
+        </div>
+        ${diaryCardsHtml}
+      </section>
+
+      <section class="sys-block">
+        <div class="sys-block-head">
+          <h3>四 · 小镇机密档案解密</h3>
+          <span>已解密 ${unlockedIds.length} / 已解封 ${unlocks.revealedIntelDocs.length} 份（共 ${TOWN_INTEL_DOCS.length} 份）· 解密降阴气 −1</span>
         </div>
         <div class="intel-doc-grid">${docCardsHtml}</div>
       </section>
@@ -407,46 +549,80 @@ export function createSystemPanelController(): SystemPanelController {
     `;
   }
 
+  function getVisibleMilestones(state: GameState): CodexMilestoneDef[] {
+    const claimed = state.claimedCodexMilestones ?? [];
+    const unlocks = getSystemProgressUnlocks(state);
+    return CODEX_MILESTONES.filter((ms) => {
+      if (claimed.includes(ms.id)) return true;
+      if (ms.id === 'ms_met_18') return (state.metCharacterIds?.length ?? 0) >= 8 || state.day >= 5;
+      if (ms.id === 'ms_skill_6') return (state.learnedSkills?.length ?? 0) >= 2 || state.day >= 5;
+      if (ms.id === 'ms_intel_6') return (state.unlockedIntelIds?.length ?? 0) >= 2 || state.day >= 9;
+      if (ms.id === 'ms_viral_3') return state.day >= 2;
+      if (ms.id === 'ms_diary_5') return unlocks.revealedDiaryPages.length > 0;
+      return true;
+    });
+  }
+
   function renderCodexTab(state: GameState) {
     const el = document.getElementById('sys-codex-panel');
     if (!el) return;
 
     const diag = getSystemDiagnostics(state);
+    const unlocks = getSystemProgressUnlocks(state);
     const cp = diag.codexProgress;
     const claimed = state.claimedCodexMilestones ?? [];
     const trapExposedCount = diag.visitorStats.trapsExposed;
+    const visibleMilestones = getVisibleMilestones(state);
 
     const overviewCards = [
       {
         label: '阴阳人物照面',
-        val: `${cp.metCount} / ${cp.metTotal}`,
+        val: `${cp.metCount} 位`,
         pct: Math.round((cp.metCount / Math.max(1, cp.metTotal)) * 100)
       },
       {
         label: '小镇机密档案',
-        val: `${cp.intelCount} / ${cp.intelTotal}`,
-        pct: Math.round((cp.intelCount / Math.max(1, cp.intelTotal)) * 100)
-      },
-      {
-        label: '夜忌核实进度',
-        val: `${cp.informedCount} / ${state.maxDay} 日`,
-        pct: Math.round((cp.informedCount / Math.max(1, state.maxDay)) * 100)
+        val: `${cp.intelCount} / ${unlocks.revealedIntelDocs.length} 份`,
+        pct: Math.round((cp.intelCount / Math.max(1, unlocks.revealedIntelDocs.length)) * 100)
       },
       {
         label: '技能研习进度',
         val: `${cp.skillsCount} / ${cp.skillsTotal} 项`,
         pct: Math.round((cp.skillsCount / Math.max(1, cp.skillsTotal)) * 100)
       },
-      {
-        label: '异闻信物收集',
-        val: `${cp.viralTokensCount} / ${cp.viralTokensTotal} 件`,
-        pct: Math.round((cp.viralTokensCount / Math.max(1, cp.viralTokensTotal)) * 100)
-      },
-      {
-        label: '铺面升级 / 信物',
-        val: `${cp.upgradesCount}/4 · ${cp.tokensCount} 件`,
-        pct: Math.round((cp.upgradesCount / 4) * 100)
-      }
+      ...(unlocks.revealedDiaryPages.length > 0
+        ? [
+            {
+              label: '前任日记残页',
+              val: `${cp.diaryCount} / ${unlocks.revealedDiaryPages.length} 篇`,
+              pct: Math.round((cp.diaryCount / Math.max(1, cp.diaryTotal)) * 100)
+            }
+          ]
+        : [
+            {
+              label: '夜忌核实进度',
+              val: `${cp.informedCount} / ${state.day} 日`,
+              pct: Math.round((cp.informedCount / Math.max(1, state.day)) * 100)
+            }
+          ]),
+      ...(state.day >= 2
+        ? [
+            {
+              label: '异闻信物收集',
+              val: `${cp.viralTokensCount} 件`,
+              pct: Math.round((cp.viralTokensCount / Math.max(1, cp.viralTokensTotal)) * 100)
+            }
+          ]
+        : []),
+      ...(unlocks.revealedTools.length > 0 || cp.upgradesCount > 0 || state.day >= 2
+        ? [
+            {
+              label: '铺面升级 / 法器',
+              val: `升 ${cp.upgradesCount} · 器 ${cp.toolsCount}`,
+              pct: Math.round(((cp.upgradesCount + cp.toolsCount) / (4 + Math.max(1, cp.toolsTotal))) * 100)
+            }
+          ]
+        : [])
     ];
 
     const meta = loadMetaArchive();
@@ -460,7 +636,21 @@ export function createSystemPanelController(): SystemPanelController {
             .join('')
         : '<span class="meta-ending-empty">尚未达成任何终局（重开周目亦会永久保留总录）</span>';
 
-    const milestonesHtml = CODEX_MILESTONES.map((ms) => {
+    const showMetaBar = unlocks.metaArchiveRevealed || meta.runsCompleted > 0;
+    const metaBarHtml = showMetaBar
+      ? `<div class="meta-archive-bar">
+          <div class="mab-head">
+            <span class="mab-seal" aria-hidden="true">永</span>
+            <div class="mab-title">
+              <strong>跨周目永久总卷</strong>
+              <small>人物总录 ${meta.metCharacterIds.length} 位 · 密档 ${meta.unlockedIntelIds.length} 份${meta.collectedDiaryIds.length > 0 || unlocks.revealedDiaryPages.length > 0 ? ` · 日记 ${meta.collectedDiaryIds.length} 篇` : ''} · 异闻信物 ${metaViralCount} 件 · 完结 ${meta.runsCompleted} 局${meta.bestPts > 0 ? ` · 最高结余 ${meta.bestPts} 点` : ''}</small>
+            </div>
+          </div>
+          <div class="mab-endings">${endingsHtml}</div>
+        </div>`
+      : '';
+
+    const milestonesHtml = visibleMilestones.map((ms) => {
       const done = claimed.includes(ms.id);
       const cur =
         ms.kind === 'met'
@@ -471,7 +661,9 @@ export function createSystemPanelController(): SystemPanelController {
               ? cp.skillsCount
               : ms.kind === 'viral_tokens'
                 ? cp.viralTokensCount
-                : trapExposedCount;
+                : ms.kind === 'diary'
+                  ? cp.diaryCount
+                  : trapExposedCount;
       const clampedCur = Math.min(ms.target, cur);
       return `<li class="cm-item${done ? ' done' : ''}">
         <div class="cm-top">
@@ -492,6 +684,40 @@ export function createSystemPanelController(): SystemPanelController {
         </li>`
       )
       .join('');
+
+    const auditSectionHtml = unlocks.finalAuditRevealed
+      ? `<section class="sys-block">
+          <div class="sys-block-head">
+            <h3>二 · 十五日终审 · 核销体检</h3>
+            <span>${
+              unlocks.diaryTruthRevealed && cp.diaryCount >= 3
+                ? '五项硬指标 + 5 篇前任日记全满即可破契达成「真结局 · 阴阳两安」'
+                : 'D15 总清算时综合核验以下五项经营指标'
+            }</span>
+          </div>
+          <ul class="ending-checks">${endingChecksHtml}</ul>
+          ${
+            unlocks.diaryTruthRevealed
+              ? `<div class="diary-truth-bar${diag.diaryProgress.readyForTrueEnding ? ' met' : ''}">
+                  <span>${diag.diaryProgress.readyForTrueEnding ? '✓' : '○'} 暗线残页线索：《前任老板日记残页》 ${diag.diaryProgress.unlocked}/${diag.diaryProgress.total}</span>
+                  <small>${
+                    diag.diaryProgress.readyForTrueEnding
+                      ? '已识破镇魂契约真相，D15 达标将进入【真结局 · 阴阳两安】！'
+                      : cp.diaryCount >= 3
+                        ? '若未集齐全部残页，终审后或将被 100% 承认度拖入宿命循环……'
+                        : '柜角暗格尚藏有前任老板遗留的真相残页，继续收集或许能改写终局。'
+                  }</small>
+                </div>`
+              : ''
+          }
+        </section>`
+      : `<section class="sys-block">
+          <div class="sys-block-head">
+            <h3>二 · 十五日终审考核</h3>
+            <span>尚未启封</span>
+          </div>
+          <div class="sys-sealed-hint">考核细则尚未启封 · 熬过第 ${SYSTEM_UNLOCK_DAYS.finalAuditChecks} 日旧账阴差对簿后，将自动显现终审指标。</div>
+        </section>`;
 
     const exposedTrapDays = new Set(
       (state.visitRecords ?? [])
@@ -551,17 +777,9 @@ export function createSystemPanelController(): SystemPanelController {
             .join('')
         : '<li class="ct-empty">尚未解密小镇机密档案，可切至「二 · 情报打探」消耗纸火点逐卷破译。</li>';
 
+    const claimedVisibleCount = visibleMilestones.filter((m) => claimed.includes(m.id)).length;
     el.innerHTML = `
-      <div class="meta-archive-bar">
-        <div class="mab-head">
-          <span class="mab-seal" aria-hidden="true">永</span>
-          <div class="mab-title">
-            <strong>跨周目永久总卷</strong>
-            <small>人物总录 ${meta.metCharacterIds.length}/${cp.metTotal} · 密档 ${meta.unlockedIntelIds.length}/${cp.intelTotal} · 异闻信物 ${metaViralCount}/${VIRAL_TOKEN_IDS.length} · 完结 ${meta.runsCompleted} 局${meta.bestPts > 0 ? ` · 最高结余 ${meta.bestPts} 点` : ''}</small>
-          </div>
-        </div>
-        <div class="mab-endings">${endingsHtml}</div>
-      </div>
+      ${metaBarHtml}
 
       <div class="codex-overview">
         ${overviewCards
@@ -577,18 +795,12 @@ export function createSystemPanelController(): SystemPanelController {
       <section class="sys-block">
         <div class="sys-block-head">
           <h3>一 · 收集里程碑（自动发放纸火点）</h3>
-          <span>已达成 ${claimed.length} / ${CODEX_MILESTONES.length} 项</span>
+          <span>已达成 ${claimedVisibleCount} / ${visibleMilestones.length} 项（更多里程碑随进程显现）</span>
         </div>
         <ul class="codex-milestones">${milestonesHtml}</ul>
       </section>
 
-      <section class="sys-block">
-        <div class="sys-block-head">
-          <h3>二 · 十五日终审 · 真结局五项核销体检</h3>
-          <span>D15 结算时五项全满即可解除绑定、达成「阴阳双稳」</span>
-        </div>
-        <ul class="ending-checks">${endingChecksHtml}</ul>
-      </section>
+      ${auditSectionHtml}
 
       <div class="codex-split">
         <section class="sys-block">
@@ -602,7 +814,7 @@ export function createSystemPanelController(): SystemPanelController {
         <section class="sys-block">
           <div class="sys-block-head">
             <h3>四 · 机密档案实战备忘</h3>
-            <span>已破译 ${unlockedDocs.length} / ${TOWN_INTEL_DOCS.length}</span>
+            <span>已破译 ${unlockedDocs.length} / 已解封 ${unlocks.revealedIntelDocs.length}</span>
           </div>
           <ul class="codex-doc-list">${unlockedDocsHtml}</ul>
         </section>
@@ -615,10 +827,15 @@ export function createSystemPanelController(): SystemPanelController {
     const visitsEl = document.getElementById('sys-count-visitors');
     const intelEl = document.getElementById('sys-count-intel');
     const codexEl = document.getElementById('sys-count-codex');
+    const unlocks = getSystemProgressUnlocks(state);
+    const intelCombined = (state.unlockedIntelIds ?? []).length + (state.diaryPageIds ?? []).length;
+    const intelRevealedTotal = unlocks.revealedIntelDocs.length + unlocks.revealedDiaryPages.length;
+    const visibleMilestones = getVisibleMilestones(state);
+    const claimedVisible = visibleMilestones.filter((m) => (state.claimedCodexMilestones ?? []).includes(m.id)).length;
     if (skillsEl) skillsEl.textContent = `${(state.learnedSkills ?? []).length}/${SYSTEM_SKILLS.length}`;
     if (visitsEl) visitsEl.textContent = String((state.visitRecords ?? []).length);
-    if (intelEl) intelEl.textContent = `${(state.unlockedIntelIds ?? []).length}/${TOWN_INTEL_DOCS.length}`;
-    if (codexEl) codexEl.textContent = `${(state.claimedCodexMilestones ?? []).length}/${CODEX_MILESTONES.length}`;
+    if (intelEl) intelEl.textContent = `${intelCombined}/${Math.max(1, intelRevealedTotal)}`;
+    if (codexEl) codexEl.textContent = `${claimedVisible}/${visibleMilestones.length}`;
   }
 
   return {

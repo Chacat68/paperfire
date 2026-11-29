@@ -2,9 +2,11 @@ import './styles/game.css';
 import { DAY_META, getScheduledNightOrder } from './data/night';
 import type { ActionOption, GameState } from './data/types';
 import {
+  buyInspectionTool,
   buyShopUpgrade,
   clearSavedRun,
   createRun,
+  decryptDiaryPage,
   decryptTownIntel,
   flipToNight,
   forecastTomorrowIntel,
@@ -167,27 +169,24 @@ function syncClockHud() {
   hud.renderClock(buildClockView(modalPaused || reading, reading ? '听客暂停' : '暂停'));
 }
 
+function startFreshRun() {
+  clearSavedRun();
+  state = createRun('d1_full');
+  hud.resetDeltas();
+  dialogs.markLogSeen(state.log.length);
+  sfx.stamp();
+  render();
+  byId('stage').scrollTop = 0;
+  prologue.play(() => {
+    state.introSeen = true;
+    saveRun(state);
+    syncClockHud();
+    document.getElementById('stage-title')?.focus({ preventScroll: true });
+  });
+  syncClockHud();
+}
+
 const dialogs = createDialogsController(
-  (scenarioId, title) => {
-    state = createRun(scenarioId);
-    hud.resetDeltas();
-    dialogs.markLogSeen(state.log.length);
-    sfx.stamp();
-    render();
-    byId('stage').scrollTop = 0;
-    if (!state.introSeen && state.day === 1) {
-      prologue.play(() => {
-        state.introSeen = true;
-        saveRun(state);
-        syncClockHud();
-        document.getElementById('stage-title')?.focus({ preventScroll: true });
-      });
-      syncClockHud();
-    } else {
-      hud.showTransition('卷', '晨光初起 · 启卷开铺', DAY_META[state.day]?.title ?? '纸火', title);
-      document.getElementById('stage-title')?.focus({ preventScroll: true });
-    }
-  },
   (supplyId) => {
     if (redeemSystemSupply(state, supplyId)) {
       sfx.reward();
@@ -212,22 +211,7 @@ const dialogs = createDialogsController(
     });
     syncClockHud();
   },
-  () => {
-    clearSavedRun();
-    state = createRun('d1_full');
-    hud.resetDeltas();
-    dialogs.markLogSeen(state.log.length);
-    sfx.stamp();
-    render();
-    byId('stage').scrollTop = 0;
-    prologue.play(() => {
-      state.introSeen = true;
-      saveRun(state);
-      syncClockHud();
-      document.getElementById('stage-title')?.focus({ preventScroll: true });
-    });
-    syncClockHud();
-  },
+  startFreshRun,
   () => sfx.paper(),
   {
     onLearnSkill: (skillId) => {
@@ -263,6 +247,24 @@ const dialogs = createDialogsController(
       }
       return false;
     },
+    onDecryptDiary: (pageId) => {
+      if (decryptDiaryPage(state, pageId)) {
+        sfx.stamp();
+        sfx.omen();
+        render();
+        return true;
+      }
+      return false;
+    },
+    onBuyTool: (toolId) => {
+      if (buyInspectionTool(state, toolId)) {
+        sfx.stamp();
+        sfx.reward();
+        render();
+        return true;
+      }
+      return false;
+    },
     onInspectCharacter: (characterId) => {
       sfx.paper();
       roster.open(state, characterId);
@@ -287,8 +289,7 @@ function syncAmbientAudio() {
 
 function render() {
   const screen = getStageView(state, () => {
-    sfx.paper();
-    dialogs.openRoutes();
+    startFreshRun();
   });
   hud.render(state, screen);
   syncClockHud();
@@ -313,6 +314,7 @@ function resolveViralAudio(moveId: string): ViralAudioKind | null {
   if (moveId === 'pick_night_n_vir_zodiac_goat' || moveId === 'vir-rule-bet') return 'zodiac_goat';
   if (moveId === 'pick_night_n_vir_jester' || moveId === 'vir-counter-bluff') return 'jester';
   if (moveId === 'pick_night_n_vir_puppets' || moveId === 'vir-cut-echo') return 'puppets';
+  if (moveId === 'pick_night_n_vir_drowned_student' || moveId === 'vir-paper-boat') return 'drowned_student';
   return null;
 }
 
@@ -367,6 +369,10 @@ function runMove(move: ActionOption) {
     sfx.gust();
   } else if (move.id.startsWith('reject_night_')) {
     sfx.omen();
+  } else if (move.id.startsWith('inspect_red_thread_')) {
+    sfx.redThreadSnap();
+  } else if (move.id.startsWith('inspect_bronze_mirror_')) {
+    sfx.mirrorReveal();
   } else if (move.id.startsWith('pick_night_')) {
     if (viralAudio) sfx.viralCue(viralAudio);
     else sfx.knock();

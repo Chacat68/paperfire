@@ -13,7 +13,7 @@
       <div class="beam"></div>
       <div class="window"></div>
       <div class="lamps"><i class="lamp"></i><i class="lamp"></i></div>
-      <div class="shop-sign">纸马纸扎</div>
+      <div class="shop-sign">永安纸扎铺</div>
       <div class="counter"></div>
       <div class="paper-horse"></div>
     </div>
@@ -31,7 +31,7 @@
       </div>
       <p class="sb-cue" id="sb-cue"></p>
       <p class="sb-line" id="sb-line"></p>
-      <p class="sb-foot" id="sb-foot" hidden>点击气泡或按 1 继续听下去 ›</p>
+      <p class="sb-foot" id="sb-foot">点击气泡或按 1 继续听下去 ›</p>
     </aside>
   </section>
 
@@ -53,6 +53,7 @@
           </div>
           <div class="plaque-meta">
             <span class="almanac-yi" id="almanac-yi"><b>宜</b> 开张·扎纸</span>
+            <span class="almanac-weather" id="almanac-weather" title="今日诡异气象">浓雾封街</span>
             <div class="clock-countdown" id="clock-countdown" aria-label="当前时段倒计时">
               <span class="clock-countdown-label" id="countdown-label">距入夜落锁</span>
               <strong class="clock-countdown-time" id="countdown-value">03:00</strong>
@@ -84,7 +85,7 @@
           <span>人物卷</span>
           <kbd aria-hidden="true">R</kbd>
         </button>
-        <button type="button" class="hud-btn" id="open-settings" aria-keyshortcuts="O" title="打开系统设置：音效开关、重看序幕与卷宗选段 (O)">
+        <button type="button" class="hud-btn" id="open-settings" aria-keyshortcuts="O" title="打开系统设置：音效开关、重看序幕与重开周目 (O)">
           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="8" cy="8" r="2.3"/><path d="M8 2v1.6M8 12.4V14M2 8h1.6M12.4 8H14M3.8 3.8l1.1 1.1M11.1 11.1l1.1 1.1M12.2 3.8l-1.1 1.1M4.9 11.1l-1.1 1.1"/></svg>
           <span>设置</span>
           <kbd aria-hidden="true">O</kbd>
@@ -269,6 +270,7 @@
     <h2 id="settings-title">系统设置</h2>
     <form method="dialog"><button type="submit" class="quiet">返回铺面</button></form>
   </div>
+  <div class="settings-body">
   <section class="sys-block settings-first">
     <h3>声效与开场演绎</h3>
     <div class="dialog-actions">
@@ -295,11 +297,7 @@
       </button>
     </div>
   </section>
-  <section class="sys-block" id="settings-routes-section">
-    <h3>卷宗选段 · 切换起局</h3>
-    <p class="ledger-sub" style="margin-top:0;margin-bottom:8px">每段卷宗从独立账目起局，切换后会替换当前进度。</p>
-    <div class="dialog-actions" id="route-actions"></div>
-  </section>
+  </div>
 </dialog>
 
 <dialog id="system-shop" aria-labelledby="system-shop-title">
@@ -323,8 +321,8 @@
       <i class="sys-tab-count" id="sys-count-skills">0/9</i>
     </button>
     <button type="button" role="tab" class="sys-tab" data-sys-tab="intel" aria-selected="false">
-      <span>三 · 情报打探</span>
-      <i class="sys-tab-count" id="sys-count-intel">0/6</i>
+      <span>三 · 情报与日记</span>
+      <i class="sys-tab-count" id="sys-count-intel">0/2</i>
     </button>
     <button type="button" role="tab" class="sys-tab" data-sys-tab="visitors" aria-selected="false">
       <span>四 · 来访记录</span>
@@ -332,7 +330,7 @@
     </button>
     <button type="button" role="tab" class="sys-tab" data-sys-tab="codex" aria-selected="false">
       <span>五 · 信息收集</span>
-      <i class="sys-tab-count" id="sys-count-codex">0/8</i>
+      <i class="sys-tab-count" id="sys-count-codex">0/4</i>
     </button>
   </div>
   <div class="sys-tab-panel" data-sys-panel="exchange">
@@ -363,6 +361,13 @@
         <span>装配后永久生效并呈现在铺面场景</span>
       </div>
       <div class="shop-card-grid" id="system-upgrades"></div>
+    </section>
+    <section class="sys-block">
+      <div class="sys-block-head">
+        <h3>四 · 民俗勘验法器</h3>
+        <span>入夜听完来客话音可一键弹线测邪或铜镜照影（每夜免费 2 次）</span>
+      </div>
+      <div class="shop-card-grid" id="system-tools"></div>
     </section>
   </div>
   <div class="sys-tab-panel" data-sys-panel="skills" hidden>
@@ -397,6 +402,7 @@
         <h2 id="dawn-ritual-title">今天成功活下来了</h2>
       </div>
     </div>
+    <div class="dawn-body">
     <p class="dawn-quote" id="dawn-quote"></p>
     <div class="dawn-progress-wrap">
       <div class="dawn-progress-meta">
@@ -413,6 +419,7 @@
         <span class="dawn-next-yi" id="dawn-next-yi">宜 净宅·留心眼</span>
       </div>
       <p id="dawn-next-line"></p>
+    </div>
     </div>
     <div class="dialog-actions">
       <button type="button" id="dawn-ritual-confirm" class="move main dawn-confirm-btn">

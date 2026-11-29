@@ -2,21 +2,27 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { CHARACTER_LIST, CHARACTER_PROFILES, getCharacterForDayOrder, getCharacterForNightOrder } from '../data/characters';
 import { ALL_NIGHT_ORDERS, DAY_META, NIGHT_ORDERS, getScheduledNightOrder, getScheduledTrapOrder } from '../data/night';
 import { DAY_ORDERS, ORDER_BY_ID } from '../data/orders';
+import { DIARY_PAGES, INSPECTION_TOOLS, YONGAN_SHOP_RULES } from '../data/systemShop';
 import {
   DAY_DURATION_SEC,
   NIGHT_DURATION_SEC,
+  buyInspectionTool,
   buyShopUpgrade,
   clearMetaArchive,
   clearSavedRun,
   computeInitialThreat,
+  computeRecognitionState,
   createRun,
   dawn,
+  decryptDiaryPage,
   decryptTownIntel,
+  evaluateEnding,
   flipToNight,
   forecastTomorrowIntel,
   fulfillDayOrder,
   getStageView,
   getSystemDiagnostics,
+  getSystemProgressUnlocks,
   learnSystemSkill,
   loadMetaArchive,
   loadRun,
@@ -95,6 +101,9 @@ describe('Paperfire D1–D15 Engine (P0/P1/P2 Full Suite)', () => {
     expect(state.ration).toBe(3);
     expect(state.pts).toBe(48);
 
+    // Ward doll is gated until Day 2
+    expect(redeemSystemSupply(state, 'sys_ward_doll')).toBe(false);
+    state.day = 2;
     expect(redeemSystemSupply(state, 'sys_ward_doll')).toBe(true);
     expect(state.items.wardDoll).toBe(1);
     expect(state.pts).toBe(20);
@@ -104,6 +113,7 @@ describe('Paperfire D1–D15 Engine (P0/P1/P2 Full Suite)', () => {
 
   it('purchases permanent shop upgrades and applies passive effects', () => {
     const state = createRun('d1_full');
+    state.day = 5; // all 4 shop upgrades unlocked by D5
     state.pts = 150;
     state.m = 200;
 
@@ -720,20 +730,21 @@ describe('Paperfire D1–D15 Engine (P0/P1/P2 Full Suite)', () => {
 
   it('supports system intel scanning, tomorrow forecasting, town dossier decryption, codex milestones, and diagnostics', () => {
     const st = createRun('d1_full');
+    st.day = 5; // scan (D2), forecast (D3), and intel_red_bride (D5) unlocked
     st.pts = 80;
     st.h = 6;
 
     // 1. Scan tonight's trap & verify night board surfaces warning once trap speech finishes
     expect(scanTonightTrapIntel(st)).toBe(true);
     expect(st.pts).toBe(70);
-    expect(st.scannedTrapDays).toContain(1);
-    expect(st.informedDays).toContain(1);
+    expect(st.scannedTrapDays).toContain(5);
+    expect(st.informedDays).toContain(5);
     expect(scanTonightTrapIntel(st)).toBe(false); // cannot scan twice on same day
 
     // 2. Forecast tomorrow's night guest
     expect(forecastTomorrowIntel(st)).toBe(true);
     expect(st.pts).toBe(62);
-    expect(st.forecastDays).toContain(2);
+    expect(st.forecastDays).toContain(6);
     expect(forecastTomorrowIntel(st)).toBe(false);
 
     // 3. Decrypt 3 secret dossiers -> each lowers H by 1 and 3rd auto-claims ms_intel_3 (+15 pts)
@@ -750,7 +761,8 @@ describe('Paperfire D1–D15 Engine (P0/P1/P2 Full Suite)', () => {
 
     // 4. Verify scanned trap clue shows system alert in night board after trap finishes speaking
     flipToNight(st);
-    getStageView(st, () => {}).moves.find((m) => m.id === 'pick_night_trap_d1_niece')!.run();
+    const d5TrapId = st.todayNightOrders.find((id) => id.startsWith('trap_'))!;
+    getStageView(st, () => {}).moves.find((m) => m.id === `pick_night_${d5TrapId}`)!.run();
     st.dialogueStep = 2;
     const scannedBoardView = getStageView(st, () => {});
     expect(scannedBoardView.notice).toContain('系统侦测警示');
@@ -798,6 +810,7 @@ describe('Paperfire D1–D15 Engine (P0/P1/P2 Full Suite)', () => {
     expect(st.items.talisman).toBe(1);
 
     // 2. Sight branch effects: echo trap alert + +10 pts, half-price scan + C+1, omen auto-informs & half-price forecast, eye lowers Threat0
+    st.day = 3; // scan (D2) & forecast (D3) unlocked
     expect(learnSystemSkill(st, 'sight_echo')).toBe(true);
     const cBeforeScan = st.c;
     const ptsBeforeScan = st.pts;
@@ -1160,5 +1173,166 @@ describe('Paperfire D1–D15 Engine (P0/P1/P2 Full Suite)', () => {
     expect(meta.endingsUnlocked).toContain('true_ending');
     expect(meta.runsCompleted).toBe(1);
     expect(meta.bestPts).toBe(endRun.pts);
+  });
+
+  it('supports system recognition meter, 5 former-owner diary pages, 4 iron rules, weather tags, and 4 dark-line endings', () => {
+    const mem = createMemoryStorage();
+    Object.defineProperty(globalThis, 'localStorage', { value: mem, configurable: true, writable: true });
+    clearMetaArchive();
+
+    // 1. 4 Iron Shop Rules & daily weather tags for all 15 days
+    expect(YONGAN_SHOP_RULES).toHaveLength(4);
+    expect(DIARY_PAGES).toHaveLength(5);
+    expect(INSPECTION_TOOLS).toHaveLength(2);
+    for (let d = 1; d <= 15; d++) {
+      expect(DAY_META[d].weather).toBeTruthy();
+    }
+
+    // 2. System Recognition scales cleanly and triggers >= 75% glitch whisper in late game
+    const early = createRun('d1_full');
+    const earlyRecog = computeRecognitionState(early);
+    expect(earlyRecog.pct).toBeGreaterThanOrEqual(8);
+    expect(earlyRecog.pct).toBeLessThan(30);
+    expect(earlyRecog.glitchWhisper).toBeUndefined();
+
+    const late = createRun('d15_final');
+    const lateRecog = computeRecognitionState(late);
+    expect(lateRecog.pct).toBeGreaterThanOrEqual(75);
+    expect(lateRecog.glitchWhisper).toContain('100%');
+
+    // 3. Decrypting all 5 diary pages lowers H, unlocks ms_diary_5 (+26 pts), and persists in MetaArchive
+    // First verify Day 1 hides future diaries, dossiers, tools, rules & recognition!
+    const d1 = createRun('d1_full');
+    d1.pts = 100;
+    d1.m = 100;
+    const d1Unlocks = getSystemProgressUnlocks(d1);
+    expect(d1Unlocks.recognitionRevealed).toBe(false);
+    expect(d1Unlocks.canScanTrap).toBe(false);
+    expect(d1Unlocks.canForecastNext).toBe(false);
+    expect(d1Unlocks.finalAuditRevealed).toBe(false);
+    expect(d1Unlocks.revealedRules).toHaveLength(2);
+    expect(d1Unlocks.revealedIntelDocs).toHaveLength(2);
+    expect(d1Unlocks.revealedDiaryPages).toHaveLength(0);
+    expect(d1Unlocks.revealedTools).toHaveLength(0);
+    expect(decryptDiaryPage(d1, 'diary_1')).toBe(false);
+    expect(decryptTownIntel(d1, 'intel_red_bride')).toBe(false);
+    expect(buyInspectionTool(d1, 'red_thread')).toBe(false);
+    expect(buyShopUpgrade(d1, 'copper_bell')).toBe(false);
+    expect(scanTonightTrapIntel(d1)).toBe(false);
+
+    // Day 2 unlocks diary_1 & sequential chain reveals next page as each is decrypted!
+    const st = createRun('d1_full');
+    st.day = 2;
+    st.pts = 100;
+    st.h = 7;
+    for (const page of DIARY_PAGES) {
+      expect(decryptDiaryPage(st, page.id)).toBe(true);
+    }
+    expect(st.diaryPageIds).toHaveLength(5);
+    expect(st.h).toBe(2);
+    expect(st.claimedCodexMilestones).toContain('ms_diary_5');
+    // 100 - 50 (5 pages) + 26 (ms_diary_5) = 76
+    expect(st.pts).toBe(76);
+    expect(decryptDiaryPage(st, 'diary_1')).toBe(false);
+    saveRun(st);
+    expect(loadMetaArchive().collectedDiaryIds).toHaveLength(5);
+
+    // 4. All 4 endings evaluate accurately (True Ending requires 5 diary pages; missing diaries falls into Fated Seal)
+    const trueEnd = createRun('d15_final');
+    trueEnd.outcomes[15] = 'success';
+    trueEnd.phase = 'end';
+    expect(evaluateEnding(trueEnd)).toBe('true_ending');
+    expect(getStageView(trueEnd, () => {}).title).toContain('阴阳两安');
+    expect(computeRecognitionState(trueEnd).pct).toBe(0);
+
+    const fatedEnd = createRun('d15_final');
+    fatedEnd.diaryPageIds = ['diary_1', 'diary_2']; // incomplete truth
+    fatedEnd.outcomes[15] = 'success';
+    fatedEnd.phase = 'end';
+    expect(evaluateEnding(fatedEnd)).toBe('steady_foot');
+    expect(getStageView(fatedEnd, () => {}).title).toContain('永安镇魂');
+    expect(computeRecognitionState(fatedEnd).pct).toBe(100);
+
+    const burnEnd = createRun('d15_final');
+    burnEnd.handle = 1;
+    burnEnd.h = 9;
+    burnEnd.ty = 6;
+    burnEnd.phase = 'end';
+    expect(evaluateEnding(burnEnd)).toBe('barely_open');
+    expect(getStageView(burnEnd, () => {}).title).toContain('焚铺游方');
+
+    const fallenEnd = createRun('d15_final');
+    fallenEnd.h = 15;
+    fallenEnd.phase = 'end';
+    expect(evaluateEnding(fallenEnd)).toBe('debt_left');
+    expect(getStageView(fallenEnd, () => {}).title).toContain('冥墟易主');
+  });
+
+  it('supports Red Thread / Bronze Mirror nighttime inspection and D11 Lying Drowned Student Girl twist + oar passives', () => {
+    const st = createRun('d1_full');
+    st.day = 11;
+    st.pts = 80;
+    st.m = 80;
+    st.s = 8;
+    st.c = 8;
+    st.h = 4;
+
+    // 1. Purchase both folk inspection tools
+    expect(buyInspectionTool(st, 'red_thread')).toBe(true);
+    expect(buyInspectionTool(st, 'bronze_mirror')).toBe(true);
+    expect(buyInspectionTool(st, 'red_thread')).toBe(false);
+
+    // 2. Flip to D11 night -> Drowned Student Girl spawns alongside regular guest & trap
+    flipToNight(st);
+    expect(st.todayNightOrders).toContain('n_vir_drowned_student');
+
+    // Inspect D11 trap with Red Thread -> snaps and surfaces warning in notice
+    const trapId = st.todayNightOrders.find((id) => id.startsWith('trap_'))!;
+    getStageView(st, () => {}).moves.find((m) => m.id === `pick_night_${trapId}`)!.run();
+    st.dialogueStep = 2;
+    const trapView = getStageView(st, () => {});
+    trapView.moves.find((m) => m.id === `inspect_red_thread_${trapId}`)!.run();
+    expect(getStageView(st, () => {}).notice).toContain('崩');
+    expect(st.nightToolUsesToday).toBe(1);
+
+    // Switch to Drowned Student Girl -> inspect with Bronze Mirror -> reveals South Old Bridge drowning & auto-informs taboo!
+    getStageView(st, () => {}).moves.find((m) => m.id === 'back_to_night_board')!.run();
+    getStageView(st, () => {}).moves.find((m) => m.id === 'pick_night_n_vir_drowned_student')!.run();
+    st.dialogueStep = 2;
+    getStageView(st, () => {}).moves.find((m) => m.id === 'inspect_bronze_mirror_n_vir_drowned_student')!.run();
+    expect(getStageView(st, () => {}).notice).toContain('乌篷纸船');
+    expect(st.informedDays).toContain(11);
+    expect(st.nightToolUsesToday).toBe(2);
+
+    // 3rd tool use on same night is locked (2 uses per night max)
+    const threadOnGirl = getStageView(st, () => {}).moves.find(
+      (m) => m.id === 'inspect_red_thread_n_vir_drowned_student'
+    );
+    expect(threadOnGirl?.reason).toContain('用尽');
+
+    // 3. Accept Drowned Student Girl -> play signature paper-boat twist -> completes with bridge_lantern_oar token!
+    getStageView(st, () => {}).moves.find((m) => m.id === 'accept_night_n_vir_drowned_student')!.run();
+    expect(st.phase).toBe('site');
+    const ptsBeforeBoat = st.pts;
+    getStageView(st, () => {}).moves.find((m) => m.id === 'vir-paper-boat')!.run();
+    expect(st.pts).toBe(ptsBeforeBoat + 6);
+    expect(st.message).toContain('桥下水冷，马过不去，坐船回家吧');
+
+    getStageView(st, () => {}).moves.find((m) => m.id === 'rite-orthodox')!.run();
+    expect(st.threat).toBe(0);
+    getStageView(st, () => {}).moves.find((m) => m.id === 'seal')!.run();
+    expect(st.phase).toBe('settle');
+    expect(st.outcomes[11]).toBe('success');
+    expect(st.tokens.some((t) => t.id === 'bridge_lantern_oar')).toBe(true);
+
+    // 4. Dawn to D12 -> bridge_lantern_oar grants +1 C and lowers D12 Ferryman Threat0 by 1!
+    const cBeforeDawn = st.c;
+    dawn(st);
+    expect(st.day).toBe(12);
+    expect(st.c).toBe(cBeforeDawn + 1);
+    expect(st.nightToolUsesToday).toBe(0);
+    // D12 Ferryman risk=3, h<6 (+0), bridge_lantern_oar (-1) -> Threat0 = 2
+    st.h = 3;
+    expect(computeInitialThreat(st, NIGHT_ORDERS.n12_drowned_ferry)).toBe(2);
   });
 });

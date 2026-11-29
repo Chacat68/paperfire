@@ -911,3 +911,130 @@ export function drawPuppetTwinsGuest(
   drawComicSfx(ctx, '咯咯…', 76, -158, 15, 0.78, 'crimson', 0.14);
   ctx.restore();
 }
+
+/**
+ * 7. 南旧桥 · 溺死女学生（撒谎讨高头纸马）
+ * 湿透青蓝民国学生袄 + 滴水深墨百褶裙 + 贴额湿发 + 渗潮冥纸 + 踝边冰冷河雾与水滴
+ */
+export function drawDrownedStudentGuest(
+  ctx: CanvasRenderingContext2D,
+  breath: number,
+  armRaised: boolean,
+  seconds: number,
+  slow: boolean,
+  patterns: ComicPatterns
+) {
+  const sway = slow ? 0 : Math.sin(seconds * 1.1) * 2.2;
+  const shiver = slow ? 0 : Math.sin(seconds * 5.2) * 0.65;
+  ctx.save();
+  ctx.translate(sway * 0.3 + shiver * 0.35, breath * 0.6);
+
+  // Cold river mist & dark water-ink aura around ankles and shoulders
+  drawInkWashBlot(ctx, 0, -148, 134, 178, 0.46, '14, 24, 30');
+  drawInkWashBlot(ctx, 0, -8, 128, 34, 0.52, '26, 46, 54');
+
+  // Wet ink hair draped down back
+  inkPoly(ctx, [[-26, -234], [26, -234], [36, -156], [28, -96], [-28, -96], [-36, -156]], '#101417', 2.1);
+
+  // Dark soaked pleated skirt (湿透深墨百褶裙)
+  const skirtGrad = ctx.createLinearGradient(0, -112, 0, 0);
+  skirtGrad.addColorStop(0, '#1e2830');
+  skirtGrad.addColorStop(0.6, '#141c22');
+  skirtGrad.addColorStop(1, '#090e12');
+  inkPoly(ctx, [[-32, -112], [32, -112], [54, -2], [-54, -2]], skirtGrad, 2.4, INK, patterns.woodcutV);
+  for (const px of [-24, -12, 0, 12, 24]) {
+    inkLine(ctx, px, -110, px * 1.55, -4, 1.3, 'rgba(210, 232, 236, 0.16)');
+  }
+  // Clinging green-black river weed wisps at skirt hem
+  inkLine(ctx, -36, -16, -44, 2, 2.2, '#243a34');
+  inkLine(ctx, 28, -22, 34, 0, 2.0, '#243a34');
+
+  // Dripping cold river water drops from skirt hem
+  ctx.save();
+  ctx.fillStyle = 'rgba(208, 228, 232, 0.72)';
+  for (let i = 0; i < 5; i++) {
+    const dx = -38 + i * 19;
+    const p = slow ? 0.35 : (seconds * 1.25 + i * 0.23) % 1;
+    const dy = -12 + p * 22;
+    ctx.beginPath();
+    ctx.ellipse(dx, dy, 1.6, 4.4, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // Republican pale-blue slanted-collar student blouse (湿透民国青蓝学生袄)
+  const blouseGrad = ctx.createLinearGradient(0, -194, 0, -108);
+  blouseGrad.addColorStop(0, '#6a8999');
+  blouseGrad.addColorStop(0.65, '#465e6d');
+  blouseGrad.addColorStop(1, '#2a3c48');
+  inkPoly(
+    ctx,
+    [[-18, -192], [18, -192], [42, -170], [34, -110], [-34, -110], [-42, -170]],
+    blouseGrad,
+    2.4,
+    INK,
+    patterns.woodcutV
+  );
+  // White collar & slanted Republican lapel with cloth buttons
+  inkPoly(ctx, [[-14, -196], [14, -196], [16, -186], [-16, -186]], '#eef2ee', 1.9);
+  inkLine(ctx, -10, -190, 20, -160, 2.1, '#dce6e4');
+  inkLine(ctx, 20, -160, 22, -112, 1.9, '#dce6e4');
+  for (const by of [-164, -148, -132]) {
+    inkLine(ctx, 16, by, 24, by, 1.8, '#f0f2ea');
+  }
+
+  // Arms clutching damp stack of yellow joss paper (攥着浸潮冥纸)
+  const lift = armRaised ? -10 : 0;
+  inkPoly(ctx, [[-38, -170], [-48, -124], [-18, -116 + lift * 0.4], [-14, -136], [-28, -150]], '#4e6776', 2.1);
+  inkPoly(ctx, [[38, -170], [48, -124], [18, -116 + lift * 0.4], [14, -136], [28, -150]], '#4e6776', 2.1);
+  ctx.save();
+  ctx.translate(0, -122 + lift * 0.4);
+  inkRect(ctx, -20, -14, 40, 28, '#e8dab4', 2.0);
+  inkRect(ctx, -14, -9, 28, 18, '#d4c294', 1.2);
+  // Tiny cinnabar foil square on joss paper
+  inkRect(ctx, -6, -6, 12, 12, CINNABAR, 1.3);
+  ctx.restore();
+
+  // Pale damp face with wet clinging black bangs & red-rimmed tearful eyes
+  ctx.save();
+  ctx.translate(0, -220);
+  ctx.fillStyle = '#edf0ec';
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 2.3;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 20, 25, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Wet bob hair & dripping forehead strands
+  inkPoly(
+    ctx,
+    [[-22, -4], [-20, -26], [0, -30], [20, -26], [22, -4], [14, -14], [4, -8], [-4, -14], [-14, -6]],
+    '#101417',
+    1.9
+  );
+  inkLine(ctx, -12, -16, -15, 6, 1.8, '#101417');
+  inkLine(ctx, 13, -15, 16, 4, 1.6, '#101417');
+
+  // Red-rimmed melancholy dark eyes
+  for (const ex of [-7.5, 7.5]) {
+    ctx.fillStyle = 'rgba(182, 42, 34, 0.42)';
+    ctx.beginPath();
+    ctx.ellipse(ex, 0.5, 5.2, 3.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#0f1214';
+    ctx.beginPath();
+    ctx.ellipse(ex, -0.5, 3.4, 2.4, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#f4f8f8';
+    ctx.beginPath();
+    ctx.arc(ex - 1, -1.2, 0.9, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Pale trembling lips
+  inkLine(ctx, -4.5, 12, 4.5, 12, 1.7, '#76838d');
+  ctx.restore();
+
+  drawComicSfx(ctx, '滴答…', 66, -214, 14, 0.72, 'jade', 0.1);
+  ctx.restore();
+}

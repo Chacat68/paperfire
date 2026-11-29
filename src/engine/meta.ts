@@ -9,21 +9,23 @@ export const VIRAL_TOKEN_IDS = [
   'elegy_score',
   'zodiac_chip',
   'red_zhong_die',
+  'bridge_lantern_oar',
   'puppet_cross'
 ] as const;
 
 export type EndingId = 'true_ending' | 'steady_foot' | 'barely_open' | 'debt_left';
 
 export const ENDING_LABELS: Record<EndingId, string> = {
-  true_ending: '真结局 · 阴阳双稳',
-  steady_foot: '站稳脚跟',
-  barely_open: '勉强维系',
-  debt_left: '夜账未清'
+  true_ending: '真结局 · 阴阳两安',
+  steady_foot: '宿命结局 · 永安镇魂',
+  barely_open: '破局结局 · 焚铺游方',
+  debt_left: '沉沦结局 · 冥墟易主'
 };
 
 export interface MetaArchive {
   metCharacterIds: string[];
   unlockedIntelIds: string[];
+  collectedDiaryIds: string[];
   collectedTokenIds: string[];
   endingsUnlocked: EndingId[];
   runsCompleted: number;
@@ -34,6 +36,7 @@ export function createEmptyMetaArchive(): MetaArchive {
   return {
     metCharacterIds: ['liu_tailor', 'helper_xiaoshuan', 'paper_boy'],
     unlockedIntelIds: [],
+    collectedDiaryIds: [],
     collectedTokenIds: [],
     endingsUnlocked: [],
     runsCompleted: 0,
@@ -43,15 +46,19 @@ export function createEmptyMetaArchive(): MetaArchive {
 
 export function evaluateEnding(state: GameState): EndingId {
   const isFullCampaign = state.maxDay >= 15;
+  const allDiaries = (state.diaryPageIds?.length ?? 0) >= 5;
   const trueEnding =
     isFullCampaign &&
+    allDiaries &&
     state.h < 10 &&
     state.handle === 0 &&
     state.ty >= 8 &&
     state.tn >= 6 &&
     state.outcomes[15] === 'success';
   if (trueEnding) return 'true_ending';
-  if (state.h < 12 && state.handle === 0 && state.m >= 60) return 'steady_foot';
+  if (state.h < 12 && state.handle === 0 && (state.m >= 60 || (isFullCampaign && state.outcomes[15] === 'success'))) {
+    return 'steady_foot';
+  }
   if (state.h < 12 && state.ty >= 4) return 'barely_open';
   return 'debt_left';
 }
@@ -88,6 +95,7 @@ export function loadMetaArchive(): MetaArchive {
         return {
           metCharacterIds: sanitizeCharacterIds(parsed.metCharacterIds),
           unlockedIntelIds: sanitizeStringList(parsed.unlockedIntelIds),
+          collectedDiaryIds: sanitizeStringList(parsed.collectedDiaryIds),
           collectedTokenIds: sanitizeStringList(parsed.collectedTokenIds),
           endingsUnlocked: sanitizeEndings(parsed.endingsUnlocked),
           runsCompleted: typeof parsed.runsCompleted === 'number' && parsed.runsCompleted >= 0 ? Math.floor(parsed.runsCompleted) : 0,
@@ -141,6 +149,19 @@ export function syncMetaFromState(state: GameState): MetaArchive {
   }
   if (intelChanged) {
     meta.unlockedIntelIds = [...intelSet];
+    changed = true;
+  }
+
+  const diarySet = new Set(meta.collectedDiaryIds);
+  let diaryChanged = false;
+  for (const id of state.diaryPageIds ?? []) {
+    if (!diarySet.has(id)) {
+      diarySet.add(id);
+      diaryChanged = true;
+    }
+  }
+  if (diaryChanged) {
+    meta.collectedDiaryIds = [...diarySet];
     changed = true;
   }
 

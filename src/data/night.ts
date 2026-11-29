@@ -6,17 +6,19 @@ export { NIGHT_TRAP_ORDERS, POPULAR_NIGHT_ORDERS, getScheduledTrapOrder, getSche
 
 export const DAY_META: Record<
   number,
-  { title: string; yiDay: string; yiNight: string; dayLine: string; nightLine: string }
+  { title: string; weather: string; yiDay: string; yiNight: string; dayLine: string; nightLine: string }
 > = {
   1: {
     title: '开铺迎客',
+    weather: '浓雾封街',
     yiDay: '宜 开张·接活人单',
     yiNight: '忌 问名·轻信出门',
-    dayLine: '初始系统已绑定老铺，白天先做活人纸活攒钱备料。',
+    dayLine: '永安纸扎铺已重燃红灯，白天先做活人纸活攒钱备料。',
     nightLine: '入夜落锁，门外先后响起不同的叩门声——听清来意，辨明真假再接单。'
   },
   2: {
     title: '借面夜客',
+    weather: '阴风低气压',
     yiDay: '宜 净宅·留心眼',
     yiNight: '忌 录音·离铺按印',
     dayLine: '吴支书白天的合规话术里藏着夜里诡异的影子。',
@@ -24,6 +26,7 @@ export const DAY_META: Record<
   },
   3: {
     title: '第三盏灯',
+    weather: '冷雾停电',
     yiDay: '宜 扎马·问忌',
     yiNight: '忌 开第三盏灯',
     dayLine: '阿杰探店拍断的视频，把无主纸人引到了铺子里。',
@@ -31,6 +34,7 @@ export const DAY_META: Record<
   },
   4: {
     title: '雨夜错身',
+    weather: '晴夜返潮',
     yiDay: '宜 补料·止损',
     yiNight: '忌 回头·随客赴江',
     dayLine: '把账摊开，白天的活人生意照常开门。',
@@ -38,6 +42,7 @@ export const DAY_META: Record<
   },
   5: {
     title: '旧账阴差',
+    weather: '玄云压簿',
     yiDay: '宜 清账·备符',
     yiNight: '忌 欠愿·赴荒祠',
     dayLine: '明晚起将迎来首次顶格诡异夜，先理顺前五日旧账。',
@@ -45,6 +50,7 @@ export const DAY_META: Record<
   },
   6: {
     title: '无轿纸新娘',
+    weather: '血月唢呐',
     yiDay: '宜 贴门神·净铺',
     yiNight: '【顶格】忌 掀红盖头',
     dayLine: '北巷传出无声唢呐，今夜将迎首场顶格诡异履约。',
@@ -52,6 +58,7 @@ export const DAY_META: Record<
   },
   7: {
     title: '镜中照影客',
+    weather: '白雾映镜',
     yiDay: '宜 补戏冠·养神',
     yiNight: '忌 直视铜镜',
     dayLine: '昨夜余波未散，戏班送来要修补的纸扎凤冠。',
@@ -59,6 +66,7 @@ export const DAY_META: Record<
   },
   8: {
     title: '断线裁缝诡',
+    weather: '细雨寒剪',
     yiDay: '宜 扎纸楼·进料',
     yiNight: '忌 递剪刀',
     dayLine: '镇西迁坟大单上门，白天抓紧攒现钱与系统点数。',
@@ -66,6 +74,7 @@ export const DAY_META: Record<
   },
   9: {
     title: '庙会前夜',
+    weather: '青雾验灯',
     yiDay: '宜 备大灯·问风声',
     yiNight: '忌 吹熄灯芯',
     dayLine: '全镇张灯结彩筹备大庙会，老人们提醒明晚阴市借路。',
@@ -73,6 +82,7 @@ export const DAY_META: Record<
   },
   10: {
     title: '百戏游神夜',
+    weather: '十里阴市',
     yiDay: '宜 扎龙头·高洁净',
     yiNight: '【顶格】忌 熄前两灯',
     dayLine: '大庙会人声鼎沸，活人重金求彩扎龙头压轴。',
@@ -80,13 +90,15 @@ export const DAY_META: Record<
   },
   11: {
     title: '庙会余灰',
+    weather: '江雾水厄',
     yiDay: '宜 扫灰·洗把柄',
-    yiNight: '忌 散香灰',
-    dayLine: '庙会散场，街角残纸随风打旋，宜休整补粮。',
-    nightLine: '收灰炉头诡捧钵上门，门外还站着一位脚印渗黑血的扫灰老翁。'
+    yiNight: '忌 散香灰·错扎纸马',
+    dayLine: '庙会散场，南旧桥畔飘起湿冷江雾，宜休整补粮。',
+    nightLine: '收灰炉头诡捧钵上门，门外还有位裙摆滴水的女学生红着眼讨要纸马。'
   },
   12: {
     title: '渡口湿衣客',
+    weather: '寒江涨潮',
     yiDay: '宜 扎纸船·囤粮',
     yiNight: '忌 问水深',
     dayLine: '江雾压镇，老船工来买压浪纸船，神色有些发虚。',
@@ -94,6 +106,7 @@ export const DAY_META: Record<
   },
   13: {
     title: '空椅听戏诡',
+    weather: '残月戏风',
     yiDay: '宜 净铺·备替纸人',
     yiNight: '【顶格】忌 数屋里人',
     dayLine: '老学究翻出旧档：每次大清算前，屋里都会多出一把空太师椅。',
@@ -101,16 +114,18 @@ export const DAY_META: Record<
   },
   14: {
     title: '归还旧物夜',
+    weather: '霜雾还旧',
     yiDay: '宜 清账·备终审',
     yiNight: '忌 拒收旧物',
-    dayLine: '终局前最后一日缓冲，抓紧补齐生存口粮、洗清把柄、稳住阴气。',
+    dayLine: '终局前最后一日缓冲，抓紧补齐口粮、洗清把柄并核对前任日记残页。',
     nightLine: '还物客静立门外，竟还有假冒系统使者声称能带你连夜逃出小镇。'
   },
   15: {
     title: '十五日终审',
+    weather: '阴阳交昼',
     yiDay: '宜 立口碑·合阳账',
-    yiNight: '【终局】系统大账清算',
-    dayLine: '穿越入镇第十五天，全镇街坊联名来订镇口大纸幡。',
+    yiNight: '【终局】永安镇魂总清算',
+    dayLine: '守铺第十五天，全镇街坊联名来订镇口大纸幡，冥墟雾墙近在咫尺。',
     nightLine: '终审钟响，纸马童与阴差并立灯下，门外却响起自称「上任老掌柜」的蛊惑低语。'
   }
 };

@@ -159,6 +159,10 @@ export function createRun(mode: ScenarioId = 'd1_full'): GameState {
     scannedTrapDays: [],
     forecastDays: [],
     unlockedIntelIds: [],
+    diaryPageIds: [],
+    unlockedTools: [],
+    inspectedNightOrderIds: {},
+    nightToolUsesToday: 0,
     claimedCodexMilestones: [],
     learnedSkills: [],
     skillUsesTonight: [],
@@ -280,6 +284,8 @@ export function createRun(mode: ScenarioId = 'd1_full'): GameState {
       pts: 68,
       ration: 3,
       upgrades: ['copper_bell'],
+      unlockedTools: ['red_thread'],
+      diaryPageIds: ['diary_1', 'diary_2'],
       items: { strip: 0, talisman: 1, wardDoll: 1 },
       favorCards: ['card_liu'],
       tokens: [{ id: 'bronze_clasp', name: '旧账铜扣', desc: '五日稳局信物 · 夜单履约成功额外多收 10 现金' }],
@@ -303,6 +309,8 @@ export function createRun(mode: ScenarioId = 'd1_full'): GameState {
       pts: 78,
       ration: 3,
       upgrades: ['copper_bell', 'tall_cabinet'],
+      unlockedTools: ['red_thread', 'bronze_mirror'],
+      diaryPageIds: ['diary_1', 'diary_2', 'diary_3'],
       helper: { hired: true, name: '伙计小栓', nerve: 6 },
       items: { strip: 0, talisman: 1, wardDoll: 1 },
       favorCards: ['card_liu', 'card_boy'],
@@ -337,6 +345,8 @@ export function createRun(mode: ScenarioId = 'd1_full'): GameState {
       pts: 110,
       ration: 4,
       upgrades: ['copper_bell', 'jade_censer', 'iron_bolt', 'tall_cabinet'],
+      unlockedTools: ['red_thread', 'bronze_mirror'],
+      diaryPageIds: ['diary_1', 'diary_2', 'diary_3', 'diary_4', 'diary_5'],
       helper: { hired: true, name: '伙计小栓', nerve: 8 },
       items: { strip: 0, talisman: 2, wardDoll: 1 },
       favorCards: ['card_liu', 'card_boy'],
@@ -423,6 +433,10 @@ export function loadRun(): GameState {
         parsed.scannedTrapDays ??= [];
         parsed.forecastDays ??= [];
         parsed.unlockedIntelIds ??= [];
+        parsed.diaryPageIds ??= [];
+        parsed.unlockedTools ??= [];
+        parsed.inspectedNightOrderIds ??= {};
+        parsed.nightToolUsesToday ??= 0;
         parsed.claimedCodexMilestones ??= [];
         parsed.learnedSkills ??= [];
         parsed.skillUsesTonight ??= [];

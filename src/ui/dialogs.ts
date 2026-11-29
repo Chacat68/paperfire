@@ -1,9 +1,13 @@
 import { DAY_META, getNightOrderById, getScheduledNightOrder } from '../data/night';
-import { SCENARIOS } from '../data/scenarios';
-import { SHOP_UPGRADES, SYSTEM_SUPPLIES, type ShopIconKind } from '../data/systemShop';
-import type { GameState, NightOutcome, ScenarioId, ShopUpgradeId, SkillId } from '../data/types';
-import { OUTCOME_LABELS, buildLedgerNotes, isNightPhase } from '../engine';
-import { makeActionButton } from './stage';
+import { INSPECTION_TOOLS, SHOP_UPGRADES, SYSTEM_SUPPLIES, type ShopIconKind } from '../data/systemShop';
+import type { GameState, InspectionToolId, NightOutcome, ShopUpgradeId, SkillId } from '../data/types';
+import {
+  OUTCOME_LABELS,
+  buildLedgerNotes,
+  computeRecognitionState,
+  getSystemProgressUnlocks,
+  isNightPhase
+} from '../engine';
 import {
   createSystemPanelController,
   type SystemTabId,
@@ -30,7 +34,11 @@ const SHOP_ITEM_ICONS: Record<ShopIconKind, string> = {
   iron_bolt:
     '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="13" width="24" height="6" rx="1"/><path d="M9 8v16M23 8v16"/><circle cx="13" cy="16" r="1.2" fill="currentColor"/><circle cx="19" cy="16" r="1.2" fill="currentColor"/><path d="M25 11v10"/></svg>',
   tall_cabinet:
-    '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="4" width="20" height="24" rx="1"/><path d="M6 12h20M6 20h20M16 4v24"/><path d="M10 8h2M20 8h2M10 16h2M20 16h2M10 24h2M20 24h2"/></svg>'
+    '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="4" width="20" height="24" rx="1"/><path d="M6 12h20M6 20h20M16 4v24"/><path d="M10 8h2M20 8h2M10 16h2M20 16h2M10 24h2M20 24h2"/></svg>',
+  red_thread:
+    '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="13" width="12" height="10" rx="2"/><circle cx="11" cy="18" r="2.2"/><path d="M17 18h10M24 14l3 4-3 4"/><path d="M9 13V8h4v5"/></svg>',
+  bronze_mirror:
+    '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="16" cy="13" r="8"/><circle cx="16" cy="13" r="5"/><path d="M16 21v7M12 28h8M13.5 10.5l5 5"/></svg>'
 };
 
 export interface DialogsController {
@@ -39,8 +47,7 @@ export interface DialogsController {
   openLedger(state: GameState): void;
   flipLedgerPage(delta: number): void;
   openSystemShop(state: GameState): void;
-  openSettings(focusRoutes?: boolean): void;
-  openRoutes(): void;
+  openSettings(): void;
   openDawnRitual(state: GameState, survivedDay: number, prevOutcome: NightOutcome | undefined, onClose?: () => void): void;
   confirmDanger(text: string, onConfirm: () => void): void;
   isAnyOpen(): HTMLDialogElement | null;
@@ -72,11 +79,12 @@ export interface SystemDialogHooks {
   onIntelScan?: () => boolean;
   onIntelForecast?: () => boolean;
   onDecryptIntel?: (docId: string) => boolean;
+  onDecryptDiary?: (pageId: string) => boolean;
+  onBuyTool?: (toolId: InspectionToolId) => boolean;
   onInspectCharacter?: (characterId: string) => void;
 }
 
 export function createDialogsController(
-  onSelectScenario: (id: ScenarioId, title: string) => void,
   onRedeemSupply: (supplyId: string) => boolean,
   onBuyUpgrade: (upgradeId: ShopUpgradeId) => boolean,
   onReplayPrologue: () => void,
@@ -274,29 +282,6 @@ export function createDialogsController(
     }, 2200);
   }
 
-  byId('route-actions').replaceChildren(
-    ...SCENARIOS.map((sc) =>
-      makeActionButton(
-        {
-          id: sc.id,
-          title: sc.title,
-          detail: sc.detail,
-          run: () => {}
-        },
-        ''
-      )
-    )
-  );
-
-  byId('route-actions').addEventListener('click', (event) => {
-    const button = (event.target as HTMLElement).closest<HTMLButtonElement>('button[data-action]');
-    if (!button) return;
-    const id = button.dataset.action as ScenarioId;
-    const title = button.querySelector('strong')?.textContent ?? '';
-    settingsDialog.close();
-    onSelectScenario(id, title);
-  });
-
   byId('system-tabs').addEventListener('click', (event) => {
     const tabBtn = (event.target as HTMLElement).closest<HTMLButtonElement>('button[data-sys-tab]');
     if (!tabBtn) return;
@@ -361,6 +346,16 @@ export function createDialogsController(
       if (systemHooks.onDecryptIntel?.(docId)) {
         showShopToast(`✓ 已解密《${cardName}》（阴气 −1）`);
       }
+    } else if (actionId.startsWith('intel_diary_')) {
+      const pageId = actionId.slice('intel_diary_'.length);
+      if (systemHooks.onDecryptDiary?.(pageId)) {
+        showShopToast(`✓ 已破译日记残页《${cardName}》（阴气 −1）`);
+      }
+    } else if (actionId.startsWith('tool_')) {
+      const toolId = actionId.slice('tool_'.length) as InspectionToolId;
+      if (systemHooks.onBuyTool?.(toolId)) {
+        showShopToast(`✓ 已请得法器「${cardName}」（入夜可一键勘验）`);
+      }
     }
   });
 
@@ -403,16 +398,9 @@ export function createDialogsController(
     isAnyOpen() {
       return document.querySelector<HTMLDialogElement>('dialog[open]');
     },
-    openSettings(focusRoutes = false) {
+    openSettings() {
       settingsDialog.showModal();
-      if (focusRoutes) {
-        byId('settings-routes-section').scrollIntoView({ block: 'start' });
-      } else {
-        settingsDialog.scrollTop = 0;
-      }
-    },
-    openRoutes() {
-      this.openSettings(true);
+      settingsDialog.scrollTop = 0;
     },
     openLedger(state: GameState) {
       seenLogCount = state.log.length;
@@ -512,15 +500,23 @@ export function createDialogsController(
     renderSystemShop(state: GameState) {
       lastSystemState = state;
       const inSite = state.phase === 'site';
+      const unlocks = getSystemProgressUnlocks(state);
+      const recog = computeRecognitionState(state);
       const statusEl = byId('system-shop-status');
-      statusEl.innerHTML = [
+      const assetPills = [
         `<span class="sys-asset primary"><b>纸火点</b><strong>${state.pts}</strong></span>`,
         `<span class="sys-asset"><b>现金</b><strong>${state.m}</strong></span>`,
         `<span class="sys-asset${state.ration === 0 ? ' danger' : ''}"><b>口粮</b><strong>${state.ration} 份</strong></span>`,
         `<span class="sys-asset"><b>纸料</b><strong>${state.s}</strong></span>`,
         `<span class="sys-asset"><b>洁净</b><strong>${state.c}</strong></span>`,
         `<span class="sys-asset${state.h >= 10 ? ' danger' : ''}"><b>阴气</b><strong>${state.h}</strong></span>`
-      ].join('');
+      ];
+      if (unlocks.recognitionRevealed) {
+        assetPills.push(
+          `<span class="sys-asset${recog.pct >= 75 ? ' danger recog-high' : ''}" title="${recog.comment}"><b>承认度</b><strong>${recog.pct}%</strong></span>`
+        );
+      }
+      statusEl.innerHTML = assetPills.join('');
 
       const dot = document.getElementById('system-dot');
       if (dot) dot.hidden = state.ration > 0 && state.pts < 28;
@@ -612,28 +608,38 @@ export function createDialogsController(
       });
 
       const talismanCards = SYSTEM_SUPPLIES.filter((s) => s.category === 'talisman').map((sup) => {
-        const reason = inSite
-          ? '现场禁用'
-          : state.pts < sup.costPts
-            ? '点数不足'
-            : '';
+        const dayLocked = Boolean(sup.minDay && state.day < sup.minDay);
+        const reason = dayLocked
+          ? `第 ${sup.minDay} 日解封`
+          : inSite
+            ? '现场禁用'
+            : state.pts < sup.costPts
+              ? '点数不足'
+              : '';
         const count = sup.id === 'sys_talisman' ? state.items.talisman : state.items.wardDoll;
         return buildShopCard({
           actionId: sup.id,
           categoryClass: 'talisman',
-          categoryLabel: '镇煞符箓',
-          title: sup.shortTitle,
-          detail: sup.detail,
-          effectTags: sup.effectTags,
+          categoryLabel: dayLocked ? '待解封' : '镇煞符箓',
+          title: dayLocked ? '？？？ · 高阶保命符' : sup.shortTitle,
+          detail: dayLocked ? `熬过首夜、于第 ${sup.minDay} 日起开放兑换` : sup.detail,
+          effectTags: dayLocked ? [`第 ${sup.minDay} 日解封`] : sup.effectTags,
           icon: sup.icon,
-          priceText: `${sup.costPts} 纸火点`,
-          ownedText: `持有 ×${count}`,
+          priceText: dayLocked ? '未启封' : `${sup.costPts} 纸火点`,
+          ownedText: dayLocked ? '尚在封存' : `持有 ×${count}`,
           ctaText: '立即兑换',
           disabledReason: reason
         });
       });
 
-      const upgradeCards = SHOP_UPGRADES.map((upg) => {
+      const revealedUpgrades = SHOP_UPGRADES.filter(
+        (upg) => state.day >= upg.minDay || state.upgrades.includes(upg.id)
+      );
+      const nextLockedUpgrade = SHOP_UPGRADES.filter(
+        (upg) => state.day < upg.minDay && !state.upgrades.includes(upg.id)
+      ).sort((a, b) => a.minDay - b.minDay)[0];
+
+      const upgradeCards = revealedUpgrades.map((upg) => {
         const owned = state.upgrades.includes(upg.id);
         const reason = owned
           ? '已装配'
@@ -660,9 +666,75 @@ export function createDialogsController(
         });
       });
 
+      const revealedTools = INSPECTION_TOOLS.filter(
+        (tool) => state.day >= tool.minDay || Boolean(state.unlockedTools?.includes(tool.id))
+      );
+      const nextLockedTool = INSPECTION_TOOLS.filter(
+        (tool) => state.day < tool.minDay && !state.unlockedTools?.includes(tool.id)
+      ).sort((a, b) => a.minDay - b.minDay)[0];
+
+      const toolCards = revealedTools.map((tool) => {
+        const owned = Boolean(state.unlockedTools?.includes(tool.id));
+        const reason = owned
+          ? '已入柜'
+          : inSite
+            ? '现场禁用'
+            : state.pts < tool.costPts
+              ? '点数不足'
+              : state.m < tool.costM
+                ? '现金不足'
+                : '';
+        return buildShopCard({
+          actionId: `tool_${tool.id}`,
+          categoryClass: 'talisman',
+          categoryLabel: '勘验法器',
+          title: tool.shortTitle,
+          detail: tool.detail,
+          effectTags: tool.effectTags,
+          icon: tool.id,
+          priceText: `${tool.costPts} 点 + ${tool.costM} 现`,
+          ownedText: owned ? '夜审可用' : '永久解锁',
+          ctaText: '请入柜台',
+          ownedStamp: owned ? '已备' : undefined,
+          disabledReason: reason
+        });
+      });
+
+      const makeSealedHint = (text: string) => {
+        const div = document.createElement('div');
+        div.className = 'sys-sealed-hint';
+        div.textContent = text;
+        return div;
+      };
+
       byId('system-survival').replaceChildren(...survivalCards);
       byId('system-talisman').replaceChildren(...talismanCards);
-      byId('system-upgrades').replaceChildren(...upgradeCards);
+      const upgradeNodes: HTMLElement[] = [...upgradeCards];
+      if (nextLockedUpgrade) {
+        upgradeNodes.push(
+          makeSealedHint(
+            revealedUpgrades.length === 0
+              ? `铺面装潢尚未启封 · 熬过首夜后自第 ${nextLockedUpgrade.minDay} 日起随进程陆续开放。`
+              : `后续尚有铺面装潢待解封（下一件预计第 ${nextLockedUpgrade.minDay} 日开放）。`
+          )
+        );
+      }
+      byId('system-upgrades').replaceChildren(...upgradeNodes);
+
+      const toolsEl = document.getElementById('system-tools');
+      if (toolsEl) {
+        const toolNodes: HTMLElement[] = [...toolCards];
+        if (nextLockedTool) {
+          toolNodes.push(
+            makeSealedHint(
+              revealedTools.length === 0
+                ? `民俗勘验法器尚未解封 · 经历首夜叩门后自第 ${nextLockedTool.minDay} 日起逐步开放。`
+                : `尚有更高阶的民俗勘验法器待解封（预计第 ${nextLockedTool.minDay} 日开放）。`
+            )
+          );
+        }
+        toolsEl.replaceChildren(...toolNodes);
+      }
       setSystemTab(activeSystemTab);
       systemPanel.render(state);
     },
