@@ -1,5 +1,5 @@
 import './styles/game.css';
-import { DAY_META, getScheduledNightOrder } from './data/night';
+import { getDayMeta, getScheduledNightOrder } from './data/night';
 import type { ActionOption, GameState } from './data/types';
 import {
   buyInspectionTool,
@@ -8,20 +8,28 @@ import {
   createRun,
   decryptDiaryPage,
   decryptTownIntel,
+  dismissTutorial,
   flipToNight,
   forecastTomorrowIntel,
+  getDayOneGuideTip,
   getPhaseDurationSec,
   getStageView,
+  hasEndlessEdict,
+  importBackupCode,
   learnSystemSkill,
   loadRun,
   redeemSystemSupply,
   saveRun,
   scanTonightTrapIntel,
-  settleNight
+  setActiveSaveSlot,
+  settleNight,
+  type CreateRunOptions
 } from './engine';
 import { createComic2DScene } from './scene/comic2dScene';
-import { createSfx, type ViralAudioKind } from './ui/audio';
+import { createSfx, resolveAmbientScene, type FolkPreviewKind, type ViralAudioKind } from './ui/audio';
 import { createDialogsController } from './ui/dialogs';
+import { createEndingScreenController } from './ui/endingScreen';
+import { createEpilogueController } from './ui/epilogue';
 import { createHudController, type ClockView } from './ui/hud';
 import { createPrologueController } from './ui/prologue';
 import { createRosterController } from './ui/roster';
@@ -32,6 +40,17 @@ const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) 
 const sfx = createSfx();
 const hud = createHudController();
 const prologue = createPrologueController(sfx);
+const epilogue = createEpilogueController(sfx);
+const endingScreen = createEndingScreenController((kind) => {
+  if (kind === 'ledger') byId('open-ledger').click();
+  else if (kind === 'roster') byId('open-roster').click();
+  else if (kind === 'settings') byId('open-settings').click();
+  else {
+    sfx.paper();
+    dialogs.openSystemShop(state);
+    syncClockHud();
+  }
+});
 const roster = createRosterController(() => sfx.paper());
 document.body.classList.add('style-comic2d');
 const sceneCtrl = createComic2DScene(
@@ -92,7 +111,10 @@ function formatHHMM(totalMinutes: number): { shichen: string; hhmm: string } {
 }
 
 function buildClockView(paused: boolean, pauseTag?: string): ClockView {
-  const totalSec = Math.max(1, getPhaseDurationSec(state.phase));
+  const totalSec = Math.max(
+    1,
+    getPhaseDurationSec(state.phase, state.difficulty, hasEndlessEdict(state, 'fog_clock'))
+  );
   const remSec = Math.max(0, Math.min(totalSec, state.phaseRemainingSec));
   if (state.phase === 'day') {
     const elapsed = Math.max(0, Math.min(1, 1 - remSec / totalSec));
@@ -148,7 +170,7 @@ function buildClockView(paused: boolean, pauseTag?: string): ClockView {
 }
 
 function isModalPaused(): boolean {
-  return prologue.isOpen() || Boolean(dialogs.isAnyOpen()) || document.hidden;
+  return prologue.isOpen() || epilogue.isOpen() || Boolean(dialogs.isAnyOpen()) || document.hidden;
 }
 
 function isReadingDialogue(): boolean {
@@ -165,25 +187,33 @@ function isClockPaused(): boolean {
 function syncClockHud() {
   const modalPaused = isModalPaused();
   const reading = !modalPaused && isReadingDialogue();
-  sceneCtrl?.setPaused(modalPaused);
+  sceneCtrl?.setPaused(modalPaused || endingScreen.isActive());
+  endingScreen.setFxPaused(modalPaused);
   hud.renderClock(buildClockView(modalPaused || reading, reading ? '听客暂停' : '暂停'));
 }
 
-function startFreshRun() {
+function startFreshRun(options: CreateRunOptions = {}, playPrologue = true) {
   clearSavedRun();
-  state = createRun('d1_full');
+  state = createRun('d1_full', options);
+  if (!playPrologue) {
+    state.introSeen = true;
+  }
   hud.resetDeltas();
   dialogs.markLogSeen(state.log.length);
   sfx.stamp();
   render();
   byId('stage').scrollTop = 0;
-  prologue.play(() => {
-    state.introSeen = true;
-    saveRun(state);
-    syncClockHud();
-    document.getElementById('stage-title')?.focus({ preventScroll: true });
-  });
+  if (playPrologue) {
+    prologue.play(() => {
+      state.introSeen = true;
+      saveRun(state);
+      syncClockHud();
+      syncGuideRibbon();
+      document.getElementById('stage-title')?.focus({ preventScroll: true });
+    });
+  }
   syncClockHud();
+  syncGuideRibbon();
 }
 
 const dialogs = createDialogsController(
@@ -269,28 +299,117 @@ const dialogs = createDialogsController(
       sfx.paper();
       roster.open(state, characterId);
       syncClockHud();
+    },
+    onStartConfiguredRun: (options) => {
+      startFreshRun(options, false);
+    },
+    onStartEndlessRun: (options) => {
+      clearSavedRun();
+      state = createRun('d16_endless', options);
+      state.introSeen = true;
+      hud.resetDeltas();
+      dialogs.markLogSeen(state.log.length);
+      sfx.stamp();
+      render();
+      byId('stage').scrollTop = 0;
+    },
+    onStartScenario: (scenarioId) => {
+      state = createRun(scenarioId);
+      hud.resetDeltas();
+      dialogs.markLogSeen(state.log.length);
+      sfx.stamp();
+      render();
+      byId('stage').scrollTop = 0;
+    },
+    onSwitchSaveSlot: (slot) => {
+      setActiveSaveSlot(slot);
+      state = loadRun(slot);
+      hud.resetDeltas();
+      dialogs.markLogSeen(state.log.length);
+      sfx.paper();
+      render();
+      byId('stage').scrollTop = 0;
+    },
+    onSaveToSlot: (slot) => {
+      saveRun(state, slot);
+      sfx.stamp();
+      state.message = `当前进度已存入「存档槽 ${slot}」。`;
+      render();
+    },
+    onClearSaveSlot: (slot) => {
+      clearSavedRun(slot);
+      sfx.paper();
+    },
+    onImportBackup: (code) => {
+      const res = importBackupCode(code);
+      if (!res.ok) {
+        sfx.warn();
+        return { ok: false, message: res.error };
+      }
+      state = res.state;
+      hud.resetDeltas();
+      dialogs.markLogSeen(state.log.length);
+      sfx.stamp();
+      render();
+      byId('stage').scrollTop = 0;
+      return { ok: true, message: '备份码已成功恢复！' };
     }
   }
 );
 
 function syncAmbientAudio() {
-  if (document.hidden || state.phase === 'end' || state.phase === 'bad_end') {
-    sfx.setAmbient('off');
+  const spec = resolveAmbientScene(state, document.hidden);
+  sfx.setAmbient(spec.mode, { rainy: spec.rainy, label: spec.label });
+  hud.syncAudioUI(sfx);
+}
+
+function syncGuideRibbon() {
+  const ribbon = document.getElementById('guide-ribbon');
+  const badge = document.getElementById('guide-badge');
+  const text = document.getElementById('guide-text');
+  document.querySelectorAll('.guide-pulse').forEach((el) => el.classList.remove('guide-pulse'));
+  if (!ribbon || !badge || !text) return;
+
+  const tip = prologue.isOpen() || epilogue.isOpen() ? null : getDayOneGuideTip(state);
+  if (!tip) {
+    ribbon.hidden = true;
     return;
   }
-  if (state.phase === 'site') {
-    sfx.setAmbient('site');
-  } else if (state.phase === 'board' || state.phase === 'settle') {
-    sfx.setAmbient('night');
-  } else {
-    sfx.setAmbient('day');
+  ribbon.hidden = false;
+  badge.textContent = tip.badge;
+  text.textContent = tip.text;
+
+  if (tip.highlightSelector) {
+    const target = document.querySelector<HTMLElement>(tip.highlightSelector);
+    if (target && !target.hidden) {
+      target.classList.add('guide-pulse');
+    }
   }
 }
 
 function render() {
-  const screen = getStageView(state, () => {
-    startFreshRun();
-  });
+  const screen = getStageView(
+    state,
+    () => {
+      startFreshRun();
+    },
+    {
+      onReplayEpilogue: () => {
+        epilogue.play(state, () => {
+          syncClockHud();
+          syncGuideRibbon();
+        });
+        syncClockHud();
+      },
+      onExportSummaryCard: () => {
+        if (epilogue.exportSummaryCard(state)) {
+          sfx.stamp();
+          state.message = '已生成并保存《永安纸扎铺 · 结业总账》纪念图（PNG）。';
+          render();
+        }
+      }
+    }
+  );
   hud.render(state, screen);
   syncClockHud();
   syncAmbientAudio();
@@ -303,7 +422,10 @@ function render() {
   );
   dialogs.renderLedger(state);
   dialogs.renderSystemShop(state);
+  endingScreen.sync(state, screen, runMove);
   sceneCtrl?.sync(state, screen.moves, screen.dialogue);
+  syncClockHud();
+  syncGuideRibbon();
   saveRun(state);
 }
 
@@ -328,13 +450,24 @@ function runMove(move: ActionOption) {
 
   if (state.phase === 'bad_end' && prevPhase !== 'bad_end') {
     sfx.badEnd();
-    const isTrapKill = move.id.startsWith('accept_night_');
-    hud.showTransition(
-      isTrapKill ? '煞' : '终',
-      isTrapKill ? '子夜凶兆 · 诡异诱杀' : '灯火俱灭 · 规则清算',
-      isTrapKill ? '跨出铺门，万劫不复' : '灯火俱灭',
-      isTrapKill ? '被门外诡异骗离红灯，可回溯至今日清晨重来' : '生存防线失守，可回溯至今日清晨'
-    );
+    render();
+    epilogue.play(state, () => {
+      syncClockHud();
+      syncGuideRibbon();
+      document.getElementById('stage-title')?.focus({ preventScroll: true });
+    });
+    syncClockHud();
+    return;
+  } else if (state.phase === 'end' && prevPhase !== 'end') {
+    sfx.stamp();
+    render();
+    epilogue.play(state, () => {
+      syncClockHud();
+      syncGuideRibbon();
+      document.getElementById('stage-title')?.focus({ preventScroll: true });
+    });
+    syncClockHud();
+    return;
   } else if (prevPhase === 'day' && state.phase === 'board') {
     sfx.lock();
     const nextNight = getScheduledNightOrder(state.day, state.h);
@@ -346,8 +479,8 @@ function runMove(move: ActionOption) {
     );
   } else if (prevPhase === 'board' && state.phase === 'site') {
     sfx.omen();
-    const meta = DAY_META[state.day];
-    hud.showTransition('局', '夜深履约 · 守住禁忌', meta?.title ?? '履约现场', '守住禁忌，局面归零方可领赏');
+    const meta = getDayMeta(state.day);
+    hud.showTransition('局', '夜深履约 · 守住禁忌', meta.title, '守住禁忌，局面归零方可领赏');
   } else if (prevPhase !== 'settle' && state.phase === 'settle') {
     if (state.outcomes[state.day] === 'success' || state.outcomes[state.day] === 'rested') {
       sfx.reward();
@@ -463,9 +596,16 @@ function tickPhaseClock() {
   }
 }
 
+document.getElementById('guide-dismiss')?.addEventListener('click', () => {
+  sfx.paper();
+  dismissTutorial(state);
+  saveRun(state);
+  syncGuideRibbon();
+});
+
 byId('open-settings').addEventListener('click', () => {
   sfx.paper();
-  dialogs.openSettings();
+  dialogs.openSettings(state);
   syncClockHud();
 });
 
@@ -498,6 +638,33 @@ audioVolumeEl?.addEventListener('change', () => {
   if (sfx.enabled && sfx.volume > 0) sfx.paper();
 });
 
+const audioAmbientEl = document.getElementById('audio-ambient-volume') as HTMLInputElement | null;
+audioAmbientEl?.addEventListener('input', () => {
+  sfx.setAmbientVolume(Number(audioAmbientEl.value) / 100);
+  hud.syncAudioUI(sfx);
+  syncAmbientAudio();
+});
+audioAmbientEl?.addEventListener('change', () => {
+  if (sfx.enabled && sfx.ambientVolume > 0) sfx.previewFolkCue('guqin');
+});
+
+const audioSfxEl = document.getElementById('audio-sfx-volume') as HTMLInputElement | null;
+audioSfxEl?.addEventListener('input', () => {
+  sfx.setSfxVolume(Number(audioSfxEl.value) / 100);
+  hud.syncAudioUI(sfx);
+});
+audioSfxEl?.addEventListener('change', () => {
+  if (sfx.enabled && sfx.sfxVolume > 0) sfx.stamp();
+});
+
+document.querySelectorAll<HTMLButtonElement>('[data-folk-preview]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const kind = btn.dataset.folkPreview as FolkPreviewKind | undefined;
+    if (!kind) return;
+    sfx.previewFolkCue(kind);
+  });
+});
+
 byId('stage').addEventListener('click', (event) => {
   const sysBtn = (event.target as HTMLElement).closest<HTMLButtonElement>('button[data-open-system]');
   if (sysBtn) {
@@ -519,7 +686,7 @@ byId('stage').addEventListener('click', (event) => {
 });
 
 document.addEventListener('keydown', (event) => {
-  if (prologue.isOpen()) return;
+  if (prologue.isOpen() || epilogue.isOpen()) return;
   if (byId('transition-curtain').classList.contains('show')) hud.hideTransition();
   if (event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
   const openDialog = dialogs.isAnyOpen();
@@ -594,7 +761,12 @@ document.addEventListener('keydown', (event) => {
     event.preventDefault();
     byId('toggle-audio').click();
   } else if (!openDialog && /^[1-9]$/.test(event.key)) {
-    document.querySelector<HTMLButtonElement>(`#actions [data-key="${event.key}"]`)?.click();
+    if (endingScreen.isActive()) {
+      const idx = Number(event.key) - 1;
+      document.querySelectorAll<HTMLButtonElement>('#ending-actions .es-action-btn')[idx]?.click();
+    } else {
+      document.querySelector<HTMLButtonElement>(`#actions [data-key="${event.key}"]`)?.click();
+    }
   }
 });
 
@@ -617,6 +789,8 @@ if (!state.introSeen && state.day === 1) {
     state.introSeen = true;
     saveRun(state);
     syncClockHud();
+    syncGuideRibbon();
   });
   syncClockHud();
+  syncGuideRibbon();
 }

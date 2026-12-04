@@ -1,6 +1,12 @@
-import { DAY_META, NIGHT_ORDERS, getScheduledNightOrder } from '../data/night';
+import { NIGHT_ORDERS, getDayMeta, getScheduledNightOrder } from '../data/night';
 import type { GameState, StageView } from '../data/types';
-import { isNightPhase } from '../engine';
+import {
+  formatEndlessEdictsSummary,
+  getEndlessWave,
+  getWeatherEffect,
+  isEndlessPeakDay,
+  isNightPhase
+} from '../engine';
 import type { SfxEngine } from './audio';
 
 const STAT_ICONS: Record<string, string> = {
@@ -286,22 +292,31 @@ export function createHudController(): HudController {
     const btn = byId('toggle-audio');
     const on = sfx.enabled;
     btn.setAttribute('aria-pressed', String(on));
-    byId('audio-label').textContent = on ? '轻拟音：已开启' : '轻拟音：已静音';
+    byId('audio-label').textContent = on ? '声景与拟音：已开启' : '声景与拟音：已静音';
     const pill = document.getElementById('audio-pill');
     if (pill) {
       pill.textContent = on ? '开 · M' : '关 · M';
       pill.classList.toggle('off', !on);
     }
-    const volSlider = document.getElementById('audio-volume') as HTMLInputElement | null;
-    const volVal = document.getElementById('audio-volume-val');
-    const pct = Math.round(sfx.volume * 100);
-    if (volSlider) {
-      volSlider.value = String(pct);
-      volSlider.disabled = !on;
+    const ambientNow = document.getElementById('audio-ambient-now');
+    if (ambientNow) {
+      ambientNow.textContent = on ? `当前音景：${sfx.ambientLabel}` : '已静音 · 按 M 或点击按钮重新开启';
     }
-    if (volVal) {
-      volVal.textContent = on ? `${pct}%` : '静音';
-    }
+    const syncSlider = (sliderId: string, valId: string, val: number) => {
+      const slider = document.getElementById(sliderId) as HTMLInputElement | null;
+      const out = document.getElementById(valId);
+      const pct = Math.round(val * 100);
+      if (slider) {
+        slider.value = String(pct);
+        slider.disabled = !on;
+      }
+      if (out) {
+        out.textContent = on ? `${pct}%` : '静音';
+      }
+    };
+    syncSlider('audio-volume', 'audio-volume-val', sfx.volume);
+    syncSlider('audio-ambient-volume', 'audio-ambient-val', sfx.ambientVolume);
+    syncSlider('audio-sfx-volume', 'audio-sfx-val', sfx.sfxVolume);
     byId('audio-icon').innerHTML = on
       ? '<path d="M2.5 6h2.8l3.2-2.6v9.2L5.3 10H2.5V6Z"/><path d="M11 5.5a3.5 3.5 0 0 1 0 5M12.8 3.8a6 6 0 0 1 0 8.4"/>'
       : '<path d="M2.5 6h2.8l3.2-2.6v9.2L5.3 10H2.5V6Z"/><path d="M11 6l3.2 4M14.2 6L11 10"/>';
@@ -329,8 +344,8 @@ export function createHudController(): HudController {
     render(state: GameState, screen: StageView) {
       const nighttime = isNightPhase(state.phase);
       const inSite = state.phase === 'site';
-      const meta = DAY_META[state.day] ?? DAY_META[1];
-      const isPeakDay = state.day === 6 || state.day === 10 || state.day === 13;
+      const meta = getDayMeta(state.day);
+      const isPeakDay = state.day === 6 || state.day === 10 || state.day === 13 || isEndlessPeakDay(state.day);
 
       document.body.classList.toggle('night', nighttime);
       document.body.classList.toggle('in-site', inSite);
@@ -345,12 +360,18 @@ export function createHudController(): HudController {
       }
       const dayEl = document.getElementById('almanac-day');
       if (dayEl) {
-        dayEl.textContent = isPeakDay ? `第 ${state.day} 日 · 顶格` : `第 ${state.day} 日`;
+        const strictTag = state.difficulty === 'strict' ? ' · 严' : '';
+        const wave = state.endless ? state.endlessWave ?? getEndlessWave(state.day) : 0;
+        dayEl.textContent = state.endless
+          ? `第 ${state.day} 日 · 第${wave}旬${isPeakDay ? '大煞' : ''}${strictTag}`
+          : isPeakDay
+            ? `第 ${state.day} 日 · 顶格${strictTag}`
+            : `第 ${state.day} 日${strictTag}`;
         dayEl.classList.toggle('peak', isPeakDay);
       }
       const progEl = document.getElementById('almanac-day-progress');
       if (progEl) {
-        progEl.textContent = `${state.day}/${state.maxDay}`;
+        progEl.textContent = state.endless ? `无尽` : `${state.day}/${state.maxDay}`;
       }
 
       const rawYi = state.phase === 'end' ? '宜 盘账·休业' : nighttime ? meta.yiNight : meta.yiDay;
@@ -366,7 +387,12 @@ export function createHudController(): HudController {
 
       const weatherEl = document.getElementById('almanac-weather');
       if (weatherEl) {
-        weatherEl.textContent = meta.weather ?? '浓雾封街';
+        const weather = getWeatherEffect(state.day);
+        const edictSummary = state.endless ? formatEndlessEdictsSummary(state.endlessEdicts) : '';
+        weatherEl.textContent = state.endless
+          ? `${weather.label} · 律:${edictSummary}`
+          : `${weather.label} · ${weather.shortRule}`;
+        weatherEl.title = state.endless ? `${weather.detail}｜本旬冥墟律令：${edictSummary}` : weather.detail;
       }
 
       byId('scene-name').textContent = meta.title;

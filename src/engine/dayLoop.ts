@@ -4,13 +4,19 @@ import { ORDER_BY_ID } from '../data/orders';
 import { ALLEY_FINDS, STREET_SUPPLIES, TEAHOUSE_GOSSIPS } from '../data/street';
 import { TOWN_INTEL_DOCS } from '../data/systemShop';
 import type { ActionOption, CardIconKind, CraftMode, DayOrderDef, GameState } from '../data/types';
-import { NIGHT_DURATION_SEC, hasSkill, hasToken, markCharacterMet, note, recordVisit } from './state';
+import { paginateDialogueBeats } from './dialogue';
+import { getPhaseDurationSec, hasSkill, hasToken, markCharacterMet, note, recordVisit } from './state';
+import { hasEndlessEdict } from './endless';
 import { syncAndClaimDailyQuests, syncCodexMilestones } from './systemEngine';
+import { getWeatherEffect } from './weather';
 
 function pickDayOrderIcon(order: DayOrderDef): CardIconKind {
   if (order.id.includes('horse')) return 'horse';
   if (order.id.includes('wu') || order.id.includes('doorgod')) return 'plaque';
-  if (order.id.includes('charm') || order.id.includes('li_house')) return 'charm';
+  if (order.id.includes('charm') || order.id.includes('li_house') || order.id.includes('herb')) return 'charm';
+  if (order.id.includes('scissors') || order.id.includes('comb')) return 'scissors';
+  if (order.id.includes('bookstore') || order.id.includes('scroll')) return 'bookstore';
+  if (order.id.includes('teahouse_fan')) return 'teahouse';
   if (order.id.includes('opera')) return 'opera';
   if (order.id.includes('dragon')) return 'deity';
   return 'lantern';
@@ -49,6 +55,12 @@ export function fulfillDayOrder(state: GameState, order: DayOrderDef, mode: Craf
   if (hasRedZhong && !order.dayToNight && (mode === 'standard' || mode === 'fine')) {
     pay += 4;
     zhongNote = '（红中老千骰 +4 现）';
+  }
+  const weather = getWeatherEffect(state.day);
+  let weatherCashNote = '';
+  if (weather.dayOrderBonusCash > 0 && !order.dayToNight) {
+    pay += weather.dayOrderBonusCash;
+    weatherCashNote = `（天象·${weather.label} +${weather.dayOrderBonusCash} 现）`;
   }
 
   if (mode === 'rush') {
@@ -91,6 +103,8 @@ export function fulfillDayOrder(state: GameState, order: DayOrderDef, mode: Craf
   if (!state.completedOrders.includes(order.id)) {
     state.completedOrders.push(order.id);
   }
+  state.completedDayHistory ??= {};
+  state.completedDayHistory[order.id] = state.day;
   if (order.reliefOnly) {
     state.reliefDone = true;
   }
@@ -130,13 +144,17 @@ export function fulfillDayOrder(state: GameState, order: DayOrderDef, mode: Craf
     ptsDelta: ptsBonus,
     note: `${modeLabel}交付${trimNote}${zhongNote}${order.dayToNight ? '（已约今夜）' : ''}`
   });
-  note(state, `以「${modeLabel}」满足活人订单「${order.title}」，收 ${pay} 现金、+${ptsBonus} 纸火点${trimNote}${zhongNote}${extra}`);
+  note(state, `以「${modeLabel}」满足活人订单「${order.title}」，收 ${pay} 现金、+${ptsBonus} 纸火点${trimNote}${zhongNote}${weatherCashNote}${extra}`);
   syncAndClaimDailyQuests(state);
 }
 
 export function flipToNight(state: GameState): void {
   state.phase = 'board';
-  state.phaseRemainingSec = NIGHT_DURATION_SEC;
+  state.phaseRemainingSec = getPhaseDurationSec(
+    'board',
+    state.difficulty,
+    hasEndlessEdict(state, 'fog_clock')
+  );
   state.selectedOrderId = null;
   state.selectedNightOrderId = null;
   state.dialogueStep = 0;
@@ -146,7 +164,7 @@ export function flipToNight(state: GameState): void {
   const scheduled = getScheduledNightOrder(state.day, state.h);
   state.watchedTonight = Boolean(scheduled.watched);
   state.activeNightOrderId = scheduled.id;
-  state.todayNightOrders = buildTonightNightOrders(state.day, state.h);
+  state.todayNightOrders = buildTonightNightOrders(state.day, state.h, state.endlessEdicts ?? []);
 
   if (state.restTonight && state.h < 12 && !scheduled.peak) {
     state.outcomes[state.day] = 'rested';
@@ -169,7 +187,8 @@ export function buildDayOrderMoves(state: GameState): ActionOption[] {
       state.selectedOrderId = null;
       state.dialogueStep = 0;
     } else {
-      const totalBeats = Math.max(1, order.storyBeats.length);
+      const beats = paginateDialogueBeats(order.storyBeats);
+      const totalBeats = Math.max(1, beats.length);
       const stepIdx = Math.max(0, Math.min(state.dialogueStep, totalBeats - 1));
       const finished = stepIdx >= totalBeats - 1;
 
@@ -328,7 +347,7 @@ export function buildDayOrderMoves(state: GameState): ActionOption[] {
       },
       run: () => {
         state.selectedOrderId = order.id;
-        state.dialogueStep = heard ? Math.max(0, order.storyBeats.length - 1) : 0;
+        state.dialogueStep = heard ? Math.max(0, paginateDialogueBeats(order.storyBeats).length - 1) : 0;
         markCharacterMet(state, getCharacterForDayOrder(order).id);
         state.message = heard
           ? `已听清${shortClientName(order.client)}诉求。`
@@ -376,11 +395,16 @@ export function buildStreetMoves(state: GameState): ActionOption[] {
       if (!state.streetVisitedToday.includes(key)) state.streetVisitedToday.push(key);
     };
 
-    // 1. 德昌茶楼：听茶叙旧，稳增人情、信任并降阴气
+    // 1. 德昌茶楼：听茶叙旧，稳增人情、信任并降阴气（阴风/煞风天额外降阴气 −1）
+    const weatherBack = getWeatherEffect(state.day);
+    const teahouseYinDrop = 1 + weatherBack.streetCalmBonusYin;
     moves.push({
       id: 'explore_teahouse',
       title: '坐茶楼听街坊闲谈',
-      detail: '工时 −1 · 现金 −6 · 人情 +1 · 信任 +1 · 阴气 −1',
+      detail:
+        weatherBack.streetCalmBonusYin > 0
+          ? `工时 −1 · 现金 −6 · 人情 +1 · 信任 +1 · 阴气 −${teahouseYinDrop}（天象·${weatherBack.label}额外 −1）`
+          : '工时 −1 · 现金 −6 · 人情 +1 · 信任 +1 · 阴气 −1',
       presentation: 'card',
       card: {
         kind: 'street_spot',
@@ -391,9 +415,9 @@ export function buildStreetMoves(state: GameState): ActionOption[] {
           { label: '工时', value: '−1', tone: 'cost' },
           { label: '现金', value: '−6', tone: 'cost' },
           { label: '人情', value: '+1', tone: 'pts' },
-          { label: '信任', value: '+1', tone: 'gain' }
+          { label: '阴气', value: `−${teahouseYinDrop}`, tone: 'gain' }
         ],
-        statusStamp: didTeahouse ? '已叙茶' : undefined
+        statusStamp: didTeahouse ? '已叙茶' : weatherBack.streetCalmBonusYin > 0 ? '天象加成' : undefined
       },
       reason: didTeahouse ? '今日已在茶楼坐过一回' : costReason(state, 1, 0, 6),
       run: () => {
@@ -401,10 +425,13 @@ export function buildStreetMoves(state: GameState): ActionOption[] {
         state.m -= 6;
         state.f += 1;
         state.ty += 1;
-        state.h = Math.max(0, state.h - 1);
+        state.h = Math.max(0, state.h - teahouseYinDrop);
         markVisited('teahouse');
         const rumor = TEAHOUSE_GOSSIPS[(state.day - 1) % TEAHOUSE_GOSSIPS.length];
-        note(state, `你在德昌茶楼沏茶叙旧（人情 +1，信任 +1，阴气 −1）。${rumor}`);
+        note(
+          state,
+          `你在德昌茶楼沏茶叙旧（人情 +1，信任 +1，阴气 −${teahouseYinDrop}${weatherBack.streetCalmBonusYin > 0 ? `，含天象·${weatherBack.label}` : ''}）。${rumor}`
+        );
       }
     });
 
@@ -467,8 +494,8 @@ export function buildStreetMoves(state: GameState): ActionOption[] {
       id: 'explore_shrine',
       title: '城隍堂敬三炷清香',
       detail: state.helper.hired
-        ? `工时 −1 · 现金 −10 · 阴气 −3 · 洁净 +${shrineCleanGain} · 小栓胆量 +2`
-        : `工时 −1 · 现金 −10 · 阴气 −3 · 洁净 +${shrineCleanGain}`,
+        ? `工时 −1 · 现金 −10 · 阴气 −${3 + weatherBack.streetCalmBonusYin} · 洁净 +${shrineCleanGain} · 小栓胆量 +2`
+        : `工时 −1 · 现金 −10 · 阴气 −${3 + weatherBack.streetCalmBonusYin} · 洁净 +${shrineCleanGain}`,
       presentation: 'card',
       card: {
         kind: 'street_spot',
@@ -478,16 +505,17 @@ export function buildStreetMoves(state: GameState): ActionOption[] {
         stats: [
           { label: '工时', value: '−1', tone: 'cost' },
           { label: '现金', value: '−10', tone: 'cost' },
-          { label: '阴气', value: '−3', tone: 'pts' },
+          { label: '阴气', value: `−${3 + weatherBack.streetCalmBonusYin}`, tone: 'pts' },
           { label: '洁净', value: `+${shrineCleanGain}`, tone: 'gain' }
         ],
-        statusStamp: didShrine ? '已上香' : undefined
+        statusStamp: didShrine ? '已上香' : weatherBack.streetCalmBonusYin > 0 ? '天象加成' : undefined
       },
       reason: didShrine ? '今日已敬过香火' : costReason(state, 1, 0, 10),
       run: () => {
+        const shrineYinDrop = 3 + weatherBack.streetCalmBonusYin;
         state.ap -= 1;
         state.m -= 10;
-        state.h = Math.max(0, state.h - 3);
+        state.h = Math.max(0, state.h - shrineYinDrop);
         state.c += shrineCleanGain;
         if (state.helper.hired) {
           state.helper.nerve = Math.min(10, state.helper.nerve + 2);
@@ -498,12 +526,12 @@ export function buildStreetMoves(state: GameState): ActionOption[] {
         markVisited('shrine');
         note(
           state,
-          `你在城隍香火堂虔诚敬上三炷清香：阴气 −3，洁净 +${shrineCleanGain}${shrineCleanGain > 1 ? '（三号病房通行牌额外 +1）' : ''}${state.helper.hired ? '，顺带替小栓求得平安符（胆量 +2）' : ''}。`
+          `你在城隍香火堂虔诚敬上三炷清香：阴气 −${shrineYinDrop}${weatherBack.streetCalmBonusYin > 0 ? `（含天象·${weatherBack.label} −1）` : ''}，洁净 +${shrineCleanGain}${shrineCleanGain > 1 ? '（三号病房通行牌额外 +1）' : ''}${state.helper.hired ? '，顺带替小栓求得平安符（胆量 +2）' : ''}。`
         );
       }
     });
 
-    // 4. 老槐巷石牌坊：每日老街寻宝/奇遇
+    // 4. 老槐巷石牌坊：每日老街寻宝/奇遇（浓雾天额外 +2 纸火点）
     const todayFind = ALLEY_FINDS[(state.day - 1) % ALLEY_FINDS.length];
     const findRewardChip =
       todayFind.rewardKind === 'paper'
@@ -513,22 +541,29 @@ export function buildStreetMoves(state: GameState): ActionOption[] {
           : todayFind.rewardKind === 'talisman'
             ? { label: '纸符', value: `+${todayFind.amount}`, tone: 'pts' as const }
             : { label: '纸火点', value: `+${todayFind.amount}`, tone: 'pts' as const };
+    const alleyStats = [
+      { label: '工时', value: '−1', tone: 'cost' as const },
+      { label: '花销', value: '免费', tone: 'gain' as const },
+      findRewardChip
+    ];
+    if (weatherBack.alleyBonusPts > 0) {
+      alleyStats.push({ label: '雾迹', value: `+${weatherBack.alleyBonusPts}点`, tone: 'pts' as const });
+    }
     moves.push({
       id: 'explore_alley',
       title: '老槐巷口巡查拾遗',
-      detail: '工时 −1 · 免费 · 细查老槐树根与石龛，每日偶得不同收获',
+      detail:
+        weatherBack.alleyBonusPts > 0
+          ? `工时 −1 · 免费 · 雾天额外收获纸火点 +${weatherBack.alleyBonusPts}`
+          : '工时 −1 · 免费 · 细查老槐树根与石龛，每日偶得不同收获',
       presentation: 'card',
       card: {
         kind: 'street_spot',
         tag: '老槐巷',
         client: '青石牌坊 · 每日深巷奇遇',
         icon: 'lantern',
-        stats: [
-          { label: '工时', value: '−1', tone: 'cost' },
-          { label: '花销', value: '免费', tone: 'gain' },
-          findRewardChip
-        ],
-        statusStamp: didAlley ? '已寻毕' : undefined
+        stats: alleyStats,
+        statusStamp: didAlley ? '已寻毕' : weatherBack.alleyBonusPts > 0 ? '雾天加成' : undefined
       },
       reason: didAlley ? '今日已巡查过老槐巷口' : costReason(state, 1),
       run: () => {
@@ -543,7 +578,13 @@ export function buildStreetMoves(state: GameState): ActionOption[] {
         } else {
           state.pts += todayFind.amount;
         }
-        note(state, `【老槐巷拾遗】${todayFind.narrative}`);
+        if (weatherBack.alleyBonusPts > 0) {
+          state.pts += weatherBack.alleyBonusPts;
+        }
+        note(
+          state,
+          `【老槐巷拾遗】${todayFind.narrative}${weatherBack.alleyBonusPts > 0 ? `（天象·${weatherBack.label}显露旧雾印记，额外纸火点 +${weatherBack.alleyBonusPts}！）` : ''}`
+        );
         syncCodexMilestones(state);
       }
     });
@@ -613,9 +654,10 @@ export function buildStreetMoves(state: GameState): ActionOption[] {
   const informedToday = state.informedDays.includes(state.day);
 
   const hasCourierDiscount = hasToken(state, 'courier_receipt');
+  const dampPaperSurcharge = hasEndlessEdict(state, 'damp_paper') ? 5 : 0;
   for (const sup of STREET_SUPPLIES) {
     const isClinic = sup.id === 'supply_lin_clean';
-    const actualCostM = hasCourierDiscount ? Math.max(4, sup.costM - 3) : sup.costM;
+    const actualCostM = Math.max(4, sup.costM - (hasCourierDiscount ? 3 : 0) + dampPaperSurcharge);
     const stats: Array<{ label: string; value: string; tone?: 'cost' | 'gain' | 'pts' | 'warn' }> = [
       { label: '工时', value: `−${sup.costAp}`, tone: 'cost' },
       { label: '现金', value: `−${actualCostM}`, tone: 'cost' },
@@ -626,9 +668,10 @@ export function buildStreetMoves(state: GameState): ActionOption[] {
     moves.push({
       id: sup.id,
       title: sup.title,
-      detail: hasCourierDiscount
-        ? `工时 −${sup.costAp} · 现金 −${actualCostM}（免单回执减 3） · 纸料 +${sup.gainS}${sup.gainC ? ` · 洁净 +${sup.gainC}` : ''}`
-        : sup.detail,
+      detail:
+        hasCourierDiscount || dampPaperSurcharge > 0
+          ? `工时 −${sup.costAp} · 现金 −${actualCostM}${hasCourierDiscount ? '（回执−3）' : ''}${dampPaperSurcharge ? '（纸贵+5）' : ''} · 纸料 +${sup.gainS}${sup.gainC ? ` · 洁净 +${sup.gainC}` : ''}`
+          : sup.detail,
       presentation: 'card',
       card: {
         kind: 'street_spot',
@@ -656,34 +699,146 @@ export function buildStreetMoves(state: GameState): ActionOption[] {
     });
   }
 
+  // ===== 对门香火店 · 灰色进货与同行博弈（设计稿 B5）=====
+  if (state.day >= 2) {
+    const dirtyDone = Boolean(state.incenseDealToday);
+    moves.push({
+      id: 'incense_dirty_supply',
+      title: '对门香火店 · 收低价脏纸料',
+      detail: '工时 −1 · 现金 −8 · 纸料 +6 · 洁净 −1 · 阴气 +1（贪便宜会污洁净）',
+      danger: '王老三兜售的是发潮带阴灰的低价次料：虽只花 8 现得 6 料，但洁净 −1 且阴气 +1。确认进这批脏料？',
+      presentation: 'card',
+      card: {
+        kind: 'street_spot',
+        tag: '对门香火店',
+        client: '王老三 · 低价脏料灰色渠道',
+        icon: 'supply',
+        stats: [
+          { label: '现金', value: '−8', tone: 'cost' },
+          { label: '纸料', value: '+6', tone: 'gain' },
+          { label: '洁净', value: '−1', tone: 'warn' },
+          { label: '阴气', value: '+1', tone: 'warn' }
+        ],
+        statusStamp: dirtyDone ? '已交易' : '灰色渠道'
+      },
+      reason: dirtyDone
+        ? '今日已和对门香火店打过交道'
+        : supplyLimitReached
+          ? '今日进货已达 2 次上限'
+          : costReason(state, 1, 0, 8),
+      run: () => {
+        state.ap -= 1;
+        state.m -= 8;
+        state.s += 6;
+        state.c = Math.max(0, state.c - 1);
+        state.h += 1;
+        state.streetSupplyUses += 1;
+        state.incenseDealToday = true;
+        markCharacterMet(state, 'incense_rival');
+        note(
+          state,
+          '【对门香火店】你趁着没人低价收了王老三一捆受潮脏纸料（现 −8，纸料 +6，洁净 −1，阴气 +1）。'
+        );
+      }
+    });
+
+    if (state.handle > 0 || state.h >= 8) {
+      const canShiftHandle = state.handle > 0;
+      moves.push({
+        id: 'incense_shift_heat',
+        title: canShiftHandle ? '托对门香火店转嫁把柄' : '托对门香火店顶一晚风头',
+        detail: canShiftHandle
+          ? '工时 −1 · 现金 −14 · 把柄 −1 · 镇民信任 −1（次日同行暗中嚼舌根）'
+          : '工时 −1 · 现金 −14 · 阴气 −2 · 镇民信任 −1（次日同行暗中嚼舌根）',
+        danger: canShiftHandle
+          ? '花 14 现金让对门香火店替你扛下 1 笔把柄，但王老三嘴碎记仇，会令镇民信任 −1 且次日暗中抬价抢客。确认交易？'
+          : '花 14 现金借对门香火店炉火分摊铺中阴气 −2，但会令镇民信任 −1 且王老三次日记恨。确认交易？',
+        presentation: 'card',
+        card: {
+          kind: 'street_spot',
+          tag: '对门香火店',
+          client: canShiftHandle ? '王老三 · 江湖甩锅清把柄' : '王老三 · 借炉分摊阴气',
+          icon: 'wash',
+          stats: [
+            { label: '现金', value: '−14', tone: 'cost' },
+            canShiftHandle
+              ? { label: '把柄', value: '−1', tone: 'pts' }
+              : { label: '阴气', value: '−2', tone: 'pts' },
+            { label: '信任', value: '−1', tone: 'warn' }
+          ],
+          statusStamp: dirtyDone ? '已交易' : '同行博弈'
+        },
+        reason: dirtyDone ? '今日已和对门香火店打过交道' : costReason(state, 1, 0, 14),
+        run: () => {
+          state.ap -= 1;
+          state.m -= 14;
+          state.ty = Math.max(0, state.ty - 1);
+          state.incenseDealToday = true;
+          state.incenseRivalGrudge = true;
+          markCharacterMet(state, 'incense_rival');
+          if (canShiftHandle) {
+            state.handle = Math.max(0, state.handle - 1);
+            note(
+              state,
+              '【对门香火店】你塞了 14 块现钱请王老三替你扛下一笔暗债把柄（把柄 −1，信任 −1），他收钱时眼神却阴测测的。'
+            );
+          } else {
+            state.h = Math.max(0, state.h - 2);
+            note(
+              state,
+              '【对门香火店】你花 14 块借王老三大香炉分摊了铺里阴气（阴气 −2，信任 −1），但他转头就在街口嘀咕你铺子生意不顺。'
+            );
+          }
+        }
+      });
+    }
+  }
+
   const nightOrder = getScheduledNightOrder(state.day, state.h);
+  const sealedTongueCostF = hasEndlessEdict(state, 'sealed_tongue') ? 1 : 0;
+  const liuStats: Array<{ label: string; value: string; tone?: 'cost' | 'gain' | 'pts' | 'warn' }> = [
+    { label: '工时', value: '−1', tone: 'cost' }
+  ];
+  if (sealedTongueCostF > 0) {
+    liuStats.push({ label: '人情', value: `−${sealedTongueCostF}`, tone: 'warn' });
+  }
+  liuStats.push({ label: '情报', value: '破绽提点', tone: 'pts' });
   moves.push({
     id: 'inquire_liu',
     title: '向柳裁缝打听今夜禁忌',
     detail:
       state.day === 3
         ? '工时 −1 · 揭开第三盏灯禁忌并学会裁窄纸带'
-        : '工时 −1 · 核实今夜诡异禁忌并解锁破绽提示',
+        : sealedTongueCostF > 0
+          ? '工时 −1 · 人情 −1（闭口禁言律令）· 核实今夜诡异禁忌'
+          : '工时 −1 · 核实今夜诡异禁忌并解锁破绽提示',
     presentation: 'card',
     card: {
       kind: 'street_spot',
       tag: '柳记裁缝铺',
       client: '柳裁缝 · 问忌识破绽',
       icon: 'tailor',
-      stats: [
-        { label: '工时', value: '−1', tone: 'cost' },
-        { label: '情报', value: '破绽提点', tone: 'pts' }
-      ],
+      stats: liuStats,
       statusStamp: informedToday ? '已问' : undefined
     },
     primary: !informedToday && state.day === 3,
-    reason: informedToday ? '今天已打听清楚' : intelLimitReached ? '今日打听已达上限' : costReason(state, 1),
+    reason: informedToday
+      ? '今天已打听清楚'
+      : intelLimitReached
+        ? '今日打听已达上限'
+        : sealedTongueCostF > 0 && state.f < sealedTongueCostF
+          ? '人情不足（闭口禁言律令需 1 人情）'
+          : costReason(state, 1),
     run: () => {
       state.ap -= 1;
+      if (sealedTongueCostF > 0) state.f = Math.max(0, state.f - sealedTongueCostF);
       state.streetIntelUses += 1;
       state.informedDays.push(state.day);
       if (state.day === 5) state.d6Previewed = true;
-      note(state, `柳裁缝点破了今夜诡异忌讳：「${nightOrder.taboo}」`);
+      note(
+        state,
+        `柳裁缝点破了今夜诡异忌讳：「${nightOrder.taboo}」${sealedTongueCostF > 0 ? '（闭口禁言律令额外耗 1 人情）' : ''}`
+      );
     }
   });
 

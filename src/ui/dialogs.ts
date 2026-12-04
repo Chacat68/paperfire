@@ -1,12 +1,29 @@
-import { DAY_META, getNightOrderById, getScheduledNightOrder } from '../data/night';
+import { getDayMeta, getNightOrderById, getScheduledNightOrder } from '../data/night';
+import { SCENARIOS } from '../data/scenarios';
 import { INSPECTION_TOOLS, SHOP_UPGRADES, SYSTEM_SUPPLIES, type ShopIconKind } from '../data/systemShop';
-import type { GameState, InspectionToolId, NightOutcome, ShopUpgradeId, SkillId } from '../data/types';
+import type {
+  GameState,
+  InspectionToolId,
+  NightOutcome,
+  RunDifficulty,
+  ScenarioId,
+  ShopUpgradeId,
+  SkillId
+} from '../data/types';
 import {
   OUTCOME_LABELS,
   buildLedgerNotes,
   computeRecognitionState,
+  exportBackupCode,
+  getActiveSaveSlot,
+  getInheritableTokens,
   getSystemProgressUnlocks,
-  isNightPhase
+  getWardDollCost,
+  isNightPhase,
+  listSaveSlots,
+  loadMetaArchive,
+  type CreateRunOptions,
+  type SaveSlotId
 } from '../engine';
 import {
   createSystemPanelController,
@@ -47,7 +64,7 @@ export interface DialogsController {
   openLedger(state: GameState): void;
   flipLedgerPage(delta: number): void;
   openSystemShop(state: GameState): void;
-  openSettings(): void;
+  openSettings(state?: GameState): void;
   openDawnRitual(state: GameState, survivedDay: number, prevOutcome: NightOutcome | undefined, onClose?: () => void): void;
   confirmDanger(text: string, onConfirm: () => void): void;
   isAnyOpen(): HTMLDialogElement | null;
@@ -82,6 +99,13 @@ export interface SystemDialogHooks {
   onDecryptDiary?: (pageId: string) => boolean;
   onBuyTool?: (toolId: InspectionToolId) => boolean;
   onInspectCharacter?: (characterId: string) => void;
+  onStartConfiguredRun?: (options: CreateRunOptions) => void;
+  onStartEndlessRun?: (options: CreateRunOptions) => void;
+  onStartScenario?: (scenarioId: ScenarioId) => void;
+  onSwitchSaveSlot?: (slot: SaveSlotId) => void;
+  onSaveToSlot?: (slot: SaveSlotId) => void;
+  onClearSaveSlot?: (slot: SaveSlotId) => void;
+  onImportBackup?: (code: string) => { ok: boolean; message: string };
 }
 
 export function createDialogsController(
@@ -122,6 +146,25 @@ export function createDialogsController(
     });
   }
 
+  function setExchangeSubtab(sub: 'supplies' | 'facilities') {
+    systemDialog.querySelectorAll<HTMLButtonElement>('#sys-exchange-subtabs .sys-subtab').forEach((btn) => {
+      const on = btn.dataset.exSub === sub;
+      btn.classList.toggle('active', on);
+      btn.setAttribute('aria-selected', String(on));
+    });
+    systemDialog.querySelectorAll<HTMLElement>('.sys-ex-pane[data-ex-pane]').forEach((pane) => {
+      pane.hidden = pane.dataset.exPane !== sub;
+    });
+    const panel = systemDialog.querySelector<HTMLElement>('.sys-tab-panel[data-sys-panel="exchange"]');
+    if (panel) panel.scrollTop = 0;
+  }
+
+  document.getElementById('sys-exchange-subtabs')?.addEventListener('click', (event) => {
+    const btn = (event.target as HTMLElement).closest<HTMLButtonElement>('.sys-subtab');
+    const sub = btn?.dataset.exSub as 'supplies' | 'facilities' | undefined;
+    if (sub) setExchangeSubtab(sub);
+  });
+
   function animateLedgerFlip(dir: 'prev' | 'next') {
     const book = byId('ledger-book');
     book.classList.remove('flip-next', 'flip-prev');
@@ -135,17 +178,19 @@ export function createDialogsController(
     ledgerViewDay = Math.max(1, Math.min(maxPage, ledgerViewDay));
     const isToday = ledgerViewDay === state.day;
     const nighttime = isNightPhase(state.phase);
-    const meta = DAY_META[ledgerViewDay] ?? DAY_META[1];
+    const meta = getDayMeta(ledgerViewDay);
     const outcome = state.outcomes[ledgerViewDay];
 
     // 顶部按钮与红点同步
     byId('ledger-btn-label').textContent = nighttime ? '夜账' : '日账';
     byId('ledger-dot').hidden = ledgerDialog.open || state.log.length <= seenLogCount;
 
-    // 顶部书签条：每一日一个书签，可直跳翻阅
+    // 顶部书签条：超过 15 天自动显示最近 15 卷滑动窗口，防止无尽高天数撑爆顶栏
     const bmEl = byId('ledger-bookmarks');
     bmEl.replaceChildren();
-    for (let d = 1; d <= maxPage; d++) {
+    const startPage = maxPage > 15 ? Math.max(1, Math.min(maxPage - 14, ledgerViewDay - 7)) : 1;
+    const endPage = Math.min(maxPage, startPage + 14);
+    for (let d = startPage; d <= endPage; d++) {
       const tab = document.createElement('button');
       tab.type = 'button';
       tab.role = 'tab';
@@ -153,7 +198,7 @@ export function createDialogsController(
       tab.setAttribute('aria-selected', String(d === ledgerViewDay));
       tab.dataset.day = String(d);
       tab.textContent = d === state.day ? `${CN_NUM[d] ?? d} · 今` : `${CN_NUM[d] ?? d}`;
-      tab.title = `${toChineseVol(d)} · ${DAY_META[d]?.title ?? ''}`;
+      tab.title = `${toChineseVol(d)} · ${getDayMeta(d).title}`;
       bmEl.append(tab);
     }
 
@@ -270,16 +315,39 @@ export function createDialogsController(
     if (lastLedgerState) setLedgerDay(lastLedgerState.day);
   });
 
+  let idleDingText = '系统已接入永安纸扎铺，请赚取纸火点维系阳身。';
+
+  function buildIdleSystemDing(
+    state: GameState,
+    recog: ReturnType<typeof computeRecognitionState>,
+    unlocks: ReturnType<typeof getSystemProgressUnlocks>
+  ): string {
+    if (state.ration === 0) {
+      return '警告：宿主【生存口粮】已断供，次日卯时将折损阳气工时，请立即消耗纸火点兑换补给！';
+    }
+    if (unlocks.recognitionRevealed && recog.pct >= 75) {
+      return `异化监测：系统承认度已达 ${recog.pct}%，铺中纸人与双红灯正在逐步与宿主同频……`;
+    }
+    if (state.h >= 12) {
+      return `警示：铺内阴气偏高（${state.h}），入夜诡客威胁度上浮，建议及时净铺或兑换镇煞符箓。`;
+    }
+    if (state.endless) {
+      return `无尽守铺契约运行中 · 已守至第 ${state.day} 日（功德 ${state.endlessScore ?? 0} 分），请维持界碑灯火长明。`;
+    }
+    return `宿主已绑定永安纸扎铺（守铺第 ${state.day}/${state.maxDay} 日），余粮 ${state.ration} 份；赚取【纸火点】可兑换保命物资与秘传法门。`;
+  }
+
   function showShopToast(text: string) {
     const el = byId('system-shop-toast');
     el.textContent = text;
-    el.classList.remove('show');
+    el.classList.remove('show', 'flash');
     void el.offsetWidth;
-    el.classList.add('show');
+    el.classList.add('show', 'flash');
     clearTimeout(toastTimer);
     toastTimer = window.setTimeout(() => {
-      el.classList.remove('show');
-    }, 2200);
+      el.classList.remove('show', 'flash');
+      el.textContent = idleDingText;
+    }, 2600);
   }
 
   byId('system-tabs').addEventListener('click', (event) => {
@@ -371,6 +439,238 @@ export function createDialogsController(
     confirmDialog.showModal();
   });
 
+  const phaseNames: Record<string, string> = {
+    day: '白昼营业',
+    board: '入夜叩门',
+    site: '履约现场',
+    settle: '收尾结账',
+    end: '终审已结',
+    bad_end: '灯火俱灭'
+  };
+
+  let lastSettingsState: GameState | null = null;
+  let activeSettingsTab: 'general' | 'saves' | 'runs' = 'general';
+
+  function setSettingsTab(tab: 'general' | 'saves' | 'runs') {
+    activeSettingsTab = tab;
+    settingsDialog.querySelectorAll<HTMLButtonElement>('[data-settings-tab]').forEach((btn) => {
+      const on = btn.dataset.settingsTab === tab;
+      btn.classList.toggle('active', on);
+      btn.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    settingsDialog.querySelectorAll<HTMLElement>('[data-settings-pane]').forEach((pane) => {
+      pane.hidden = pane.dataset.settingsPane !== tab;
+    });
+    const body = settingsDialog.querySelector<HTMLElement>('.settings-body');
+    if (body) body.scrollTop = 0;
+  }
+
+  document.getElementById('settings-tabs')?.addEventListener('click', (event) => {
+    const btn = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-settings-tab]');
+    const next = btn?.dataset.settingsTab as 'general' | 'saves' | 'runs' | undefined;
+    if (next && next !== activeSettingsTab) {
+      setSettingsTab(next);
+    }
+  });
+
+  function renderSettingsPanel(state?: GameState | null) {
+    if (state) lastSettingsState = state;
+    const current = lastSettingsState;
+
+    // 1. 传家信物下拉菜单（跨周目已收集信物）
+    const tokenSelect = document.getElementById('inherit-token-select') as HTMLSelectElement | null;
+    if (tokenSelect) {
+      const inheritable = getInheritableTokens();
+      tokenSelect.replaceChildren();
+      const noneOpt = document.createElement('option');
+      noneOpt.value = '';
+      noneOpt.textContent =
+        inheritable.length > 0
+          ? `不携带（可选 ${inheritable.length} 件）`
+          : '暂无已收集信物';
+      tokenSelect.append(noneOpt);
+      for (const tok of inheritable) {
+        const opt = document.createElement('option');
+        opt.value = tok.id;
+        opt.textContent = `${tok.name} · ${tok.desc}`;
+        tokenSelect.append(opt);
+      }
+      if (current?.inheritedTokenId && inheritable.some((t) => t.id === current.inheritedTokenId)) {
+        tokenSelect.value = current.inheritedTokenId;
+      }
+    }
+
+    // 2. 难度单选同步当前状态
+    const diffNormal = document.getElementById('diff-normal') as HTMLInputElement | null;
+    const diffStrict = document.getElementById('diff-strict') as HTMLInputElement | null;
+    if (diffNormal && diffStrict && current) {
+      diffStrict.checked = current.difficulty === 'strict';
+      diffNormal.checked = current.difficulty !== 'strict';
+    }
+
+    // 2.5 直入无尽守铺按钮解锁态（通关任意结局后解锁）
+    const endlessBtn = document.getElementById('start-endless-run') as HTMLButtonElement | null;
+    const endlessHint = document.getElementById('start-endless-hint');
+    if (endlessBtn && endlessHint) {
+      const meta = loadMetaArchive();
+      const unlocked = meta.endingsUnlocked.length > 0 || meta.runsCompleted > 0 || meta.bestEndlessDay > 0;
+      endlessBtn.disabled = !unlocked;
+      endlessHint.textContent = unlocked
+        ? `最高 D${Math.max(15, meta.bestEndlessDay)} · 满备入场`
+        : '通关任意结局解锁';
+    }
+
+    // 3. 三槽位存档横向精简列表
+    const slotGrid = document.getElementById('save-slot-grid');
+    if (slotGrid) {
+      const activeSlot = getActiveSaveSlot();
+      const slots = listSaveSlots();
+      const cnSlot = ['', '槽一', '槽二', '槽三'];
+      slotGrid.replaceChildren(
+        ...slots.map((s) => {
+          const isCurrent = s.slot === activeSlot;
+          const row = document.createElement('div');
+          row.className = `save-slot-row${isCurrent ? ' active' : ''}${s.empty ? ' empty' : ''}`;
+
+          const info = document.createElement('div');
+          info.className = 'save-slot-info';
+
+          const head = document.createElement('div');
+          head.className = 'save-slot-head';
+          const slotTag = isCurrent
+            ? '当前槽'
+            : s.empty
+              ? '空槽'
+              : s.endless
+                ? s.difficulty === 'strict'
+                  ? '无尽·严'
+                  : '无尽'
+                : s.difficulty === 'strict'
+                  ? '加严'
+                  : '常规';
+          head.innerHTML = `<strong>${cnSlot[s.slot]}</strong><span class="save-slot-tag${isCurrent ? ' current' : ''}">${slotTag}</span>`;
+
+          const meta = document.createElement('div');
+          meta.className = 'save-slot-meta';
+          if (s.empty) {
+            meta.innerHTML = '<span class="slot-empty-txt">暂无存档记录</span>';
+          } else {
+            const dayText = s.endless ? `无尽 D${s.day}` : `第 ${s.day}/${s.maxDay} 日`;
+            const phaseText = phaseNames[s.phase] ?? s.phase;
+            meta.innerHTML = `<span>${dayText} · ${phaseText}</span><span class="slot-nums">现 ${s.m} · 点 ${s.pts}</span>`;
+          }
+          info.append(head, meta);
+
+          const btns = document.createElement('div');
+          btns.className = 'save-slot-btns';
+
+          const loadBtn = document.createElement('button');
+          loadBtn.type = 'button';
+          loadBtn.className = `quiet slot-act-btn${isCurrent ? '' : ' accent-txt'}`;
+          loadBtn.textContent = isCurrent ? '重读' : s.empty ? '开新局' : '载入';
+          loadBtn.title = isCurrent ? '重新读取当前槽存档' : s.empty ? '切至此槽开启新局' : '切换并载入此槽进度';
+          loadBtn.addEventListener('click', () => {
+            settingsDialog.close();
+            systemHooks.onSwitchSaveSlot?.(s.slot);
+          });
+
+          const saveBtn = document.createElement('button');
+          saveBtn.type = 'button';
+          saveBtn.className = 'quiet slot-act-btn';
+          saveBtn.textContent = '存入';
+          saveBtn.disabled = Boolean(current && current.phase === 'site');
+          saveBtn.title = current?.phase === 'site' ? '夜履约现场内禁止存盘' : '将当前进度复制到此槽';
+          saveBtn.addEventListener('click', () => {
+            systemHooks.onSaveToSlot?.(s.slot);
+            renderSettingsPanel(lastSettingsState);
+          });
+
+          const clearBtn = document.createElement('button');
+          clearBtn.type = 'button';
+          clearBtn.className = 'quiet slot-act-btn danger-txt';
+          clearBtn.textContent = '清空';
+          clearBtn.disabled = s.empty;
+          clearBtn.title = '清空该槽位存档';
+          clearBtn.addEventListener('click', () => {
+            systemHooks.onClearSaveSlot?.(s.slot);
+            renderSettingsPanel(lastSettingsState);
+          });
+
+          btns.append(loadBtn, saveBtn, clearBtn);
+          row.append(info, btns);
+          return row;
+        })
+      );
+    }
+
+    // 4. 异闻卷宗快速选段
+    const scenGrid = document.getElementById('scenario-grid');
+    if (scenGrid && scenGrid.childElementCount === 0) {
+      scenGrid.replaceChildren(
+        ...SCENARIOS.map((sc) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'move scenario-btn';
+          btn.innerHTML = `<strong>${sc.title}</strong><small>${sc.detail}</small>`;
+          btn.addEventListener('click', () => {
+            settingsDialog.close();
+            systemHooks.onStartScenario?.(sc.id);
+          });
+          return btn;
+        })
+      );
+    }
+  }
+
+  document.getElementById('start-configured-run')?.addEventListener('click', () => {
+    const diffStrict = document.getElementById('diff-strict') as HTMLInputElement | null;
+    const tokenSelect = document.getElementById('inherit-token-select') as HTMLSelectElement | null;
+    const difficulty: RunDifficulty = diffStrict?.checked ? 'strict' : 'normal';
+    const inheritedTokenId = tokenSelect?.value || undefined;
+    pendingConfirm = () => {
+      settingsDialog.close();
+      systemHooks.onStartConfiguredRun?.({ difficulty, inheritedTokenId });
+    };
+    byId('consequence').textContent = `确定以【${difficulty === 'strict' ? '加严守铺' : '常规守铺'}】${inheritedTokenId ? '并携带所选传家信物' : ''}开启新一周目吗？当前存档槽进度将被覆盖（跨周目图鉴总卷会保留）。`;
+    confirmDialog.showModal();
+  });
+
+  document.getElementById('start-endless-run')?.addEventListener('click', () => {
+    const diffStrict = document.getElementById('diff-strict') as HTMLInputElement | null;
+    const tokenSelect = document.getElementById('inherit-token-select') as HTMLSelectElement | null;
+    const difficulty: RunDifficulty = diffStrict?.checked ? 'strict' : 'normal';
+    const inheritedTokenId = tokenSelect?.value || undefined;
+    pendingConfirm = () => {
+      settingsDialog.close();
+      systemHooks.onStartEndlessRun?.({ difficulty, inheritedTokenId });
+    };
+    byId('consequence').textContent = `确定以【${difficulty === 'strict' ? '加严无尽（铁人禁回溯）' : '常规无尽'}】直接从第 16 日开启无尽守铺吗？当前存档槽进度将被覆盖。`;
+    confirmDialog.showModal();
+  });
+
+  document.getElementById('export-backup-btn')?.addEventListener('click', () => {
+    const input = document.getElementById('backup-code-input') as HTMLTextAreaElement | null;
+    const status = document.getElementById('backup-status');
+    if (!lastSettingsState || !input || !status) return;
+    const code = exportBackupCode(lastSettingsState);
+    input.value = code;
+    input.select();
+    navigator.clipboard?.writeText(code).catch(() => {});
+    status.textContent = '已生成完整存档备份码（含当前局与跨周目图鉴），并已尝试复制至剪贴板。';
+  });
+
+  document.getElementById('import-backup-btn')?.addEventListener('click', () => {
+    const input = document.getElementById('backup-code-input') as HTMLTextAreaElement | null;
+    const status = document.getElementById('backup-status');
+    if (!input || !status) return;
+    const res = systemHooks.onImportBackup?.(input.value);
+    if (!res) return;
+    status.textContent = res.message;
+    if (res.ok) {
+      settingsDialog.close();
+    }
+  });
+
   byId('confirm-action').addEventListener('click', () => {
     const fn = pendingConfirm;
     pendingConfirm = null;
@@ -398,9 +698,12 @@ export function createDialogsController(
     isAnyOpen() {
       return document.querySelector<HTMLDialogElement>('dialog[open]');
     },
-    openSettings() {
+    openSettings(state?: GameState) {
+      renderSettingsPanel(state ?? lastSettingsState);
+      setSettingsTab(activeSettingsTab);
+      const status = document.getElementById('backup-status');
+      if (status) status.textContent = '';
       settingsDialog.showModal();
-      settingsDialog.scrollTop = 0;
     },
     openLedger(state: GameState) {
       seenLogCount = state.log.length;
@@ -432,7 +735,7 @@ export function createDialogsController(
       const prevNight =
         getNightOrderById(state.nightOrderHistory?.[survivedDay]) ??
         getScheduledNightOrder(survivedDay, state.h);
-      const nextMeta = DAY_META[state.day] ?? DAY_META[1];
+      const nextMeta = getDayMeta(state.day);
       const nextNight = getScheduledNightOrder(state.day, state.h);
       const starved = state.starveStreak > 0;
       const survivedPeak = Boolean(prevNight.peak && prevOutcome === 'success');
@@ -502,20 +805,66 @@ export function createDialogsController(
       const inSite = state.phase === 'site';
       const unlocks = getSystemProgressUnlocks(state);
       const recog = computeRecognitionState(state);
+      const recogLevel =
+        unlocks.recognitionRevealed && recog.pct >= 75
+          ? 'danger'
+          : unlocks.recognitionRevealed && recog.pct >= 45
+            ? 'watch'
+            : 'calm';
+      systemDialog.dataset.recogLevel = recogLevel;
+      systemDialog.dataset.starve = state.ration === 0 ? 'true' : 'false';
+
+      // 顶部状态徽标与网文「【叮】」实时播报
+      const liveBadge = document.getElementById('system-live-badge');
+      if (liveBadge) {
+        if (state.ration === 0) {
+          liveBadge.textContent = '▲ 断粮警报';
+          liveBadge.dataset.tone = 'danger';
+        } else if (recogLevel === 'danger') {
+          liveBadge.textContent = '◆ 承认度异动';
+          liveBadge.dataset.tone = 'danger';
+        } else if (state.h >= 12) {
+          liveBadge.textContent = '▲ 阴气偏高';
+          liveBadge.dataset.tone = 'warn';
+        } else if (state.endless) {
+          liveBadge.textContent = '◈ 无尽守铺态';
+          liveBadge.dataset.tone = 'endless';
+        } else {
+          liveBadge.textContent = '● 契约生效中';
+          liveBadge.dataset.tone = 'ok';
+        }
+      }
+
+      idleDingText = buildIdleSystemDing(state, recog, unlocks);
+      const toastEl = byId('system-shop-toast');
+      if (!toastEl.classList.contains('flash')) {
+        toastEl.textContent = idleDingText;
+      }
+
+      // 顶部精简单行资产 + 周期与承认度监控（消除重复展示）
+      const hostMetaEl = document.getElementById('system-host-meta');
+      if (hostMetaEl) {
+        const cycleLabel = state.endless
+          ? `无尽 D${state.day}`
+          : `D${state.day}/${state.maxDay}`;
+        const barPct = Math.max(6, Math.min(100, unlocks.recognitionRevealed ? recog.pct : 12));
+        hostMetaEl.innerHTML = `
+          <span class="shm-cycle">${cycleLabel}</span>
+          <span class="shm-cell shm-recog${recogLevel === 'danger' ? ' danger' : ''}" title="${recog.comment}">
+            <b>${unlocks.recognitionRevealed ? '承认度' : '冥契'}</b>
+            <i class="shm-bar" aria-hidden="true"><em style="width:${barPct}%"></em></i>
+            <strong>${unlocks.recognitionRevealed ? `${recog.pct}%` : '监测'}</strong>
+          </span>
+        `;
+      }
+
       const statusEl = byId('system-shop-status');
       const assetPills = [
         `<span class="sys-asset primary"><b>纸火点</b><strong>${state.pts}</strong></span>`,
-        `<span class="sys-asset"><b>现金</b><strong>${state.m}</strong></span>`,
         `<span class="sys-asset${state.ration === 0 ? ' danger' : ''}"><b>口粮</b><strong>${state.ration} 份</strong></span>`,
         `<span class="sys-asset"><b>纸料</b><strong>${state.s}</strong></span>`,
-        `<span class="sys-asset"><b>洁净</b><strong>${state.c}</strong></span>`,
         `<span class="sys-asset${state.h >= 10 ? ' danger' : ''}"><b>阴气</b><strong>${state.h}</strong></span>`
       ];
-      if (unlocks.recognitionRevealed) {
-        assetPills.push(
-          `<span class="sys-asset${recog.pct >= 75 ? ' danger recog-high' : ''}" title="${recog.comment}"><b>承认度</b><strong>${recog.pct}%</strong></span>`
-        );
-      }
       statusEl.innerHTML = assetPills.join('');
 
       const dot = document.getElementById('system-dot');
@@ -524,9 +873,10 @@ export function createDialogsController(
       byId('system-quests').innerHTML = state.dailyQuests
         .map(
           (q) =>
-            `<li class="${q.done ? 'quest-done' : ''}">
-              <div class="sq-top"><b>${q.done ? '已领 ✓' : `+${q.rewardPts} 点`}</b><strong>${q.title.replace(/^[^·]+·\s*/, '')}</strong></div>
-              <small>${q.detail}</small>
+            `<li class="${q.done ? 'quest-done' : ''}" title="${q.detail}">
+              <span class="sq-mark">${q.done ? '✓' : '○'}</span>
+              <strong>${q.title.replace(/^[^·]+·\s*/, '')}</strong>
+              ${q.done ? '' : `<b>+${q.rewardPts}</b>`}
             </li>`
         )
         .join('');
@@ -534,7 +884,6 @@ export function createDialogsController(
       const buildShopCard = (opts: {
         actionId: string;
         categoryClass: 'survival' | 'talisman' | 'upgrade';
-        categoryLabel: string;
         title: string;
         detail: string;
         effectTags: string[];
@@ -558,20 +907,19 @@ export function createDialogsController(
           .join(' ');
         btn.dataset.action = opts.actionId;
         btn.dataset.cardTitle = opts.title;
+        btn.title = opts.detail;
         btn.disabled = Boolean(opts.disabledReason);
 
-        const tagsHtml = opts.effectTags.map((t) => `<span class="sc-tag">${t}</span>`).join('');
-        btn.innerHTML = `<div class="sc-top">
-            <span class="sc-cat">${opts.categoryLabel}</span>
-            ${opts.ownedText ? `<span class="sc-owned">${opts.ownedText}</span>` : ''}
-          </div>
-          <div class="sc-emblem">${SHOP_ITEM_ICONS[opts.icon]}</div>
-          <div class="sc-body">
-            <strong class="sc-title">${opts.title}</strong>
-            <p class="sc-desc">${opts.detail}</p>
+        const tagsHtml = opts.effectTags.slice(0, 2).map((t) => `<span class="sc-tag">${t}</span>`).join('');
+        btn.innerHTML = `<div class="sc-emblem">${SHOP_ITEM_ICONS[opts.icon]}</div>
+          <div class="sc-main">
+            <div class="sc-title-row">
+              <strong class="sc-title">${opts.title}</strong>
+              ${opts.ownedText ? `<span class="sc-owned">${opts.ownedText}</span>` : ''}
+            </div>
             <div class="sc-tags">${tagsHtml}</div>
           </div>
-          <div class="sc-foot">
+          <div class="sc-side">
             <span class="sc-price">${opts.priceText}</span>
             <span class="sc-cta">${opts.disabledReason ? opts.disabledReason : opts.ctaText}</span>
           </div>
@@ -579,55 +927,62 @@ export function createDialogsController(
         return btn;
       };
 
-      const survivalCards = SYSTEM_SUPPLIES.filter((s) => s.category === 'survival').map((sup) => {
+      const survivalCards = SYSTEM_SUPPLIES.filter(
+        (s) => s.category === 'survival' && (!s.endlessOnly || state.endless)
+      ).map((sup) => {
+        const costM = sup.costM ?? 0;
         const reason = inSite
           ? '现场禁用'
           : state.pts < sup.costPts
             ? '点数不足'
-            : '';
-        const ownedText =
-          sup.id === 'sys_ration_1' || sup.id === 'sys_ration_3'
-            ? `现有 ${state.ration} 份`
-            : sup.id === 'sys_clean_paper'
-              ? `纸料 ${state.s}`
-              : `阴气 ${state.h}`;
+            : costM > 0 && state.m < costM
+              ? '现金不足'
+              : '';
         return buildShopCard({
           actionId: sup.id,
           categoryClass: 'survival',
-          categoryLabel: '生存补给',
           title: sup.shortTitle,
           detail: sup.detail,
           effectTags: sup.effectTags,
           icon: sup.icon,
-          priceText: `${sup.costPts} 纸火点`,
-          ownedText,
-          ctaText: '立即兑换',
+          priceText: costM > 0 ? `${sup.costPts}点 + ${costM}现` : `${sup.costPts} 点`,
+          ctaText: sup.endlessOnly ? '供奉' : '兑换',
           highlight: sup.id === 'sys_ration_1' && state.ration === 0 && !reason,
           disabledReason: reason
         });
       });
 
-      const talismanCards = SYSTEM_SUPPLIES.filter((s) => s.category === 'talisman').map((sup) => {
+      const talismanCards = SYSTEM_SUPPLIES.filter(
+        (s) => s.category === 'talisman' && (!s.endlessOnly || state.endless)
+      ).map((sup) => {
         const dayLocked = Boolean(sup.minDay && state.day < sup.minDay);
+        const actualCostPts = sup.id === 'sys_ward_doll' ? getWardDollCost(state) : sup.costPts;
+        const count =
+          sup.id === 'sys_talisman'
+            ? state.items.talisman
+            : sup.id === 'sys_extra_turn'
+              ? state.items.extraTurnCharm ?? 0
+              : state.items.wardDoll;
+        const atCap = sup.id === 'sys_extra_turn' && count >= 2;
         const reason = dayLocked
-          ? `第 ${sup.minDay} 日解封`
-          : inSite
-            ? '现场禁用'
-            : state.pts < sup.costPts
-              ? '点数不足'
-              : '';
-        const count = sup.id === 'sys_talisman' ? state.items.talisman : state.items.wardDoll;
+          ? `D${sup.minDay} 解封`
+          : atCap
+            ? '已满 2 张'
+            : inSite
+              ? '现场禁用'
+              : state.pts < actualCostPts
+                ? '点数不足'
+                : '';
         return buildShopCard({
           actionId: sup.id,
           categoryClass: 'talisman',
-          categoryLabel: dayLocked ? '待解封' : '镇煞符箓',
-          title: dayLocked ? '？？？ · 高阶保命符' : sup.shortTitle,
-          detail: dayLocked ? `熬过首夜、于第 ${sup.minDay} 日起开放兑换` : sup.detail,
+          title: dayLocked ? '？？？ · 保命符' : sup.shortTitle,
+          detail: dayLocked ? `第 ${sup.minDay} 日起开放兑换` : sup.detail,
           effectTags: dayLocked ? [`第 ${sup.minDay} 日解封`] : sup.effectTags,
           icon: sup.icon,
-          priceText: dayLocked ? '未启封' : `${sup.costPts} 纸火点`,
-          ownedText: dayLocked ? '尚在封存' : `持有 ×${count}`,
-          ctaText: '立即兑换',
+          priceText: dayLocked ? '未启封' : `${actualCostPts} 点`,
+          ownedText: dayLocked ? undefined : sup.id === 'sys_extra_turn' ? `${count}/2` : `×${count}`,
+          ctaText: '兑换',
           disabledReason: reason
         });
       });
@@ -653,14 +1008,12 @@ export function createDialogsController(
         return buildShopCard({
           actionId: `upg_${upg.id}`,
           categoryClass: 'upgrade',
-          categoryLabel: '永久升级',
           title: upg.shortTitle,
           detail: upg.detail,
           effectTags: upg.effectTags,
           icon: upg.icon,
-          priceText: `${upg.costPts} 点 + ${upg.costM} 现`,
-          ownedText: owned ? '已生效' : '可装配',
-          ctaText: '装入铺面',
+          priceText: `${upg.costPts}点 + ${upg.costM}现`,
+          ctaText: '装配',
           ownedStamp: owned ? '已装' : undefined,
           disabledReason: reason
         });
@@ -687,14 +1040,12 @@ export function createDialogsController(
         return buildShopCard({
           actionId: `tool_${tool.id}`,
           categoryClass: 'talisman',
-          categoryLabel: '勘验法器',
           title: tool.shortTitle,
           detail: tool.detail,
           effectTags: tool.effectTags,
           icon: tool.id,
-          priceText: `${tool.costPts} 点 + ${tool.costM} 现`,
-          ownedText: owned ? '夜审可用' : '永久解锁',
-          ctaText: '请入柜台',
+          priceText: `${tool.costPts}点 + ${tool.costM}现`,
+          ctaText: '请入',
           ownedStamp: owned ? '已备' : undefined,
           disabledReason: reason
         });

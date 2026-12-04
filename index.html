@@ -19,19 +19,17 @@
     </div>
     <div class="atmosphere" aria-hidden="true"></div>
     <div class="scene-hotspots" id="world-markers" aria-label="场景中的可操作物件"></div>
+    <div class="guest-tag" id="guest-tag" hidden aria-live="polite">
+      <strong class="gt-name" id="gt-name"></strong>
+      <span class="gt-intro" id="gt-intro"></span>
+    </div>
     <aside class="speech-bubble tail-left" id="speech-bubble" hidden role="region" aria-live="polite" aria-label="角色台词气泡">
-      <div class="sb-head">
-        <span class="sb-speaker" id="sb-speaker"></span>
-        <span class="sb-role" id="sb-role"></span>
+      <div class="sb-top">
+        <p class="sb-cue" id="sb-cue"></p>
         <span class="sb-progress" id="sb-progress"></span>
       </div>
-      <div class="sb-profile" id="sb-profile" hidden>
-        <span class="sb-identity" id="sb-identity"></span>
-        <div class="sb-traits" id="sb-traits"></div>
-      </div>
-      <p class="sb-cue" id="sb-cue"></p>
       <p class="sb-line" id="sb-line"></p>
-      <p class="sb-foot" id="sb-foot">点击气泡或按 1 继续听下去 ›</p>
+      <p class="sb-foot" id="sb-foot">点击气泡或按 1 继续 ›</p>
     </aside>
   </section>
 
@@ -96,6 +94,11 @@
   </header>
 
   <div class="control-deck">
+    <aside class="guide-ribbon" id="guide-ribbon" hidden role="note" aria-live="polite" aria-label="首日开铺指引">
+      <span class="guide-badge" id="guide-badge">开铺指引 1/5</span>
+      <p class="guide-text" id="guide-text"></p>
+      <button type="button" class="guide-dismiss" id="guide-dismiss" title="关闭首日指引">不再提示 ×</button>
+    </aside>
     <section class="stage" id="stage" aria-label="剧情与行动">
       <noscript><p>启用浏览器的 JavaScript 后可试玩《纸火》D1–D15 日夜经营与履约循环。</p></noscript>
     </section>
@@ -109,25 +112,106 @@
       <p class="curtain-sub" id="curtain-sub">灯火低一寸，规矩换一本</p>
     </div>
   </div>
-  <div class="prologue-stage" id="prologue-stage" hidden role="dialog" aria-modal="true" aria-labelledby="prologue-title">
-    <div class="prologue-card">
-      <div class="prologue-top">
-        <div class="prologue-meta">
-          <span class="prologue-chapter" id="prologue-chapter">序幕 · 其一</span>
-          <h2 id="prologue-title">凌晨两点半 · 误入纸火</h2>
+  <section class="ending-screen" id="ending-screen" hidden aria-labelledby="ending-title">
+    <div class="ending-backdrop" aria-hidden="true">
+      <img id="ending-bg-img" alt="" decoding="async">
+      <canvas id="ending-fx-canvas"></canvas>
+      <div class="ending-scrim"></div>
+      <div class="ending-frame"></div>
+    </div>
+
+    <div class="ending-shell">
+      <header class="ending-masthead">
+        <div class="ending-brand">
+          <span class="ending-brand-mark">永安纸扎铺 · 终卷档案</span>
+          <span class="ending-cycle-tag" id="ending-cycle-tag">第 15 / 15 日 · 终审落印</span>
         </div>
-        <button type="button" class="quiet" id="prologue-skip">跳过序幕 (Esc)</button>
+        <div class="ending-quick-nav">
+          <button type="button" class="quiet" data-ending-dialog="ledger">账本 (L)</button>
+          <button type="button" class="quiet" data-ending-dialog="roster">人物卷 (R)</button>
+          <button type="button" class="quiet" data-ending-dialog="system">纸火系统 (S)</button>
+          <button type="button" class="quiet" data-ending-dialog="settings">设置 (O)</button>
+        </div>
+      </header>
+
+      <div class="ending-body">
+        <div class="ending-hero">
+          <div class="ending-title-row">
+            <span class="ending-seal" id="ending-seal" aria-hidden="true">真</span>
+            <div class="ending-heading">
+              <span class="ending-badge" id="ending-badge">真结局 · 01 / 04</span>
+              <h1 id="ending-title">阴阳两安 · 纸火长明</h1>
+              <p class="ending-subtitle" id="ending-subtitle">五页焚断百年契，血肉活人掌双灯</p>
+            </div>
+          </div>
+
+          <div class="ending-story-card">
+            <p class="ending-story" id="ending-story"></p>
+            <p class="ending-notice" id="ending-notice"></p>
+          </div>
+        </div>
+
+        <aside class="ending-ledger-card" aria-label="本局结业总账">
+          <div class="es-ledger-head">
+            <span>永安终卷</span>
+            <h2>本局结业总账</h2>
+          </div>
+          <div class="es-stats-grid" id="ending-stats"></div>
+          <div class="es-section">
+            <div class="es-section-title">本局收存信物</div>
+            <div class="es-tokens" id="ending-tokens"></div>
+          </div>
+          <div class="es-section">
+            <div class="es-section-title">四卷主结局印鉴</div>
+            <div class="es-collection" id="ending-collection"></div>
+          </div>
+        </aside>
       </div>
-      <div class="prologue-art-wrap">
-        <canvas id="prologue-canvas" width="960" height="400" aria-hidden="true"></canvas>
+
+      <footer class="ending-actions-bar" id="ending-actions" aria-label="终局操作"></footer>
+    </div>
+  </section>
+
+  <div class="prologue-stage prologue-comic-stage" id="prologue-stage" hidden role="dialog" aria-modal="true" aria-labelledby="prologue-title">
+    <div class="prologue-card prologue-comic-card">
+      <div class="prologue-sr" aria-live="polite">
+        <h2 id="prologue-title">序幕 · 其一 · 凌晨两点半 · 误入冥墟</h2>
+        <div id="prologue-a11y"></div>
       </div>
-      <div class="prologue-script">
-        <span class="prologue-speaker" id="prologue-speaker" data-kind="narrator">旁白</span>
-        <div class="prologue-text" id="prologue-text"></div>
+      <div class="prologue-art-wrap prologue-comic-wrap">
+        <canvas id="prologue-canvas" width="960" height="540" aria-label="序幕水墨连环画剧情演绎"></canvas>
       </div>
-      <div class="prologue-foot">
-        <div class="prologue-dots" id="prologue-dots" aria-hidden="true"></div>
-        <button type="button" class="move main prologue-next" id="prologue-next">睁眼打量四周</button>
+      <div class="prologue-foot prologue-comic-foot">
+        <div class="prologue-nav-left">
+          <button type="button" class="quiet prologue-prev" id="prologue-prev" hidden>上一幕</button>
+          <div class="prologue-dots" id="prologue-dots" role="tablist" aria-label="序幕章节切换"></div>
+        </div>
+        <div class="prologue-nav-right">
+          <button type="button" class="quiet" id="prologue-skip">跳过序幕 (Esc)</button>
+          <button type="button" class="move main prologue-next" id="prologue-next">睁眼打量铺内</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="prologue-stage prologue-comic-stage epilogue-stage" id="epilogue-stage" hidden role="dialog" aria-modal="true" aria-labelledby="epilogue-title">
+    <div class="prologue-card prologue-comic-card">
+      <div class="prologue-sr">
+        <h2 id="epilogue-title">阴阳合账 · 永安终审</h2>
+        <p id="epilogue-a11y"></p>
+      </div>
+      <div class="prologue-art-wrap prologue-comic-wrap">
+        <canvas id="epilogue-canvas" width="960" height="540" aria-label="终幕水墨连环画剧情演绎"></canvas>
+      </div>
+      <div class="prologue-foot prologue-comic-foot">
+        <div class="prologue-nav-left">
+          <button type="button" class="quiet prologue-prev" id="epilogue-prev" hidden>上一幕</button>
+          <div class="prologue-dots" id="epilogue-dots" role="tablist" aria-label="终幕章节切换"></div>
+        </div>
+        <div class="epilogue-foot-actions">
+          <button type="button" class="quiet" id="epilogue-skip">收起画卷 (Esc)</button>
+          <button type="button" class="move epilogue-export" id="epilogue-export" hidden>保存结业总账纪念图 (PNG)</button>
+          <button type="button" class="move main prologue-next" id="epilogue-next">继续观画</button>
+        </div>
       </div>
     </div>
   </div>
@@ -247,6 +331,7 @@
             </div>
           </div>
           <div class="rd-traits" id="roster-traits"></div>
+          <blockquote class="rd-quote" id="roster-quote" hidden></blockquote>
           <div class="rd-section">
             <h4>衣着与随身特征</h4>
             <p id="roster-appearance"></p>
@@ -254,6 +339,14 @@
           <div class="rd-section">
             <h4>人物小传</h4>
             <p id="roster-bio"></p>
+          </div>
+          <div class="rd-section rd-background" id="roster-background-wrap" hidden>
+            <h4>前尘往事与镇中瓜葛</h4>
+            <p id="roster-background"></p>
+          </div>
+          <div class="rd-section rd-rumor" id="roster-rumor-wrap" hidden>
+            <h4 id="roster-rumor-label">巷间耳语 · 旧账批注</h4>
+            <p id="roster-rumor"></p>
           </div>
           <div class="rd-section rd-rule">
             <h4 id="roster-rule-label">街坊习性与营业贴士</h4>
@@ -266,109 +359,226 @@
 </dialog>
 
 <dialog id="settings-dialog" aria-labelledby="settings-title">
-  <div class="dialog-head">
-    <h2 id="settings-title">系统设置</h2>
+  <div class="dialog-head settings-head">
+    <div class="settings-head-title">
+      <span class="settings-seal" aria-hidden="true">设</span>
+      <h2 id="settings-title">系统设置</h2>
+    </div>
     <form method="dialog"><button type="submit" class="quiet">返回铺面</button></form>
   </div>
+
+  <div class="settings-tabs" id="settings-tabs" role="tablist" aria-label="设置分类">
+    <button type="button" role="tab" class="settings-tab active" data-settings-tab="general" aria-selected="true">声音与常规</button>
+    <button type="button" role="tab" class="settings-tab" data-settings-tab="saves" aria-selected="false">存档与备份</button>
+    <button type="button" role="tab" class="settings-tab" data-settings-tab="runs" aria-selected="false">周目与选段</button>
+  </div>
+
   <div class="settings-body">
-  <section class="sys-block settings-first">
-    <h3>声效与开场演绎</h3>
-    <div class="dialog-actions">
-      <button type="button" class="move settings-audio-btn" id="toggle-audio" aria-pressed="true" aria-keyshortcuts="M">
-        <span class="settings-audio-row">
-          <svg id="audio-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M2.5 6h2.8l3.2-2.6v9.2L5.3 10H2.5V6Z"/><path d="M11 5.5a3.5 3.5 0 0 1 0 5M12.8 3.8a6 6 0 0 1 0 8.4"/></svg>
-          <strong id="audio-label">轻拟音：已开启</strong>
-          <span class="settings-pill" id="audio-pill">开 · M</span>
-        </span>
-        <small>控制纸张翻页、落锁、昼夜微风底噪与动态诡异微事件声效</small>
-      </button>
-      <label class="settings-volume-row" for="audio-volume">
-        <span>主音量</span>
-        <input type="range" id="audio-volume" min="0" max="100" step="5" value="70" aria-label="主音量调节">
-        <strong id="audio-volume-val">70%</strong>
-      </label>
-      <button type="button" id="replay-prologue" class="move">
-        <strong>重看开场剧情演绎（五幕水墨连环画）</strong>
-        <small>回顾穿越入镇、绑定纸火系统与日夜规矩的来龙去脉</small>
-      </button>
-      <button type="button" id="reset-run" class="move danger">
-        <strong>清除本地存档 · 重开本周目</strong>
-        <small>清空浏览器中保存的进度与倒计时，从第一日清晨重新开始</small>
-      </button>
+    <!-- Tab 1：声音与常规 -->
+    <div class="settings-pane" data-settings-pane="general">
+      <section class="settings-card">
+        <button type="button" class="move settings-audio-btn" id="toggle-audio" aria-pressed="true" aria-keyshortcuts="M">
+          <span class="settings-audio-row">
+            <svg id="audio-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M2.5 6h2.8l3.2-2.6v9.2L5.3 10H2.5V6Z"/><path d="M11 5.5a3.5 3.5 0 0 1 0 5M12.8 3.8a6 6 0 0 1 0 8.4"/></svg>
+            <strong id="audio-label">声景与拟音：已开启</strong>
+            <span class="settings-pill" id="audio-pill">开 · M</span>
+          </span>
+          <small id="audio-ambient-now">当前音景：白昼老铺 · 古琴疏影</small>
+        </button>
+
+        <div class="settings-volume-stack">
+          <label class="settings-volume-row" for="audio-volume">
+            <span>主音量</span>
+            <input type="range" id="audio-volume" min="0" max="100" step="5" value="70" aria-label="主音量调节">
+            <strong id="audio-volume-val">70%</strong>
+          </label>
+          <label class="settings-volume-row" for="audio-ambient-volume">
+            <span>民俗音景</span>
+            <input type="range" id="audio-ambient-volume" min="0" max="100" step="5" value="75" aria-label="民俗音景音量调节">
+            <strong id="audio-ambient-val">75%</strong>
+          </label>
+          <label class="settings-volume-row" for="audio-sfx-volume">
+            <span>交互拟音</span>
+            <input type="range" id="audio-sfx-volume" min="0" max="100" step="5" value="85" aria-label="交互拟音音量调节">
+            <strong id="audio-sfx-val">85%</strong>
+          </label>
+        </div>
+
+        <div class="folk-preview-row" aria-label="试听民俗音色">
+          <span class="folk-preview-label">试听音色</span>
+          <button type="button" class="quiet folk-preview-btn" data-folk-preview="guqin">古琴</button>
+          <button type="button" class="quiet folk-preview-btn" data-folk-preview="watchman">打更</button>
+          <button type="button" class="quiet folk-preview-btn" data-folk-preview="suona">唢呐</button>
+          <button type="button" class="quiet folk-preview-btn" data-folk-preview="erhu">二胡</button>
+        </div>
+      </section>
+
+      <section class="settings-card settings-row-card">
+        <div class="settings-row-info">
+          <strong>开场序幕</strong>
+          <small>重看五幕水墨连环画开篇剧情</small>
+        </div>
+        <button type="button" id="replay-prologue" class="quiet settings-inline-btn">重看序幕</button>
+      </section>
     </div>
-  </section>
+
+    <!-- Tab 2：存档与备份 -->
+    <div class="settings-pane" data-settings-pane="saves" hidden>
+      <div class="save-slot-list" id="save-slot-grid"></div>
+
+      <details class="settings-fold backup-fold" id="backup-fold">
+        <summary>跨设备备份码（导出 / 导入）</summary>
+        <div class="backup-box">
+          <textarea id="backup-code-input" class="backup-textarea" rows="2" placeholder="点「导出」生成备份码，或粘贴 PAPERFIRE5:... 后点「导入」"></textarea>
+          <div class="backup-actions">
+            <button type="button" id="export-backup-btn" class="quiet">导出并复制</button>
+            <button type="button" id="import-backup-btn" class="quiet">导入至当前槽</button>
+            <span class="backup-status" id="backup-status" aria-live="polite"></span>
+          </div>
+        </div>
+      </details>
+    </div>
+
+    <!-- Tab 3：周目与选段 -->
+    <div class="settings-pane" data-settings-pane="runs" hidden>
+      <section class="settings-card settings-ng-box">
+        <div class="settings-diff-row" role="radiogroup" aria-label="守铺难度">
+          <label class="settings-radio">
+            <input type="radio" name="run-difficulty" id="diff-normal" value="normal" checked>
+            <span><b>常规守铺</b><small>标准时辰与资粮</small></span>
+          </label>
+          <label class="settings-radio">
+            <input type="radio" name="run-difficulty" id="diff-strict" value="strict">
+            <span><b>加严守铺</b><small>限时 −20% · 高危 +1 · 纸火点 +30%</small></span>
+          </label>
+        </div>
+
+        <label class="settings-select-row" for="inherit-token-select">
+          <span>传家信物</span>
+          <select id="inherit-token-select"></select>
+        </label>
+
+        <div class="settings-btn-row">
+          <button type="button" id="start-configured-run" class="move main">
+            <strong>按配置开新局</strong>
+            <small>保留跨周目图鉴</small>
+          </button>
+          <button type="button" id="start-endless-run" class="move">
+            <strong>直入无尽 (D16+)</strong>
+            <small id="start-endless-hint">通关任意结局解锁</small>
+          </button>
+          <button type="button" id="reset-run" class="move danger">
+            <strong>重开第 1 日</strong>
+            <small>清空当前槽并播序幕</small>
+          </button>
+        </div>
+      </section>
+
+      <details class="settings-fold scenario-fold" id="scenario-fold">
+        <summary>异闻卷宗快速选段（直达 D2–D16 名场面）</summary>
+        <div class="scenario-grid" id="scenario-grid"></div>
+      </details>
+    </div>
   </div>
 </dialog>
 
 <dialog id="system-shop" aria-labelledby="system-shop-title">
-  <div class="dialog-head">
+  <span class="sys-rail sys-rail-left" aria-hidden="true">冥契既立 · 昼阳夜阴 · 莫违店规</span>
+  <span class="sys-rail sys-rail-right" aria-hidden="true">纸火长明 · 守铺十五 · 活到终审</span>
+  <div class="sys-scanline" aria-hidden="true"></div>
+  <div class="dialog-head sys-novel-head">
     <div class="sys-head-title">
-      <span class="sys-seal" aria-hidden="true">系</span>
-      <div>
-        <h2 id="system-shop-title">纸火系统</h2>
-        <p class="sys-toast" id="system-shop-toast" aria-live="polite"></p>
+      <div class="sys-seal-frame" aria-hidden="true">
+        <span class="sys-seal">契</span>
+      </div>
+      <div class="sys-title-stack">
+        <div class="sys-title-row">
+          <h2 id="system-shop-title">【纸火经营系统】</h2>
+          <span class="sys-live-badge" id="system-live-badge">● 契约生效中</span>
+        </div>
+        <div class="sys-ding-bar">
+          <span class="sys-ding-tag">叮</span>
+          <p class="sys-toast" id="system-shop-toast" aria-live="polite">系统已接入永安纸扎铺，请赚取纸火点维系阳身。</p>
+        </div>
       </div>
     </div>
-    <form method="dialog"><button type="submit" class="quiet">返回铺面 (S)</button></form>
+    <form method="dialog"><button type="submit" class="quiet sys-close-btn">收起灵屏 (S)</button></form>
   </div>
-  <div class="sys-assets-bar" id="system-shop-status"></div>
+  <section class="sys-host-panel" aria-label="核心资产与契约状态">
+    <div class="sys-assets-bar" id="system-shop-status"></div>
+    <div class="sys-host-meta" id="system-host-meta"></div>
+  </section>
   <div class="sys-tabs" id="system-tabs" role="tablist" aria-label="纸火系统模块">
     <button type="button" role="tab" class="sys-tab active" data-sys-tab="exchange" aria-selected="true">
-      <span>一 · 兑换阁</span>
+      <span class="sys-tab-idx">壹</span>
+      <span>兑换阁</span>
     </button>
     <button type="button" role="tab" class="sys-tab" data-sys-tab="skills" aria-selected="false">
-      <span>二 · 技能研习</span>
+      <span class="sys-tab-idx">贰</span>
+      <span>技能研习</span>
       <i class="sys-tab-count" id="sys-count-skills">0/9</i>
     </button>
     <button type="button" role="tab" class="sys-tab" data-sys-tab="intel" aria-selected="false">
-      <span>三 · 情报与日记</span>
+      <span class="sys-tab-idx">叁</span>
+      <span>情报与日记</span>
       <i class="sys-tab-count" id="sys-count-intel">0/2</i>
     </button>
     <button type="button" role="tab" class="sys-tab" data-sys-tab="visitors" aria-selected="false">
-      <span>四 · 来访记录</span>
+      <span class="sys-tab-idx">肆</span>
+      <span>来访记录</span>
       <i class="sys-tab-count" id="sys-count-visitors">0</i>
     </button>
     <button type="button" role="tab" class="sys-tab" data-sys-tab="codex" aria-selected="false">
-      <span>五 · 信息收集</span>
+      <span class="sys-tab-idx">伍</span>
+      <span>信息收集</span>
       <i class="sys-tab-count" id="sys-count-codex">0/4</i>
     </button>
   </div>
   <div class="sys-tab-panel" data-sys-panel="exchange">
-    <section class="sys-block sys-quest-block">
-      <div class="sys-block-head">
-        <h3>今日系统指标</h3>
-        <span>达成自动发放纸火点</span>
+    <div class="sys-exchange-bar">
+      <div class="sys-subtabs" id="sys-exchange-subtabs" role="tablist" aria-label="兑换分类">
+        <button type="button" role="tab" class="sys-subtab active" data-ex-sub="supplies" aria-selected="true">补给与符箓</button>
+        <button type="button" role="tab" class="sys-subtab" data-ex-sub="facilities" aria-selected="false">升级与法器</button>
       </div>
-      <ul class="sys-quest-strip" id="system-quests"></ul>
-    </section>
-    <section class="sys-block">
-      <div class="sys-block-head">
-        <h3>一 · 生存补给</h3>
-        <span>保命口粮、净纸与压阴丸药</span>
+      <div class="sys-quest-ribbon" aria-label="今日系统指标">
+        <span class="sqr-label">今日指标</span>
+        <ul class="sys-quest-strip" id="system-quests"></ul>
       </div>
-      <div class="shop-card-grid" id="system-survival"></div>
-    </section>
-    <section class="sys-block">
-      <div class="sys-block-head">
-        <h3>二 · 镇煞符箓</h3>
-        <span>夜里履约压局面与替死保底</span>
-      </div>
-      <div class="shop-card-grid" id="system-talisman"></div>
-    </section>
-    <section class="sys-block">
-      <div class="sys-block-head">
-        <h3>三 · 铺面永久升级</h3>
-        <span>装配后永久生效并呈现在铺面场景</span>
-      </div>
-      <div class="shop-card-grid" id="system-upgrades"></div>
-    </section>
-    <section class="sys-block">
-      <div class="sys-block-head">
-        <h3>四 · 民俗勘验法器</h3>
-        <span>入夜听完来客话音可一键弹线测邪或铜镜照影（每夜免费 2 次）</span>
-      </div>
-      <div class="shop-card-grid" id="system-tools"></div>
-    </section>
+    </div>
+
+    <div class="sys-ex-pane" data-ex-pane="supplies">
+      <section class="sys-block sys-block-clean">
+        <div class="sys-block-head">
+          <h3>生存补给</h3>
+          <span>保命口粮、净纸与压阴</span>
+        </div>
+        <div class="shop-card-grid" id="system-survival"></div>
+      </section>
+      <section class="sys-block">
+        <div class="sys-block-head">
+          <h3>镇煞符箓</h3>
+          <span>夜战压局与替死保底</span>
+        </div>
+        <div class="shop-card-grid" id="system-talisman"></div>
+      </section>
+    </div>
+
+    <div class="sys-ex-pane" data-ex-pane="facilities" hidden>
+      <section class="sys-block sys-block-clean">
+        <div class="sys-block-head">
+          <h3>铺面永久升级</h3>
+          <span>装配后永久生效</span>
+        </div>
+        <div class="shop-card-grid" id="system-upgrades"></div>
+      </section>
+      <section class="sys-block">
+        <div class="sys-block-head">
+          <h3>民俗勘验法器</h3>
+          <span>夜审辨伪 · 每夜免费 2 次</span>
+        </div>
+        <div class="shop-card-grid" id="system-tools"></div>
+      </section>
+    </div>
   </div>
   <div class="sys-tab-panel" data-sys-panel="skills" hidden>
     <div id="sys-skills-panel"></div>

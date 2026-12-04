@@ -16,6 +16,13 @@ import {
   type EnvDrawState
 } from './comic2d/environment';
 import { drawStreetBackdrop, type StreetSpotKey } from './comic2d/streetScene';
+import {
+  computeGuestEntrancePose,
+  drawGuestEntranceFx,
+  getGuestEntranceDuration,
+  resolveGuestEntranceId,
+  type GuestEntranceId
+} from './comic2d/guestEntrances';
 import { createComicPatterns, drawRepublicanFrameCorners, INK } from './comic2d/textures';
 
 export interface ShopSceneController {
@@ -431,24 +438,24 @@ export function createComic2DScene(
   const deckEl = document.querySelector<HTMLElement>('.control-deck');
   const hudTopEl = document.querySelector<HTMLElement>('.hud-top');
   const encounterBoxEl = document.getElementById('encounter-hud');
+  const guestTagEl = document.getElementById('guest-tag') as HTMLElement | null;
+  const gtNameEl = document.getElementById('gt-name') as HTMLElement | null;
+  const gtIntroEl = document.getElementById('gt-intro') as HTMLElement | null;
   const bubbleEl = document.getElementById('speech-bubble') as HTMLElement | null;
-  const sbSpeakerEl = document.getElementById('sb-speaker') as HTMLElement | null;
-  const sbRoleEl = document.getElementById('sb-role') as HTMLElement | null;
   const sbProgressEl = document.getElementById('sb-progress') as HTMLElement | null;
-  const sbProfileEl = document.getElementById('sb-profile') as HTMLElement | null;
-  const sbIdentityEl = document.getElementById('sb-identity') as HTMLElement | null;
-  const sbTraitsEl = document.getElementById('sb-traits') as HTMLElement | null;
   const sbCueEl = document.getElementById('sb-cue') as HTMLElement | null;
   const sbLineEl = document.getElementById('sb-line') as HTMLElement | null;
   const sbFootEl = document.getElementById('sb-foot') as HTMLElement | null;
 
-  // 缓存 HUD / 底部操作台 / 气泡尺寸，避免 60fps 主循环中每帧触发布局重排（Forced Reflow）
+  // 缓存 HUD / 底部操作台 / 气泡与头顶名牌尺寸，避免 60fps 主循环中每帧触发布局重排（Forced Reflow）
   const layoutCache = {
     deckTop: 640,
     topSafeHotspot: 96,
     topSafeBubble: 118,
-    bubbleW: 400,
-    bubbleH: 216
+    bubbleW: 410,
+    bubbleH: 176,
+    tagW: 210,
+    tagH: 52
   };
 
   function measureLayout() {
@@ -467,6 +474,12 @@ export function createComic2DScene(
       const bh = bubbleEl.offsetHeight;
       if (bw > 0) layoutCache.bubbleW = bw;
       if (bh > 0) layoutCache.bubbleH = bh;
+    }
+    if (guestTagEl && !guestTagEl.hidden) {
+      const tw = guestTagEl.offsetWidth;
+      const th = guestTagEl.offsetHeight;
+      if (tw > 0) layoutCache.tagW = tw;
+      if (th > 0) layoutCache.tagH = th;
     }
   }
 
@@ -503,8 +516,20 @@ export function createComic2DScene(
   let darkness = 0;
   let opening = 1;
   let posture = 0;
-  let guestX = 640;
+
+  let guestX = 652;
   let guestAlpha = 1;
+  let guestEnterT = 1;
+  let guestEnterDuration = 1.65;
+  let guestEntranceId: GuestEntranceId | null = null;
+  let guestScaleX = 1;
+  let guestScaleY = 1;
+  let guestOffsetY = 0;
+  let guestTilt = 0;
+  let guestGhostOffsetX = 0;
+  let guestGhostAlpha = 0;
+  let guestTagRevealed = false;
+  let guestBubbleRevealed = false;
   let lastGuestKey: string | null = null;
 
   function pickCameraPreset(state: GameState): CameraPreset {
@@ -680,38 +705,103 @@ export function createComic2DScene(
         bubbleEl.hidden = true;
         lastBubblePosKey = '';
       }
+      if (guestTagEl && !guestTagEl.hidden) {
+        guestTagEl.hidden = true;
+      }
       return;
     }
 
-    if (bubbleEl.hidden) {
-      bubbleEl.hidden = false;
-      measureLayout();
+    // 人物从门口缓缓步入期间暂隐名牌与气泡，行至柜台前再依次亮出头顶名牌与对白框
+    const canShowTag = inStreet || guestEnterT >= 0.82;
+    const canShowBubble = inStreet || guestEnterT >= 0.94;
+    if (!canShowTag) {
+      if (guestTagEl && !guestTagEl.hidden) guestTagEl.hidden = true;
+      if (!bubbleEl.hidden) bubbleEl.hidden = true;
+      return;
     }
+
+    let needMeasure = false;
+    if (guestTagEl && guestTagEl.hidden) {
+      guestTagEl.hidden = false;
+      if (!guestTagRevealed) {
+        guestTagRevealed = true;
+        guestTagEl.classList.remove('pop');
+        void guestTagEl.offsetWidth;
+        guestTagEl.classList.add('pop');
+      }
+      needMeasure = true;
+    }
+    if (canShowBubble) {
+      if (bubbleEl.hidden) {
+        bubbleEl.hidden = false;
+        if (!guestBubbleRevealed) {
+          guestBubbleRevealed = true;
+          bubbleEl.classList.remove('pop');
+          void bubbleEl.offsetWidth;
+          bubbleEl.classList.add('pop');
+        }
+        needMeasure = true;
+      }
+    } else if (!bubbleEl.hidden) {
+      bubbleEl.hidden = true;
+    }
+    if (needMeasure) measureLayout();
+
     const deckTop = layoutCache.deckTop;
     const topSafe = layoutCache.topSafeBubble;
 
+    const guestBaseY =
+      night && gameState.day === 4 && gameState.phase !== 'board' ? 544 : 532;
     const anchorX = inStreet ? 1134 : guestX;
-    const anchorY = inStreet ? 368 : (night && gameState.day === 4 && gameState.phase !== 'board' ? 544 : 532) - 210;
+    const anchorY = inStreet ? 368 : guestBaseY - 210;
     const [headX, headY] = stageToScreen(anchorX, anchorY, 'mid');
+
+    // 头顶角色名牌定位（按各角色实际头顶/发髻/帽顶像素精准贴合，紧悬于人物头顶上方约 10–14px）
+    const crownOffset =
+      guestVariant === 'paper_boy'
+        ? 234
+        : guestVariant === 'chen_auntie' || guestVariant === 'night_auntie' || guestVariant === 'merchant_woman'
+          ? 262
+          : guestVariant === 'temple_deity' || guestVariant === 'opera_ghost' || guestVariant === 'paper_bride'
+            ? 308
+            : guestVariant === 'umbrella' || guestVariant === 'old_accountant'
+              ? 288
+              : 274;
+    const crownAnchorY = inStreet ? 286 : guestBaseY - crownOffset;
+    const [crownX, crownY] = stageToScreen(anchorX, crownAnchorY, 'mid');
+    const tw = layoutCache.tagW;
+    const th = layoutCache.tagH;
+    const tagLeft = Math.round(Math.max(tw * 0.5 + 14, Math.min(width - tw * 0.5 - 14, crownX)));
+    const tagMinBottom = inStreet ? topSafe + th : Math.max(th + 14, narrow ? topSafe + th : 72);
+    const tagBottom = Math.round(Math.max(tagMinBottom, crownY - 8));
+
     const bw = layoutCache.bubbleW;
     const bh = layoutCache.bubbleH;
 
-    // 默认放在角色右侧，尖尾朝左指向角色；若角色靠右或右侧空间不足则自动翻到左侧
-    const rightSpace = width - (headX + 68);
-    const placeRight = !inStreet && rightSpace >= bw + 18;
-    const rawLeft = placeRight ? headX + 68 : headX - 68 - bw;
-    const clampedLeft = Math.round(Math.max(16, Math.min(width - bw - 16, rawLeft)));
-    const rawTop = headY - bh * 0.44;
+    // 默认放在角色右侧，留出呼吸空间突出人物，尖尾朝左指向角色；空间不足则翻到左侧
+    const rawTop = headY - bh * 0.42;
     const maxTop = Math.max(topSafe, deckTop - bh - 14);
     const clampedTop = Math.round(Math.max(topSafe, Math.min(maxTop, rawTop)));
 
-    const posKey = `${clampedLeft},${clampedTop},${placeRight ? 1 : 0}`;
+    // 若头顶名牌与气泡纵向区间有交集，则自动拉开水平间距避免任何角部相交（如矮个子纸马童）
+    const tagVertOverlap = tagBottom + 6 > clampedTop && tagBottom - th < clampedTop + bh;
+    const minRightOffset = tagVertOverlap ? Math.max(76, Math.ceil(tw * 0.5) + 18) : 76;
+    const rightSpace = width - (headX + minRightOffset);
+    const placeRight = !inStreet && rightSpace >= bw + 18;
+    const rawLeft = placeRight ? headX + minRightOffset : headX - minRightOffset - bw;
+    const clampedLeft = Math.round(Math.max(16, Math.min(width - bw - 16, rawLeft)));
+
+    const posKey = `${clampedLeft},${clampedTop},${placeRight ? 1 : 0}|${tagLeft},${tagBottom}`;
     if (posKey !== lastBubblePosKey) {
       lastBubblePosKey = posKey;
       bubbleEl.classList.toggle('tail-left', placeRight);
       bubbleEl.classList.toggle('tail-right', !placeRight);
       bubbleEl.style.left = `${clampedLeft}px`;
       bubbleEl.style.top = `${clampedTop}px`;
+      if (guestTagEl) {
+        guestTagEl.style.left = `${tagLeft}px`;
+        guestTagEl.style.top = `${tagBottom}px`;
+      }
     }
   }
 
@@ -856,28 +946,8 @@ export function createComic2DScene(
     opening += ((steps.includes('done') && (third || gameState.day === 4) ? 0 : 1) - opening) * smooth;
     posture += ((steps.includes('seated') && completed ? 1 : 0) - posture) * smooth;
 
-    const goal = CAMERA_PRESETS[currentPreset];
-    cam.cx += (goal.cx - cam.cx) * smooth;
-    cam.cy += (goal.cy - cam.cy) * smooth;
-    cam.zoom += (goal.zoom - cam.zoom) * smooth;
-
-    const targetPanX = slow ? 0 : pan.x;
-    const targetPanY = slow ? 0 : pan.y;
-    panSmooth.x += (targetPanX - panSmooth.x) * smooth;
-    panSmooth.y += (targetPanY - panSmooth.y) * smooth;
-
     const guestKey = resolveGuestKey(gameState, night);
-    if (guestKey !== lastGuestKey) {
-      lastGuestKey = guestKey;
-      if (guestKey) {
-        // 选中单子时，角色从右侧木门方向登场步入柜台前！
-        guestX = slow ? 652 : 1110;
-        guestAlpha = slow ? 1 : 0.06;
-      } else {
-        guestAlpha = 0;
-      }
-    }
-
+    const guestVariantNow = resolveGuestVariant(gameState, night);
     const guestTargetX =
       third && phase !== 'board'
         ? steps.includes('lamp')
@@ -886,8 +956,92 @@ export function createComic2DScene(
         : night && gameState.day === 4 && phase !== 'board'
           ? 1218
           : 652;
-    guestX += (guestTargetX - guestX) * smooth;
-    guestAlpha += ((guestKey ? 1 : 0) - guestAlpha) * smooth;
+
+    if (guestKey !== lastGuestKey) {
+      lastGuestKey = guestKey;
+      lastBubblePosKey = '';
+      guestEntranceId = resolveGuestEntranceId(guestVariantNow, guestKey);
+      if (guestKey && guestEntranceId) {
+        if (slow) {
+          guestEnterT = 1;
+          guestX = guestTargetX;
+          guestAlpha = 1;
+          guestScaleX = 1;
+          guestScaleY = 1;
+          guestOffsetY = 0;
+          guestTilt = 0;
+          guestGhostOffsetX = 0;
+          guestGhostAlpha = 0;
+          guestTagRevealed = true;
+          guestBubbleRevealed = true;
+        } else {
+          guestEnterDuration = getGuestEntranceDuration(guestEntranceId);
+          guestEnterT = 0;
+          const initPose = computeGuestEntrancePose(guestEntranceId, 0, guestTargetX, seconds, false);
+          guestX = initPose.x;
+          guestAlpha = initPose.alpha;
+          guestScaleX = initPose.scaleX;
+          guestScaleY = initPose.scaleY;
+          guestOffsetY = initPose.offsetY;
+          guestTilt = initPose.tilt;
+          guestGhostOffsetX = initPose.ghostOffsetX;
+          guestGhostAlpha = initPose.ghostAlpha;
+          guestTagRevealed = false;
+          guestBubbleRevealed = false;
+          if (bubbleEl) bubbleEl.hidden = true;
+          if (guestTagEl) guestTagEl.hidden = true;
+        }
+      } else {
+        guestEnterT = 1;
+        guestAlpha = 0;
+        guestScaleX = 1;
+        guestScaleY = 1;
+        guestOffsetY = 0;
+        guestTilt = 0;
+        guestGhostOffsetX = 0;
+        guestGhostAlpha = 0;
+      }
+    }
+
+    let doorPush = 0;
+    let doorGlanceX = 0;
+    let camShakeX = 0;
+    let camShakeY = 0;
+    if (guestKey && guestEntranceId && guestEnterT < 1) {
+      guestEnterT = Math.min(1, guestEnterT + dt / guestEnterDuration);
+      const pose = computeGuestEntrancePose(guestEntranceId, guestEnterT, guestTargetX, seconds, slow);
+      guestX = pose.x;
+      guestAlpha = pose.alpha;
+      guestScaleX = pose.scaleX;
+      guestScaleY = pose.scaleY;
+      guestOffsetY = pose.offsetY;
+      guestTilt = pose.tilt;
+      guestGhostOffsetX = pose.ghostOffsetX;
+      guestGhostAlpha = pose.ghostAlpha;
+      doorPush = pose.doorPush;
+      doorGlanceX = slow ? 0 : pose.camGlanceX;
+      camShakeX = slow ? 0 : pose.camShakeX;
+      camShakeY = slow ? 0 : pose.camShakeY;
+    } else {
+      guestX += (guestTargetX - guestX) * smooth;
+      guestAlpha += ((guestKey ? 1 : 0) - guestAlpha) * smooth;
+      guestScaleX = 1;
+      guestScaleY = 1;
+      guestOffsetY = 0;
+      guestTilt = 0;
+      guestGhostOffsetX = 0;
+      guestGhostAlpha = 0;
+    }
+
+    const goal = CAMERA_PRESETS[currentPreset];
+    cam.cx += (goal.cx + doorGlanceX - cam.cx) * smooth;
+    cam.cy += (goal.cy - cam.cy) * smooth;
+    cam.zoom += (goal.zoom - cam.zoom) * smooth;
+
+    const targetPanX = slow ? 0 : pan.x;
+    const targetPanY = slow ? 0 : pan.y;
+    panSmooth.x += (targetPanX - panSmooth.x) * smooth;
+    panSmooth.y += (targetPanY - panSmooth.y) * smooth;
 
     // Reset transform & clear
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -898,7 +1052,7 @@ export function createComic2DScene(
     const drawPlane = (plane: ParallaxPlane, fn: () => void) => {
       const p = planeParallax(plane);
       ctx.save();
-      ctx.translate(screenFocusX, screenFocusY);
+      ctx.translate(screenFocusX + camShakeX, screenFocusY + camShakeY);
       ctx.scale(scale, scale);
       ctx.translate(-cam.cx - panSmooth.x * p, -cam.cy - panSmooth.y * p);
       fn();
@@ -914,7 +1068,7 @@ export function createComic2DScene(
       third,
       atSite,
       steps,
-      opening,
+      opening: opening + doorPush,
       seconds,
       slow,
       patterns,
@@ -945,25 +1099,92 @@ export function createComic2DScene(
       // Plane 2 (Mid): Guests, Paper Doll / Paper Horse, Two Hanging Silk Lanterns (纸 / 火)
       drawPlane('mid', () => {
         const guestVariant = resolveGuestVariant(gameState!, night);
+        const guestBaseY =
+          third && phase !== 'board' ? 548 : night && gameState!.day === 4 && phase !== 'board' ? 544 : 532;
+        const activeEntranceId = guestEntranceId ?? resolveGuestEntranceId(guestVariant, guestKey);
+
+        // 1) 角色专属入场后景特效（光柱/烟雾/铜镜/水浪/钟盘/门外阳光等，垫在人物身后）
+        if (guestVariant && activeEntranceId && (guestEnterT < 1 || guestAlpha > 0.02)) {
+          drawGuestEntranceFx(ctx, {
+            id: activeEntranceId,
+            x: guestX,
+            targetX: guestTargetX,
+            baseY: guestBaseY,
+            progress: guestEnterT,
+            seconds,
+            layer: 'back',
+            slow
+          });
+        }
+
+        // 2) 人物本体（含残影重影 + 专属缩放/翻转/倾斜姿态）
         if (guestVariant && guestAlpha > 0.02) {
           const inBoardDialogue =
             (gameState!.phase === 'day' && Boolean(gameState!.selectedOrderId)) ||
             (gameState!.phase === 'board' && Boolean(gameState!.selectedNightOrderId));
-          const guestY = third && phase !== 'board' ? 548 : night && gameState!.day === 4 && phase !== 'board' ? 544 : 532;
+          const guestY = guestBaseY + guestOffsetY;
           const armRaised = atSite && !steps.includes(third ? 'lamp' : 'quiet');
+          const baseUniformScale = third && phase !== 'board' ? 0.94 : 1.0;
+
+          // 可选残影重影（借面夜客重影、阿杰疾冲、红中客瞬移、镜影错位、外卖员急刹等）
+          if (guestGhostAlpha > 0.02 && Math.abs(guestGhostOffsetX) > 1) {
+            ctx.save();
+            ctx.translate(guestX + guestGhostOffsetX, guestY);
+            if (Math.abs(guestTilt) > 0.0005) ctx.rotate(guestTilt * 0.8);
+            if (guestScaleX !== 1 || guestScaleY !== 1) ctx.scale(guestScaleX, guestScaleY);
+            ctx.translate(-(guestX + guestGhostOffsetX), -guestY);
+            drawComicGuest(ctx, {
+              variant: guestVariant,
+              x: guestX + guestGhostOffsetX,
+              y: guestY,
+              scale: baseUniformScale,
+              alpha: guestAlpha * guestGhostAlpha,
+              talking: false,
+              armRaised,
+              seconds,
+              slow,
+              darkness,
+              threat: gameState!.threat,
+              patterns
+            });
+            ctx.restore();
+          }
+
+          ctx.save();
+          if (Math.abs(guestTilt) > 0.0005 || guestScaleX !== 1 || guestScaleY !== 1) {
+            ctx.translate(guestX, guestY);
+            if (Math.abs(guestTilt) > 0.0005) ctx.rotate(guestTilt);
+            if (guestScaleX !== 1 || guestScaleY !== 1) ctx.scale(guestScaleX, guestScaleY);
+            ctx.translate(-guestX, -guestY);
+          }
           drawComicGuest(ctx, {
             variant: guestVariant,
             x: guestX,
             y: guestY,
-            scale: third && phase !== 'board' ? 0.94 : 1.0,
+            scale: baseUniformScale,
             alpha: guestAlpha,
-            talking: inBoardDialogue,
+            talking: inBoardDialogue && guestEnterT >= 0.94,
             armRaised,
             seconds,
             slow,
             darkness,
             threat: gameState!.threat,
             patterns
+          });
+          ctx.restore();
+        }
+
+        // 3) 角色专属入场前景特效（水袖/红线/提线/黑雨/红烟火星/闪光灯/规则牌/拟声字等）
+        if (guestVariant && activeEntranceId && (guestEnterT < 1 || guestAlpha > 0.02)) {
+          drawGuestEntranceFx(ctx, {
+            id: activeEntranceId,
+            x: guestX,
+            targetX: guestTargetX,
+            baseY: guestBaseY,
+            progress: guestEnterT,
+            seconds,
+            layer: 'front',
+            slow
           });
         }
 
@@ -1092,50 +1313,79 @@ export function createComic2DScene(
         if (sig !== lastBubbleSignature) {
           lastBubbleSignature = sig;
           lastBubblePosKey = '';
-          bubbleEl.classList.toggle('eerie', Boolean(dialogue.eerie));
-          bubbleEl.classList.toggle('can-advance', !dialogue.finished);
-          if (sbSpeakerEl) sbSpeakerEl.textContent = dialogue.speaker;
-          if (sbRoleEl) sbRoleEl.textContent = dialogue.roleTag;
-          if (sbProgressEl) {
-            sbProgressEl.textContent = dialogue.finished
-              ? `讲述完毕 · ${dialogue.step}/${dialogue.total}`
-              : `${dialogue.step}/${dialogue.total}`;
+          const eerie = Boolean(dialogue.eerie);
+          const nightNow = isNightPhase(state.phase);
+          const inStreetNow = !nightNow && state.phase === 'day' && state.dayTab === 'street';
+          const incomingGuestKey = resolveGuestKey(state, nightNow);
+          const isNewGuestEntrance =
+            !inStreetNow &&
+            !reducedMotion.matches &&
+            Boolean(incomingGuestKey && incomingGuestKey !== lastGuestKey);
+
+          // 若玩家在人物尚未走完登场动画时就主动翻页，立即让角色站定不卡操作
+          if (!inStreetNow && !isNewGuestEntrance && dialogue.step > 1 && guestEnterT < 1) {
+            guestEnterT = 1;
+            guestX = 652;
+            guestAlpha = 1;
+            guestScaleX = 1;
+            guestScaleY = 1;
+            guestOffsetY = 0;
+            guestTilt = 0;
+            guestGhostOffsetX = 0;
+            guestGhostAlpha = 0;
+            guestTagRevealed = true;
+            guestBubbleRevealed = true;
           }
-          if (sbProfileEl) {
-            const hasProfile = Boolean(dialogue.identity || dialogue.traits?.length);
-            sbProfileEl.hidden = !hasProfile;
-            if (sbIdentityEl) sbIdentityEl.textContent = dialogue.identity ?? '';
-            if (sbTraitsEl) {
-              sbTraitsEl.replaceChildren(
-                ...(dialogue.traits ?? []).map((t) => {
-                  const tag = document.createElement('span');
-                  tag.className = 'sb-trait';
-                  tag.textContent = t;
-                  return tag;
-                })
-              );
+          bubbleEl.classList.toggle('eerie', eerie);
+          bubbleEl.classList.toggle('can-advance', !dialogue.finished);
+          if (guestTagEl) {
+            guestTagEl.classList.toggle('eerie', eerie);
+            if (gtNameEl) gtNameEl.textContent = dialogue.speaker;
+            if (gtIntroEl) {
+              gtIntroEl.textContent = dialogue.identity ?? '';
+              gtIntroEl.hidden = !dialogue.identity;
             }
+            if (!isNewGuestEntrance && (inStreetNow || guestEnterT >= 0.82)) {
+              guestTagEl.hidden = false;
+              guestTagRevealed = true;
+              guestTagEl.classList.remove('pop');
+              void guestTagEl.offsetWidth;
+              guestTagEl.classList.add('pop');
+            } else {
+              guestTagEl.hidden = true;
+            }
+          }
+          if (sbProgressEl) {
+            sbProgressEl.textContent = `${dialogue.step}/${dialogue.total}`;
           }
           if (sbCueEl) {
             sbCueEl.textContent = dialogue.cue;
             sbCueEl.hidden = !dialogue.cue;
+            sbCueEl.parentElement?.classList.toggle('cue-empty', !dialogue.cue);
           }
           if (sbLineEl) renderRichBubbleLine(sbLineEl, dialogue.line);
           if (sbFootEl) {
             sbFootEl.textContent = dialogue.finished
-              ? '讲述完毕 · 请在下方选择处理方式'
-              : '点击气泡或按 1 继续听下去 ›';
+              ? '讲述完毕 · 请在下方决定'
+              : '点击气泡或按 1 继续 ›';
             sbFootEl.classList.toggle('done', dialogue.finished);
           }
-          bubbleEl.hidden = false;
-          bubbleEl.classList.remove('pop');
-          void bubbleEl.offsetWidth;
-          bubbleEl.classList.add('pop');
+          if (!isNewGuestEntrance && (inStreetNow || guestEnterT >= 0.94)) {
+            bubbleEl.hidden = false;
+            guestBubbleRevealed = true;
+            bubbleEl.classList.remove('pop');
+            void bubbleEl.offsetWidth;
+            bubbleEl.classList.add('pop');
+          } else {
+            bubbleEl.hidden = true;
+          }
+          measureLayout();
         }
-      } else if (bubbleEl) {
+      } else {
         lastBubbleSignature = '';
         lastBubblePosKey = '';
-        bubbleEl.hidden = true;
+        if (bubbleEl) bubbleEl.hidden = true;
+        if (guestTagEl) guestTagEl.hidden = true;
       }
 
       const inStreet = !isNightPhase(state.phase) && state.phase === 'day' && state.dayTab === 'street';
@@ -1185,6 +1435,7 @@ export function createComic2DScene(
       host.removeEventListener('click', onClick);
       bubbleEl?.removeEventListener('click', onBubbleClick);
       if (bubbleEl) bubbleEl.hidden = true;
+      if (guestTagEl) guestTagEl.hidden = true;
       host.style.cursor = '';
       host.replaceChildren();
       markerLayer.replaceChildren();

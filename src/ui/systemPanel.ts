@@ -1,5 +1,5 @@
 import { CHARACTER_PROFILES } from '../data/characters';
-import { DAY_META, getNightOrderById, getScheduledNightOrder, getScheduledTrapOrder } from '../data/night';
+import { getDayMeta, getNightOrderById, getScheduledNightOrder, getScheduledTrapOrder } from '../data/night';
 import {
   CODEX_MILESTONES,
   DIARY_PAGES,
@@ -109,7 +109,7 @@ export function createSystemPanelController(): SystemPanelController {
           const effectsHtml =
             isLearned || prereqMet
               ? sk.effects.map((ef) => `<li>${escapeHtml(ef)}</li>`).join('')
-              : `<li class="sn-veiled">习得「${escapeHtml(prereqDef?.name ?? '前置技能')}」后显现具体法门与效果</li>`;
+              : `<li class="sn-veiled">先习「${escapeHtml(prereqDef?.name ?? '前置技能')}」后显法门</li>`;
 
           return `${connector}<article class="skill-node tier-${sk.tier}${isLearned ? ' learned' : canBuy ? ' ready' : ' locked'}">
             <div class="sn-head">
@@ -117,7 +117,6 @@ export function createSystemPanelController(): SystemPanelController {
               <h4>${escapeHtml(sk.name)}</h4>
               <span class="sn-tag">${escapeHtml(sk.tag)}</span>
             </div>
-            <p class="sn-summary">${escapeHtml(isLearned || prereqMet ? sk.summary : '高阶纸扎铺秘传，须先打牢前置根基方可窥见全貌。')}</p>
             <ul class="sn-effects">
               ${effectsHtml}
             </ul>
@@ -151,13 +150,12 @@ export function createSystemPanelController(): SystemPanelController {
     el.innerHTML = `
       <div class="skill-summary">
         <div class="ss-left">
-          <strong>掌柜本领研习 · 已习得 ${learned.length} / ${SYSTEM_SKILLS.length} 项</strong>
-          <p>消耗纸火点逐阶研习三大脉络：白昼省工省料、入夜自动辨伪知忌、夜战解锁零消耗主动技，越往后越从容。</p>
+          <strong>掌柜本领 · 已习 ${learned.length} / ${SYSTEM_SKILLS.length} 项</strong>
         </div>
         <div class="ss-legend">
-          <span>初阶 <b>18 点</b></span>
-          <span>中阶 <b>28 点</b></span>
-          <span>宗师 <b>42 点</b></span>
+          <span>初阶 <b>18点</b></span>
+          <span>中阶 <b>28点</b></span>
+          <span>宗师 <b>42点</b></span>
         </div>
       </div>
       <div class="skill-tree-grid">${branchesHtml}</div>
@@ -177,8 +175,9 @@ export function createSystemPanelController(): SystemPanelController {
     const unlockedIds = state.unlockedIntelIds ?? [];
     const todayOrder = getScheduledNightOrder(state.day, state.h);
     const todayTrap = getScheduledTrapOrder(state.day);
-    const tomorrowOrder = nextDay <= state.maxDay ? getScheduledNightOrder(nextDay, state.h) : null;
-    const tomorrowMeta = nextDay <= state.maxDay ? DAY_META[nextDay] : null;
+    const hasNextDay = state.endless || nextDay <= state.maxDay;
+    const tomorrowOrder = hasNextDay ? getScheduledNightOrder(nextDay, state.h) : null;
+    const tomorrowMeta = hasNextDay ? getDayMeta(nextDay) : null;
     const scanCost = getIntelScanCost(state);
     const forecastCost = getIntelForecastCost(state);
     const hasEcho = hasSkill(state, 'sight_echo');
@@ -202,7 +201,7 @@ export function createSystemPanelController(): SystemPanelController {
 
     const forecastDisabledReason = !unlocks.canForecastNext
       ? `第 ${SYSTEM_UNLOCK_DAYS.forecastNext} 日解封`
-      : state.day >= state.maxDay
+      : !state.endless && state.day >= state.maxDay
         ? '已至终局日'
         : forecastedTomorrow
           ? '明日已演'
@@ -372,7 +371,7 @@ export function createSystemPanelController(): SystemPanelController {
 
       <section class="intel-banner">
         <div class="ib-main">
-          <div class="ib-kicker">今夜威胁实时推演 · 第 ${state.day} 日 · ${escapeHtml(DAY_META[state.day]?.weather ?? '浓雾封街')}</div>
+          <div class="ib-kicker">今夜威胁实时推演 · 第 ${state.day} 日 · ${escapeHtml(getDayMeta(state.day).weather)}</div>
           <h3>${
             revealTonightIdentity
               ? `${escapeHtml(diag.tonightClient)} · ${escapeHtml(diag.tonightOrderTitle)}`
@@ -434,7 +433,7 @@ export function createSystemPanelController(): SystemPanelController {
             <p class="iac-desc">${
               !unlocks.canForecastNext
                 ? '站稳脚跟后于第 3 日解封：可提前一天推演次日夜客与忌讳，提前布防高危夜。'
-                : `提前推演第 ${Math.min(state.maxDay, nextDay)} 日常规夜客身份、禁忌与是否顶格，方便提前压阴气、留洁净或备符箓。`
+                : `提前推演第 ${state.endless ? nextDay : Math.min(state.maxDay, nextDay)} 日常规夜客身份、禁忌与是否顶格，方便提前压阴气、留洁净或备符箓。`
             }</p>
             ${forecastResultHtml}
             <div class="iac-foot">
@@ -636,14 +635,18 @@ export function createSystemPanelController(): SystemPanelController {
             .join('')
         : '<span class="meta-ending-empty">尚未达成任何终局（重开周目亦会永久保留总录）</span>';
 
-    const showMetaBar = unlocks.metaArchiveRevealed || meta.runsCompleted > 0;
+    const endlessRecordText =
+      meta.bestEndlessDay >= 16
+        ? ` · 无尽最高 D${meta.bestEndlessDay}（过 ${meta.bestEndlessWaves} 旬 · 功德 ${meta.bestEndlessScore}）`
+        : '';
+    const showMetaBar = unlocks.metaArchiveRevealed || meta.runsCompleted > 0 || meta.bestEndlessDay >= 16;
     const metaBarHtml = showMetaBar
       ? `<div class="meta-archive-bar">
           <div class="mab-head">
             <span class="mab-seal" aria-hidden="true">永</span>
             <div class="mab-title">
               <strong>跨周目永久总卷</strong>
-              <small>人物总录 ${meta.metCharacterIds.length} 位 · 密档 ${meta.unlockedIntelIds.length} 份${meta.collectedDiaryIds.length > 0 || unlocks.revealedDiaryPages.length > 0 ? ` · 日记 ${meta.collectedDiaryIds.length} 篇` : ''} · 异闻信物 ${metaViralCount} 件 · 完结 ${meta.runsCompleted} 局${meta.bestPts > 0 ? ` · 最高结余 ${meta.bestPts} 点` : ''}</small>
+              <small>人物总录 ${meta.metCharacterIds.length} 位 · 密档 ${meta.unlockedIntelIds.length} 份${meta.collectedDiaryIds.length > 0 || unlocks.revealedDiaryPages.length > 0 ? ` · 日记 ${meta.collectedDiaryIds.length} 篇` : ''} · 异闻信物 ${metaViralCount} 件 · 完结 ${meta.runsCompleted} 局${meta.bestPts > 0 ? ` · 最高结余 ${meta.bestPts} 点` : ''}${endlessRecordText}</small>
             </div>
           </div>
           <div class="mab-endings">${endingsHtml}</div>
@@ -725,7 +728,8 @@ export function createSystemPanelController(): SystemPanelController {
         .map((r) => r.day)
     );
     const knownDays: number[] = [];
-    for (let d = 1; d <= state.maxDay; d++) {
+    const scanEndDay = state.endless ? state.day : state.maxDay;
+    for (let d = 1; d <= scanEndDay; d++) {
       if (
         state.informedDays.includes(d) ||
         (state.scannedTrapDays ?? []).includes(d) ||
@@ -741,10 +745,11 @@ export function createSystemPanelController(): SystemPanelController {
       knownDays.length > 0
         ? knownDays
             .map((d) => {
-              const meta = DAY_META[d] ?? DAY_META[1];
+              const meta = getDayMeta(d);
               const recorded = getNightOrderById(state.nightOrderHistory?.[d]);
               const order = recorded && !recorded.isTrap ? recorded : getScheduledNightOrder(d, state.h);
-              const trap = getScheduledTrapOrder(d);
+              const trapDay = d > 15 ? ((d - 1) % 15) + 1 : d;
+              const trap = getScheduledTrapOrder(trapDay);
               const hasTrapClue = (state.scannedTrapDays ?? []).includes(d) || exposedTrapDays.has(d);
               return `<li class="ct-item">
                 <div class="ct-head">

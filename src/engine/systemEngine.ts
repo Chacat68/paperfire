@@ -1,5 +1,5 @@
 import { CHARACTER_LIST } from '../data/characters';
-import { DAY_META, getScheduledNightOrder, getScheduledTrapOrder } from '../data/night';
+import { getDayMeta, getScheduledNightOrder, getScheduledTrapOrder } from '../data/night';
 import {
   CODEX_MILESTONES,
   DIARY_PAGES,
@@ -22,9 +22,10 @@ import type {
   SkillId,
   TownIntelDoc
 } from '../data/types';
+import { getWardDollCost, hasEndlessEdict } from './endless';
 import { VIRAL_TOKEN_IDS, evaluateEnding } from './meta';
 import { computeThreatBreakdown } from './nightLoop';
-import { DAY_DURATION_SEC, hasSkill, note } from './state';
+import { getPhaseDurationSec, hasSkill, note } from './state';
 
 /** Progressive reveal helpers — keep future lore, rules, tools & spoilers hidden until earned by progress. */
 export interface SystemProgressUnlocks {
@@ -217,7 +218,7 @@ export function scanTonightTrapIntel(state: GameState): boolean {
 export function forecastTomorrowIntel(state: GameState): boolean {
   if (state.phase === 'site' || state.phase === 'end' || state.phase === 'bad_end') return false;
   if (state.day < SYSTEM_UNLOCK_DAYS.forecastNext) return false;
-  if (state.day >= state.maxDay) return false;
+  if (!state.endless && state.day >= state.maxDay) return false;
   const nextDay = state.day + 1;
   state.forecastDays ??= [];
   if (state.forecastDays.includes(nextDay)) return false;
@@ -227,7 +228,7 @@ export function forecastTomorrowIntel(state: GameState): boolean {
   state.pts -= cost;
   state.forecastDays.push(nextDay);
   const nextNight = getScheduledNightOrder(nextDay, state.h);
-  const nextMeta = DAY_META[nextDay];
+  const nextMeta = getDayMeta(nextDay);
   note(
     state,
     `【天机预演】消耗 ${cost} 纸火点${hasSkill(state, 'sight_omen') ? '（望气知忌半价）' : ''}，提前探明第 ${nextDay} 日「${nextMeta?.title ?? ''}」来客：${nextNight.client}（${nextNight.peak ? '3回合顶格高压 · ' : ''}忌：${nextNight.taboo}）。`
@@ -482,23 +483,30 @@ export function getSystemDiagnostics(state: GameState): SystemDiagnostics {
 export function redeemSystemSupply(state: GameState, supplyId: string): boolean {
   if (state.phase === 'site' || state.phase === 'end' || state.phase === 'bad_end') return false;
   const def = SYSTEM_SUPPLIES.find((s) => s.id === supplyId);
-  if (!def || state.pts < def.costPts) return false;
+  if (!def) return false;
+  if (def.endlessOnly && !state.endless) return false;
   if (def.minDay && state.day < def.minDay) return false;
 
-  state.pts -= def.costPts;
+  const actualCostPts = def.id === 'sys_ward_doll' ? getWardDollCost(state) : def.costPts;
+  const actualCostM = def.costM ?? 0;
+  if (state.pts < actualCostPts || state.m < actualCostM) return false;
+  if (def.id === 'sys_extra_turn' && (state.items.extraTurnCharm ?? 0) >= 2) return false;
+
+  state.pts -= actualCostPts;
+  state.m -= actualCostM;
   switch (def.id) {
     case 'sys_ration_1':
       state.ration += 1;
-      note(state, `【系统兑换】消耗 ${def.costPts} 纸火点，领取生存口粮与净水 ×1（现有 ${state.ration} 份）。`);
+      note(state, `【系统兑换】消耗 ${actualCostPts} 纸火点，领取生存口粮与净水 ×1（现有 ${state.ration} 份）。`);
       break;
     case 'sys_ration_3':
       state.ration += 3;
-      note(state, `【系统兑换】消耗 ${def.costPts} 纸火点，领取三日应急口粮包 ×3（现有 ${state.ration} 份）。`);
+      note(state, `【系统兑换】消耗 ${actualCostPts} 纸火点，领取三日应急口粮包 ×3（现有 ${state.ration} 份）。`);
       break;
     case 'sys_clean_paper':
       state.s += 4;
       state.c += 2;
-      note(state, `【系统兑换】消耗 ${def.costPts} 纸火点，补入系统特供净纸（纸料 +4，洁净 +2）。`);
+      note(state, `【系统兑换】消耗 ${actualCostPts} 纸火点，补入系统特供净纸（纸料 +4，洁净 +2）。`);
       break;
     case 'sys_calm_pill':
       state.h = Math.max(0, state.h - 3);
@@ -512,11 +520,27 @@ export function redeemSystemSupply(state: GameState, supplyId: string): boolean 
       break;
     case 'sys_talisman':
       state.items.talisman += 1;
-      note(state, `【系统兑换】消耗 ${def.costPts} 纸火点，兑换朱砂安神纸符 ×1。`);
+      note(state, `【系统兑换】消耗 ${actualCostPts} 纸火点，兑换朱砂安神纸符 ×1。`);
       break;
     case 'sys_ward_doll':
       state.items.wardDoll += 1;
-      note(state, `【系统兑换】消耗 ${def.costPts} 纸火点，兑换护身替纸人 ×1（高危夜可压局 −3 或替劫保底）。`);
+      note(state, `【系统兑换】消耗 ${actualCostPts} 纸火点，兑换护身替纸人 ×1（高危夜可压局 −3 或替劫保底）。`);
+      break;
+    case 'sys_extra_turn':
+      state.items.extraTurnCharm = (state.items.extraTurnCharm ?? 0) + 1;
+      note(
+        state,
+        `【无尽兑换】消耗 ${actualCostPts} 纸火点，求得「镇煞延更符」×1（现有 ${state.items.extraTurnCharm}/2 张）。`
+      );
+      break;
+    case 'sys_merit_incense':
+      state.handle = Math.max(0, state.handle - 1);
+      state.h = Math.max(0, state.h - 3);
+      state.endlessScore = (state.endlessScore ?? 0) + 150;
+      note(
+        state,
+        `【永安功德香】燃香供奉（点 −${actualCostPts}、现 −${actualCostM}）：把柄 −1、阴气 −3，无尽功德 +150！`
+      );
       break;
     default:
       return false;
@@ -554,12 +578,18 @@ export function snapshotDayStart(state: GameState): void {
 
 /** Restores state back to the beginning of the previous legal day after a bad ending. */
 export function rollbackToLastDay(state: GameState): boolean {
+  // 加严 + 无尽为硬核铁人模式，不提供清晨回溯
+  if (state.endless && state.difficulty === 'strict') return false;
   if (!state.lastDaySnapshot) return false;
   try {
     const restored = JSON.parse(state.lastDaySnapshot) as GameState;
     Object.assign(state, restored);
     state.phase = 'day';
-    state.phaseRemainingSec = DAY_DURATION_SEC;
+    state.phaseRemainingSec = getPhaseDurationSec(
+      'day',
+      state.difficulty,
+      hasEndlessEdict(state, 'fog_clock')
+    );
     state.badEndReason = '';
     state.message = `【系统回溯】已退回第 ${state.day} 日清晨。请优先备足生存口粮与净纸，稳住阴气。`;
     snapshotDayStart(state);

@@ -1,7 +1,17 @@
+import {
+  AMBIENT_MODE_LABELS,
+  createSoundscapeScheduler,
+  type AmbientMode,
+  type FolkPreviewKind
+} from './soundscape';
+
+export { AMBIENT_MODE_LABELS, resolveAmbientScene, type AmbientMode, type AmbientSceneSpec, type FolkPreviewKind } from './soundscape';
+
 const AUDIO_KEY = 'paperfire-audio-1';
 const VOLUME_KEY = 'paperfire-volume-1';
+const SFX_VOLUME_KEY = 'paperfire-sfx-vol-1';
+const AMBIENT_VOLUME_KEY = 'paperfire-amb-vol-1';
 
-export type AmbientMode = 'off' | 'day' | 'night' | 'site';
 export type ViralAudioKind =
   | 'courier'
   | 'surgeon'
@@ -14,9 +24,16 @@ export type ViralAudioKind =
 export interface SfxEngine {
   readonly enabled: boolean;
   readonly volume: number;
+  readonly sfxVolume: number;
+  readonly ambientVolume: number;
+  readonly ambientMode: AmbientMode;
+  readonly ambientLabel: string;
   toggle(): boolean;
   setVolume(value: number): number;
-  setAmbient(mode: AmbientMode): void;
+  setSfxVolume(value: number): number;
+  setAmbientVolume(value: number): number;
+  setAmbient(mode: AmbientMode, opts?: { rainy?: boolean; label?: string }): void;
+  previewFolkCue(kind: FolkPreviewKind): void;
   paper(): void;
   stamp(): void;
   lock(): void;
@@ -37,6 +54,9 @@ export interface SfxEngine {
 export function createSfx(): SfxEngine {
   let ctx: AudioContext | null = null;
   let masterGain: GainNode | null = null;
+  let sfxBus: GainNode | null = null;
+  let ambientBus: GainNode | null = null;
+  let folkInstrumentBus: GainNode | null = null;
   let ambientNoiseGain: GainNode | null = null;
   let ambientDroneGain: GainNode | null = null;
   let ambientFilter: BiquadFilterNode | null = null;
@@ -45,32 +65,60 @@ export function createSfx(): SfxEngine {
 
   let enabled = true;
   let volume = 0.7;
+  let sfxVolume = 0.85;
+  let ambientVolume = 0.75;
   let desiredAmbient: AmbientMode = 'off';
+  let desiredRainy = false;
+  let currentAmbientLabel = AMBIENT_MODE_LABELS.off;
   let pendingCue: { fn: () => void; at: number } | null = null;
   let unlockBound = false;
+
+  function readSavedNum(key: string, fallback: number): number {
+    try {
+      const raw = localStorage.getItem(key);
+      if (raw !== null) {
+        const parsed = Number(raw);
+        if (Number.isFinite(parsed)) {
+          return Math.max(0, Math.min(1, parsed));
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return fallback;
+  }
 
   try {
     const saved = localStorage.getItem(AUDIO_KEY) ?? sessionStorage.getItem(AUDIO_KEY);
     enabled = saved !== 'off';
-    const rawVol = localStorage.getItem(VOLUME_KEY);
-    if (rawVol !== null) {
-      const parsed = Number(rawVol);
-      if (Number.isFinite(parsed)) {
-        volume = Math.max(0, Math.min(1, parsed));
-      }
-    }
+    volume = readSavedNum(VOLUME_KEY, 0.7);
+    sfxVolume = readSavedNum(SFX_VOLUME_KEY, 0.85);
+    ambientVolume = readSavedNum(AMBIENT_VOLUME_KEY, 0.75);
   } catch {
     // ignore storage errors
   }
 
-  function syncMasterGain(ac: AudioContext) {
-    if (!masterGain) return;
-    const target = enabled ? Math.max(0.0001, volume) : 0.0001;
-    masterGain.gain.setTargetAtTime(target, ac.currentTime, 0.05);
+  const scheduler = createSoundscapeScheduler(() => {
+    if (!ctx || ctx.state !== 'running' || !folkInstrumentBus) return null;
+    if (!enabled || volume <= 0.001 || ambientVolume <= 0.001) return null;
+    return { ac: ctx, dest: folkInstrumentBus };
+  });
+
+  function syncBusGains(ac: AudioContext) {
+    if (masterGain) {
+      const target = enabled ? Math.max(0.0001, volume) : 0.0001;
+      masterGain.gain.setTargetAtTime(target, ac.currentTime, 0.05);
+    }
+    if (sfxBus) {
+      sfxBus.gain.setTargetAtTime(Math.max(0.0001, sfxVolume), ac.currentTime, 0.05);
+    }
+    if (ambientBus) {
+      ambientBus.gain.setTargetAtTime(Math.max(0.0001, ambientVolume), ac.currentTime, 0.08);
+    }
   }
 
   function ensureAmbientNodes(ac: AudioContext) {
-    if (ambientBuilt || !masterGain) return;
+    if (ambientBuilt || !ambientBus) return;
     ambientBuilt = true;
 
     // 3-second soft smoothed noise buffer for subtle paper-shop air & cold draft
@@ -98,7 +146,7 @@ export function createSfx(): SfxEngine {
 
     ambientNoiseGain = ac.createGain();
     ambientNoiseGain.gain.value = 0.0001;
-    noiseSrc.connect(ambientFilter).connect(ambientNoiseGain).connect(masterGain);
+    noiseSrc.connect(ambientFilter).connect(ambientNoiseGain).connect(ambientBus);
     noiseSrc.start();
 
     ambientDroneOsc = ac.createOscillator();
@@ -106,14 +154,16 @@ export function createSfx(): SfxEngine {
     ambientDroneOsc.frequency.value = 110;
     ambientDroneGain = ac.createGain();
     ambientDroneGain.gain.value = 0.0001;
-    ambientDroneOsc.connect(ambientDroneGain).connect(masterGain);
+    ambientDroneOsc.connect(ambientDroneGain).connect(ambientBus);
     ambientDroneOsc.start();
   }
 
   function applyAmbient(ac: AudioContext) {
-    if (!enabled || desiredAmbient === 'off' || ac.state !== 'running') {
+    const ambientAudible = enabled && volume > 0.001 && ambientVolume > 0.001 && desiredAmbient !== 'off' && ac.state === 'running';
+    if (!ambientAudible) {
       if (ambientNoiseGain) ambientNoiseGain.gain.setTargetAtTime(0.0001, ac.currentTime, 0.18);
       if (ambientDroneGain) ambientDroneGain.gain.setTargetAtTime(0.0001, ac.currentTime, 0.18);
+      scheduler.configure(desiredAmbient, desiredRainy, false);
       return;
     }
 
@@ -121,22 +171,44 @@ export function createSfx(): SfxEngine {
     if (!ambientFilter || !ambientNoiseGain || !ambientDroneOsc || !ambientDroneGain) return;
 
     const now = ac.currentTime;
+    const rainNoiseBoost = desiredRainy ? 0.006 : 0;
     if (desiredAmbient === 'day') {
-      ambientFilter.frequency.setTargetAtTime(520, now, 0.35);
-      ambientNoiseGain.gain.setTargetAtTime(0.011, now, 0.35);
+      ambientFilter.frequency.setTargetAtTime(desiredRainy ? 680 : 520, now, 0.35);
+      ambientNoiseGain.gain.setTargetAtTime(0.011 + rainNoiseBoost, now, 0.35);
+      ambientDroneGain.gain.setTargetAtTime(0.0001, now, 0.3);
+    } else if (desiredAmbient === 'street') {
+      ambientFilter.frequency.setTargetAtTime(desiredRainy ? 760 : 620, now, 0.35);
+      ambientNoiseGain.gain.setTargetAtTime(0.015 + rainNoiseBoost, now, 0.35);
       ambientDroneGain.gain.setTargetAtTime(0.0001, now, 0.3);
     } else if (desiredAmbient === 'night') {
       ambientFilter.frequency.setTargetAtTime(260, now, 0.35);
-      ambientNoiseGain.gain.setTargetAtTime(0.018, now, 0.35);
+      ambientNoiseGain.gain.setTargetAtTime(0.017 + rainNoiseBoost, now, 0.35);
       ambientDroneOsc.frequency.setTargetAtTime(110, now, 0.35);
-      ambientDroneGain.gain.setTargetAtTime(0.0055, now, 0.4);
+      ambientDroneGain.gain.setTargetAtTime(0.005, now, 0.4);
+    } else if (desiredAmbient === 'peak_bride') {
+      ambientFilter.frequency.setTargetAtTime(320, now, 0.35);
+      ambientNoiseGain.gain.setTargetAtTime(0.02 + rainNoiseBoost, now, 0.35);
+      ambientDroneOsc.frequency.setTargetAtTime(116.54, now, 0.35);
+      ambientDroneGain.gain.setTargetAtTime(0.0072, now, 0.4);
+    } else if (desiredAmbient === 'peak_temple') {
+      ambientFilter.frequency.setTargetAtTime(380, now, 0.35);
+      ambientNoiseGain.gain.setTargetAtTime(0.021 + rainNoiseBoost, now, 0.35);
+      ambientDroneOsc.frequency.setTargetAtTime(98, now, 0.35);
+      ambientDroneGain.gain.setTargetAtTime(0.0078, now, 0.4);
+    } else if (desiredAmbient === 'peak_opera') {
+      ambientFilter.frequency.setTargetAtTime(290, now, 0.35);
+      ambientNoiseGain.gain.setTargetAtTime(0.018 + rainNoiseBoost, now, 0.35);
+      ambientDroneOsc.frequency.setTargetAtTime(103.83, now, 0.35);
+      ambientDroneGain.gain.setTargetAtTime(0.0068, now, 0.4);
     } else {
       // 'site' — tighter cold draft + low fifth resonance
       ambientFilter.frequency.setTargetAtTime(340, now, 0.3);
-      ambientNoiseGain.gain.setTargetAtTime(0.023, now, 0.3);
+      ambientNoiseGain.gain.setTargetAtTime(0.022 + rainNoiseBoost, now, 0.3);
       ambientDroneOsc.frequency.setTargetAtTime(98, now, 0.3);
-      ambientDroneGain.gain.setTargetAtTime(0.0085, now, 0.35);
+      ambientDroneGain.gain.setTargetAtTime(0.008, now, 0.35);
     }
+
+    scheduler.configure(desiredAmbient, desiredRainy, true);
   }
 
   function bindGestureUnlock() {
@@ -170,6 +242,7 @@ export function createSfx(): SfxEngine {
 
   function ensure(): AudioContext | null {
     if (!enabled || volume <= 0.001) return null;
+    if (typeof window === 'undefined') return null;
     const AC =
       window.AudioContext ||
       (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
@@ -179,6 +252,34 @@ export function createSfx(): SfxEngine {
       masterGain = ctx.createGain();
       masterGain.gain.value = enabled ? Math.max(0.0001, volume) : 0.0001;
       masterGain.connect(ctx.destination);
+
+      sfxBus = ctx.createGain();
+      sfxBus.gain.value = Math.max(0.0001, sfxVolume);
+      sfxBus.connect(masterGain);
+
+      ambientBus = ctx.createGain();
+      ambientBus.gain.value = Math.max(0.0001, ambientVolume);
+      ambientBus.connect(masterGain);
+
+      // 中式老屋远巷回声链：干声直通 + 340ms 暖色低通延迟反馈，营造隔雾传声的空间纵深
+      folkInstrumentBus = ctx.createGain();
+      folkInstrumentBus.gain.value = 1;
+      folkInstrumentBus.connect(ambientBus);
+
+      const delay = ctx.createDelay(1.0);
+      delay.delayTime.value = 0.34;
+      const damp = ctx.createBiquadFilter();
+      damp.type = 'lowpass';
+      damp.frequency.value = 1350;
+      const feedback = ctx.createGain();
+      feedback.gain.value = 0.26;
+      const wet = ctx.createGain();
+      wet.gain.value = 0.32;
+
+      folkInstrumentBus.connect(delay);
+      delay.connect(damp);
+      damp.connect(wet).connect(ambientBus);
+      damp.connect(feedback).connect(delay);
     }
     if (ctx.state === 'suspended') {
       bindGestureUnlock();
@@ -206,7 +307,7 @@ export function createSfx(): SfxEngine {
   }
 
   function noise(ac: AudioContext, dur: number, freq: number, q: number, gainVal: number, delay = 0) {
-    if (!masterGain) return;
+    if (!sfxBus || sfxVolume <= 0.001) return;
     const len = Math.max(1, Math.floor(ac.sampleRate * dur));
     const buf = ac.createBuffer(1, len, ac.sampleRate);
     const data = buf.getChannelData(0);
@@ -222,7 +323,7 @@ export function createSfx(): SfxEngine {
     g.gain.setValueAtTime(0.0001, t0);
     g.gain.exponentialRampToValueAtTime(gainVal, t0 + 0.015);
     g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-    src.connect(filter).connect(g).connect(masterGain);
+    src.connect(filter).connect(g).connect(sfxBus);
     src.start(t0);
   }
 
@@ -235,7 +336,7 @@ export function createSfx(): SfxEngine {
     gainVal: number,
     delay = 0
   ) {
-    if (!masterGain) return;
+    if (!sfxBus || sfxVolume <= 0.001) return;
     const osc = ac.createOscillator();
     osc.type = type;
     const t0 = ac.currentTime + delay;
@@ -245,7 +346,7 @@ export function createSfx(): SfxEngine {
     g.gain.setValueAtTime(0.0001, t0);
     g.gain.exponentialRampToValueAtTime(gainVal, t0 + 0.014);
     g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-    osc.connect(g).connect(masterGain);
+    osc.connect(g).connect(sfxBus);
     osc.start(t0);
     osc.stop(t0 + dur + 0.02);
   }
@@ -257,6 +358,18 @@ export function createSfx(): SfxEngine {
     get volume() {
       return volume;
     },
+    get sfxVolume() {
+      return sfxVolume;
+    },
+    get ambientVolume() {
+      return ambientVolume;
+    },
+    get ambientMode() {
+      return desiredAmbient;
+    },
+    get ambientLabel() {
+      return currentAmbientLabel;
+    },
     toggle() {
       enabled = !enabled;
       try {
@@ -265,8 +378,10 @@ export function createSfx(): SfxEngine {
         // ignore
       }
       if (ctx) {
-        syncMasterGain(ctx);
+        syncBusGains(ctx);
         applyAmbient(ctx);
+      } else if (!enabled) {
+        scheduler.stop();
       }
       if (enabled) {
         const ac = ensure();
@@ -291,15 +406,43 @@ export function createSfx(): SfxEngine {
         }
       }
       if (ctx) {
-        syncMasterGain(ctx);
+        syncBusGains(ctx);
         applyAmbient(ctx);
       }
       return volume;
     },
-    setAmbient(mode: AmbientMode) {
+    setSfxVolume(value: number) {
+      sfxVolume = Math.max(0, Math.min(1, value));
+      try {
+        localStorage.setItem(SFX_VOLUME_KEY, String(sfxVolume));
+      } catch {
+        // ignore
+      }
+      if (ctx) {
+        syncBusGains(ctx);
+      }
+      return sfxVolume;
+    },
+    setAmbientVolume(value: number) {
+      ambientVolume = Math.max(0, Math.min(1, value));
+      try {
+        localStorage.setItem(AMBIENT_VOLUME_KEY, String(ambientVolume));
+      } catch {
+        // ignore
+      }
+      if (ctx) {
+        syncBusGains(ctx);
+        applyAmbient(ctx);
+      }
+      return ambientVolume;
+    },
+    setAmbient(mode: AmbientMode, opts?: { rainy?: boolean; label?: string }) {
       desiredAmbient = mode;
-      if (!enabled || volume <= 0.001) {
+      desiredRainy = Boolean(opts?.rainy);
+      currentAmbientLabel = opts?.label ?? AMBIENT_MODE_LABELS[mode];
+      if (!enabled || volume <= 0.001 || ambientVolume <= 0.001) {
         if (ctx) applyAmbient(ctx);
+        else scheduler.stop();
         return;
       }
       if (ctx && ctx.state === 'running') {
@@ -307,6 +450,12 @@ export function createSfx(): SfxEngine {
       } else if (mode !== 'off') {
         bindGestureUnlock();
       }
+    },
+    previewFolkCue(kind: FolkPreviewKind) {
+      runOrQueue(() => {
+        if (ambientVolume <= 0.001) return;
+        scheduler.preview(kind);
+      });
     },
     paper() {
       runOrQueue((ac) => noise(ac, 0.11, 1550, 1.2, 0.045));

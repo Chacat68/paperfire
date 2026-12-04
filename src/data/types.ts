@@ -1,4 +1,12 @@
 export type Phase = 'day' | 'board' | 'site' | 'settle' | 'end' | 'bad_end';
+export type RunDifficulty = 'normal' | 'strict';
+export type EndlessEdictId =
+  | 'fog_clock'
+  | 'heavy_omen'
+  | 'double_trap'
+  | 'damp_paper'
+  | 'hungry_yin'
+  | 'sealed_tongue';
 export type DayTab = 'orders' | 'street';
 export type StreetZone = 'front' | 'back';
 export type CraftMode = 'standard' | 'rush' | 'fine' | 'proxy';
@@ -13,7 +21,8 @@ export type ScenarioId =
   | 'd6_peak'
   | 'd8_viral'
   | 'd10_temple'
-  | 'd15_final';
+  | 'd15_final'
+  | 'd16_endless';
 
 export type ShopUpgradeId = 'copper_bell' | 'jade_censer' | 'iron_bolt' | 'tall_cabinet';
 export type InspectionToolId = 'red_thread' | 'bronze_mirror';
@@ -88,7 +97,13 @@ export interface CharacterProfile {
   firstDay: number;
   appearance: string;
   traits: string[];
+  /** Signature line or verbal tic shown as epigraph in roster dossier */
+  quote?: string;
   bio: string;
+  /** Deeper personal history & web of ties to Yongan Town / former shopkeeper */
+  background?: string;
+  /** Street gossip or former-owner ledger margin note */
+  rumor?: string;
   ruleOrHabit: string;
   /** Non-spoiling short identity shown inside live speech bubble */
   bubbleIdentity: string;
@@ -332,6 +347,13 @@ export interface InspectionToolDef {
 export interface GameState {
   day: number;
   maxDay: number;
+  difficulty?: RunDifficulty;
+  inheritedTokenId?: string;
+  endless?: boolean;
+  endlessWave?: number;
+  endlessEdicts?: EndlessEdictId[];
+  endlessScore?: number;
+  endlessRetired?: boolean;
   phase: Phase;
   phaseRemainingSec: number;
   dayTab: DayTab;
@@ -368,12 +390,17 @@ export interface GameState {
   // 当日经营状态
   todayOrders: string[];
   completedOrders: string[];
+  recentDayOrderIds?: string[];
+  completedDayHistory?: Record<string, number>;
   todayNightOrders: string[];
   rejectedNightOrderIds: string[];
   usedProxyToday: boolean;
   streetSupplyUses: number;
   streetIntelUses: number;
+  incenseDealToday?: boolean;
+  incenseRivalGrudge?: boolean;
   washedHandleThisRun: boolean;
+  tutorialDismissed?: boolean;
 
   // 剧情/承诺/准备/道具/余波状态
   promiseWu: boolean;
@@ -383,6 +410,7 @@ export interface GameState {
     strip: number; // 窄纸带（D3 封灯并安座）
     talisman: number; // 安神纸符（夜履约局面 -2）
     wardDoll: number; // 护身替纸人（系统兑换：夜履约局面 -3 / 失败替劫保底）
+    extraTurnCharm?: number; // 镇煞延更符（无尽专属：夜履约回合 +1 且局面 -1）
   };
   tokens: ActiveToken[];
   audit: boolean;

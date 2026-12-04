@@ -5,6 +5,39 @@
   max-width:var(--deck-w);margin:0 auto;
   pointer-events:none;
 }
+.guide-ribbon{
+  pointer-events:auto;
+  display:flex;align-items:center;gap:10px;
+  margin-bottom:6px;padding:6px 12px;
+  border:1px solid rgba(224,97,73,.58);
+  border-left:3px solid var(--vermilion-bright);
+  background:linear-gradient(90deg,rgba(48,18,14,.92),rgba(20,16,14,.88));
+  box-shadow:0 8px 24px rgba(0,0,0,.52);
+  backdrop-filter:blur(8px);
+  color:#f7e8d0;font-size:.76rem;line-height:1.4;
+}
+.guide-ribbon[hidden]{display:none}
+.guide-badge{
+  flex-shrink:0;padding:1px 7px;
+  font:700 .68rem var(--serif);letter-spacing:.1em;
+  background:var(--vermilion);color:#fff0d8;border:1px solid #eb9678;
+}
+.guide-text{flex:1;min-width:0;margin:0;color:#f5e5cc;font-family:var(--serif);letter-spacing:.02em}
+.guide-dismiss{
+  flex-shrink:0;padding:2px 8px;font-size:.68rem;color:var(--muted);
+  background:transparent;border:1px solid rgba(206,168,120,.28);border-radius:1px;
+  transition:border-color .14s,color .14s;
+}
+.guide-dismiss:hover{border-color:var(--accent);color:#fff2dc}
+.guide-pulse{
+  border-color:var(--vermilion-bright)!important;
+  box-shadow:0 0 0 1px rgba(232,115,91,.65),0 0 16px rgba(224,97,73,.42)!important;
+  animation:guidePulse 2s ease-in-out infinite;
+}
+@keyframes guidePulse{
+  0%,100%{box-shadow:0 0 0 1px rgba(232,115,91,.55),0 0 12px rgba(224,97,73,.32)}
+  50%{box-shadow:0 0 0 2px rgba(255,152,126,.92),0 0 22px rgba(224,97,73,.62)}
+}
 .stage{
   pointer-events:auto;
   position:relative;
@@ -190,14 +223,19 @@
 }
 .deck-controls{
   height:100%;min-height:0;overflow-y:auto;scrollbar-width:thin;
-  display:flex;flex-direction:column;gap:7px;justify-content:center;
+  display:flex;flex-direction:column;gap:6px;justify-content:safe center;
   padding-left:12px;border-left:1px solid var(--soft-line);
 }
 .deck-controls .ctrl-btn{
   height:48px;min-height:48px;flex:0 0 auto;padding:6px 10px 6px 34px;
 }
 .deck-controls .ctrl-btn.main{
-  height:58px;min-height:58px;flex:0 0 auto;
+  height:56px;min-height:56px;flex:0 0 auto;
+}
+.deck-controls:has(> :nth-child(3)){gap:5px}
+.deck-controls:has(> :nth-child(3)) .ctrl-btn,
+.deck-controls:has(> :nth-child(3)) .ctrl-btn.main{
+  height:41px;min-height:41px;padding:4px 9px 4px 32px;
 }
 .sys-counter-btn{
   border-color:rgba(234,178,111,.46);
@@ -347,11 +385,12 @@
 .oc-chip.tone-pts{color:#a8e0b8;border-color:rgba(140,167,135,.42)}
 .oc-chip.tone-warn{color:#ffa48e;border-color:rgba(224,97,73,.42)}
 .oc-stamp{
-  position:absolute;right:9px;bottom:30px;padding:1px 6px;
-  font:700 .68rem var(--serif);letter-spacing:.12em;
+  position:absolute;top:7px;right:8px;padding:1px 6px;
+  font:700 .66rem var(--serif);letter-spacing:.1em;
   color:var(--accent-bright);border:1.5px solid var(--accent);
-  background:rgba(20,14,11,.92);transform:rotate(-8deg);pointer-events:none;
+  background:rgba(20,14,11,.94);transform:rotate(-5deg);pointer-events:none;
 }
+.order-card:has(.oc-stamp) .oc-icon{opacity:.14}
 .oc-stamp.done{
   color:#ff9e85;border-color:var(--vermilion-bright);background:rgba(38,14,12,.94);
 }

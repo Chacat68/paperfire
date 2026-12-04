@@ -670,6 +670,25 @@ export function buildSiteMoves(state: GameState): ActionOption[] {
     );
   }
 
+  // 无尽专属道具：镇煞延更符（当夜剩余回合 +1 且局面 −1）
+  if ((state.items.extraTurnCharm ?? 0) > 0) {
+    moves.push(
+      siteAction(
+        'use-extra-turn',
+        `祭出镇煞延更符（剩 ${state.items.extraTurnCharm}）`,
+        '消耗延更符 ×1 · 本夜剩余回合 +1 · 局面 −1',
+        () => {
+          state.items.extraTurnCharm = Math.max(0, (state.items.extraTurnCharm ?? 1) - 1);
+          // siteAction 末尾会自动 turns -= 1，因此 +2 净增 1 回合
+          state.turns += 2;
+          lowerThreat(1);
+          note(state, '镇煞延更符燃作赤线锁住更漏，今夜生生多出 1 回合余地且局面 −1！');
+        },
+        ''
+      )
+    );
+  }
+
   // 双生提线木栓（提线木偶师信物）：每夜首次用净纸或喊小栓搭手额外压局 −1
   const puppetCrossReady = hasToken(state, 'puppet_cross') && !usedSkill('token_puppet_cross');
 

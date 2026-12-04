@@ -8,6 +8,17 @@ export default defineConfig({
   },
   build: {
     target: 'es2022',
-    sourcemap: false
+    sourcemap: false,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('/src/scene/comic2d/')) return 'scene-comic2d';
+          if (id.includes('/src/data/') || id.includes('/src/engine/endless')) return 'game-data';
+          if (id.includes('/src/engine/')) return 'game-engine';
+          if (id.includes('/src/ui/')) return 'game-ui';
+          return undefined;
+        }
+      }
+    }
   }
 });

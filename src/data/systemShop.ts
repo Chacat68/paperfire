@@ -32,7 +32,9 @@ export interface SystemSupplyDef {
   effectTags: string[];
   icon: ShopIconKind;
   costPts: number;
+  costM?: number;
   minDay?: number;
+  endlessOnly?: boolean;
   category: 'survival' | 'talisman';
 }
 
@@ -115,6 +117,31 @@ export const SYSTEM_SUPPLIES: SystemSupplyDef[] = [
     costPts: 28,
     minDay: 2,
     category: 'talisman'
+  },
+  {
+    id: 'sys_extra_turn',
+    title: '兑换 · 镇煞延更符 ×1',
+    shortTitle: '镇煞延更符',
+    detail: '无尽专属：夜履约祭出，剩余回合 +1 且局面 −1（上限 2 张）',
+    effectTags: ['回合 +1', '局面 −1'],
+    icon: 'talisman',
+    costPts: 38,
+    minDay: 16,
+    endlessOnly: true,
+    category: 'talisman'
+  },
+  {
+    id: 'sys_merit_incense',
+    title: '供奉 · 永安功德香',
+    shortTitle: '永安功德香',
+    detail: '无尽专属：抹平 1 笔把柄、阴气 −3 并获 +150 功德分',
+    effectTags: ['阴气 −3', '把柄 −1', '功德 +150'],
+    icon: 'jade_censer',
+    costPts: 45,
+    costM: 35,
+    minDay: 16,
+    endlessOnly: true,
+    category: 'survival'
   }
 ];
 

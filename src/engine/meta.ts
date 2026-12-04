@@ -1,5 +1,6 @@
 import { CHARACTER_PROFILES } from '../data/characters';
-import type { GameState } from '../data/types';
+import { NIGHT_ORDERS } from '../data/night';
+import type { ActiveToken, GameState } from '../data/types';
 
 export const META_STORAGE_KEY = 'paperfire-v4-meta';
 
@@ -30,6 +31,9 @@ export interface MetaArchive {
   endingsUnlocked: EndingId[];
   runsCompleted: number;
   bestPts: number;
+  bestEndlessDay: number;
+  bestEndlessWaves: number;
+  bestEndlessScore: number;
 }
 
 export function createEmptyMetaArchive(): MetaArchive {
@@ -40,7 +44,10 @@ export function createEmptyMetaArchive(): MetaArchive {
     collectedTokenIds: [],
     endingsUnlocked: [],
     runsCompleted: 0,
-    bestPts: 0
+    bestPts: 0,
+    bestEndlessDay: 0,
+    bestEndlessWaves: 0,
+    bestEndlessScore: 0
   };
 }
 
@@ -99,7 +106,19 @@ export function loadMetaArchive(): MetaArchive {
           collectedTokenIds: sanitizeStringList(parsed.collectedTokenIds),
           endingsUnlocked: sanitizeEndings(parsed.endingsUnlocked),
           runsCompleted: typeof parsed.runsCompleted === 'number' && parsed.runsCompleted >= 0 ? Math.floor(parsed.runsCompleted) : 0,
-          bestPts: typeof parsed.bestPts === 'number' && parsed.bestPts >= 0 ? Math.floor(parsed.bestPts) : 0
+          bestPts: typeof parsed.bestPts === 'number' && parsed.bestPts >= 0 ? Math.floor(parsed.bestPts) : 0,
+          bestEndlessDay:
+            typeof parsed.bestEndlessDay === 'number' && parsed.bestEndlessDay >= 0
+              ? Math.floor(parsed.bestEndlessDay)
+              : 0,
+          bestEndlessWaves:
+            typeof parsed.bestEndlessWaves === 'number' && parsed.bestEndlessWaves >= 0
+              ? Math.floor(parsed.bestEndlessWaves)
+              : 0,
+          bestEndlessScore:
+            typeof parsed.bestEndlessScore === 'number' && parsed.bestEndlessScore >= 0
+              ? Math.floor(parsed.bestEndlessScore)
+              : 0
         };
       }
     }
@@ -115,6 +134,26 @@ export function saveMetaArchive(meta: MetaArchive): void {
   } catch {
     // ignore storage errors
   }
+}
+
+export function getTokenCatalog(): ActiveToken[] {
+  const map = new Map<string, ActiveToken>();
+  for (const order of Object.values(NIGHT_ORDERS)) {
+    if (order.tokenReward && !map.has(order.tokenReward.id)) {
+      map.set(order.tokenReward.id, { ...order.tokenReward });
+    }
+  }
+  return [...map.values()];
+}
+
+export function getTokenById(id: string | null | undefined): ActiveToken | undefined {
+  if (!id) return undefined;
+  return getTokenCatalog().find((t) => t.id === id);
+}
+
+export function getInheritableTokens(meta: MetaArchive = loadMetaArchive()): ActiveToken[] {
+  const owned = new Set(meta.collectedTokenIds);
+  return getTokenCatalog().filter((t) => owned.has(t.id));
 }
 
 export function clearMetaArchive(): void {
@@ -178,13 +217,32 @@ export function syncMetaFromState(state: GameState): MetaArchive {
     changed = true;
   }
 
+  if (state.endless && state.day >= 16) {
+    const completedWaves = Math.max(0, Math.floor((state.day - 15) / 5));
+    const score = Math.max(0, Math.floor(state.endlessScore ?? 0));
+    if (state.day > meta.bestEndlessDay) {
+      meta.bestEndlessDay = state.day;
+      changed = true;
+    }
+    if (completedWaves > meta.bestEndlessWaves) {
+      meta.bestEndlessWaves = completedWaves;
+      changed = true;
+    }
+    if (score > meta.bestEndlessScore) {
+      meta.bestEndlessScore = score;
+      changed = true;
+    }
+  }
+
   if (state.phase === 'end' && !state.metaRecordedEnd) {
     state.metaRecordedEnd = true;
-    const ending = evaluateEnding(state);
-    if (!meta.endingsUnlocked.includes(ending)) {
-      meta.endingsUnlocked.push(ending);
+    if (!state.endless) {
+      const ending = evaluateEnding(state);
+      if (!meta.endingsUnlocked.includes(ending)) {
+        meta.endingsUnlocked.push(ending);
+      }
+      meta.runsCompleted += 1;
     }
-    meta.runsCompleted += 1;
     meta.bestPts = Math.max(meta.bestPts, state.pts);
     changed = true;
   }

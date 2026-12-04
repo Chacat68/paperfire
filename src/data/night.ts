@@ -1,4 +1,9 @@
-import type { NightOrderDef } from './types';
+import type { EndlessEdictId, NightOrderDef } from './types';
+import {
+  getEndlessDayMeta,
+  getEndlessRegularNightOrderId,
+  getEndlessViralNightOrderId
+} from '../engine/endless';
 import { NIGHT_TRAP_ORDERS, getScheduledTrapOrder } from './nightTraps';
 import { POPULAR_NIGHT_ORDERS, getScheduledViralNightOrder } from './popularNightOrders';
 
@@ -151,18 +156,18 @@ export const NIGHT_ORDERS: Record<string, NightOrderDef> = {
     storyBeats: [
       {
         speaker: '纸马童',
-        cue: '纸马童贴着半开的木门站定，双颊两点朱砂在油灯下微微发亮，绝不越过门槛半步。',
-        line: '「掌柜，头一夜开夜账，先给你递桩规矩浅的。巷口有位赶夜路的无名客，脚程断了，急求一匹顺路白纸马。」'
+        cue: '矮小纸童贴着半开的木门站定，双颊两点朱砂在红灯影下微微发亮，规规矩矩停在门槛外半寸。',
+        line: '「新掌柜，头一夜翻开阴页，先由我替你引路。我在永安铺里送走了好几任掌柜，晓得头回守夜心慌——今夜给你递一桩规矩最浅的，巷口有位赶夜路的无名客，脚程断了，急求一匹顺路白纸马。」'
       },
       {
         speaker: '纸马童',
-        cue: '它把三角黄纸折单轻轻推到柜台边，指了指屋里靠墙的白纸马。',
-        line: '「不劳掌柜出铺子，就在这柜台里头把白纸马朝巷口摆正向，压稳穿堂阴风送出去便成。」'
+        cue: '它把折成三角的黄纸夜单轻轻推上柜台边，伸出纸指朝屋里靠墙的白纸马一指。',
+        line: '「正经夜单绝不劳掌柜迈出铺门半步。你只在双红灯界碑里头，把白纸马朝巷口摆正向，压稳穿堂阴风送出去便算两清。」'
       },
       {
         speaker: '纸马童',
-        cue: '纸马童压低声气，漆黑瞳孔定定望着你。',
-        line: '「只守一条：全程莫开口问他生前姓甚名谁。成单现结 36 现金与 18 点纸火赏——掌柜，这笔正经夜单你接不接？」'
+        cue: '纸马童压低声气，漆黑瞳孔定定望着你，语气里带着几分只有它才懂的善意提醒。',
+        line: '「只守一条铁忌：全程莫开口问来客生前姓甚名谁。成单现结 36 现金、18 点纸火赏，还送你一张我的引路人情卡——掌柜，这开张头一笔夜单，你接不接？」'
       }
     ],
     intelHintUnverified: '系统预报｜今晚有低危无名诡客讨要白纸马，只需在铺内摆正交差。',
@@ -852,7 +857,25 @@ export function getNightOrderById(id: string | null | undefined): NightOrderDef 
   return ALL_NIGHT_ORDERS[id];
 }
 
+export function getDayMeta(day: number): {
+  title: string;
+  weather: string;
+  yiDay: string;
+  yiNight: string;
+  dayLine: string;
+  nightLine: string;
+} {
+  if (day <= 15) {
+    return DAY_META[day] ?? DAY_META[1];
+  }
+  return getEndlessDayMeta(day);
+}
+
 export function getScheduledNightOrder(day: number, h: number): NightOrderDef {
+  if (day > 15) {
+    const id = getEndlessRegularNightOrderId(day);
+    return NIGHT_ORDERS[id] ?? NIGHT_ORDERS.n15_final_ledger;
+  }
   if (day === 1) return NIGHT_ORDERS.n1_alley_sendoff;
   if (day === 2) return NIGHT_ORDERS.n2_wu_plain;
   if (day === 3) return NIGHT_ORDERS.n3_third_lamp;
@@ -873,10 +896,35 @@ export function getScheduledNightOrder(day: number, h: number): NightOrderDef {
 /**
  * 生成今夜夜账单列表（正规诡异单 + 暗藏的诱杀诡异单 + 特定夜登门的「奇诡特邀」异闻奇客）。
  * 按单双/周期交错排位，不固定把陷阱放在第二个，让玩家必须听完角色讲述再判断！
+ * 无尽模式下若激活「双诡叩门」律令，会额外混入第 2 位诱杀诡（与首位不重样）。
  */
-export function buildTonightNightOrders(day: number, h: number): string[] {
+export function buildTonightNightOrders(
+  day: number,
+  h: number,
+  edicts: EndlessEdictId[] = []
+): string[] {
   const realOrder = getScheduledNightOrder(day, h);
-  const trapOrder = getScheduledTrapOrder(day);
+  const trapDay = day > 15 ? ((day - 1) % 15) + 1 : day;
+  const trapOrder = getScheduledTrapOrder(trapDay);
+
+  if (day > 15) {
+    const viralId = getEndlessViralNightOrderId(day);
+    const hasDoubleTrap = edicts.includes('double_trap');
+    const trapFirst = day % 2 === 0;
+    const base = trapFirst ? [trapOrder.id, realOrder.id] : [realOrder.id, trapOrder.id];
+
+    if (hasDoubleTrap) {
+      const secondTrapDay = ((trapDay + 5) % 15) + 1;
+      const secondTrap = getScheduledTrapOrder(secondTrapDay);
+      if (secondTrap.id !== trapOrder.id) {
+        base.push(secondTrap.id);
+      }
+    } else if (viralId && NIGHT_ORDERS[viralId]) {
+      base.push(viralId);
+    }
+    return base;
+  }
+
   const viralOrder = getScheduledViralNightOrder(day);
   const trapFirst = day === 2 || day === 4 || day === 6 || day === 9 || day === 12 || day === 14;
   const base = trapFirst ? [trapOrder.id, realOrder.id] : [realOrder.id, trapOrder.id];

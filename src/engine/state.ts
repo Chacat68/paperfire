@@ -1,18 +1,78 @@
 import { DAY_ORDERS } from '../data/orders';
 import { buildDailyQuests } from '../data/systemShop';
-import type { GameState, Phase, ScenarioId, SkillId, VisitRecord } from '../data/types';
-import { syncMetaFromState } from './meta';
+import type { GameState, Phase, RunDifficulty, ScenarioId, SkillId, VisitRecord } from '../data/types';
+import { formatEndlessEdictsSummary, getEndlessWave, isEndlessPeakDay, rollEndlessEdicts } from './endless';
+import { getTokenById, loadMetaArchive, saveMetaArchive, syncMetaFromState, type MetaArchive } from './meta';
 import { snapshotDayStart } from './systemEngine';
 
 export const STORAGE_KEY = 'paperfire-v4-run';
 export const LEGACY_STORAGE_KEY = 'paperfire-v3-run';
+export const ACTIVE_SLOT_KEY = 'paperfire-v4-active-slot';
 export const DAY_DURATION_SEC = 180; // 白天倒计时 03:00（卯时 06:00 → 酉时 18:00）
 export const NIGHT_DURATION_SEC = 150; // 夜晚倒计时 02:30（酉时 18:30 → 卯时 06:00）
+export const STRICT_DAY_DURATION_SEC = 144; // 加严模式白天倒计时 02:24
+export const STRICT_NIGHT_DURATION_SEC = 120; // 加严模式夜晚倒计时 02:00
 
-export function getPhaseDurationSec(phase: Phase): number {
-  if (phase === 'day') return DAY_DURATION_SEC;
-  if (phase === 'board' || phase === 'site') return NIGHT_DURATION_SEC;
-  return 0;
+export type SaveSlotId = 1 | 2 | 3;
+
+export interface CreateRunOptions {
+  difficulty?: RunDifficulty;
+  inheritedTokenId?: string;
+}
+
+export interface SaveSlotSummary {
+  slot: SaveSlotId;
+  empty: boolean;
+  day: number;
+  maxDay: number;
+  phase: Phase;
+  m: number;
+  pts: number;
+  difficulty: RunDifficulty;
+  endless: boolean;
+}
+
+export function getSlotStorageKey(slot: SaveSlotId): string {
+  return slot === 1 ? STORAGE_KEY : `${STORAGE_KEY}-slot${slot}`;
+}
+
+export function getActiveSaveSlot(): SaveSlotId {
+  try {
+    const raw = localStorage.getItem(ACTIVE_SLOT_KEY);
+    if (raw === '2') return 2;
+    if (raw === '3') return 3;
+  } catch {
+    // ignore storage errors
+  }
+  return 1;
+}
+
+export function setActiveSaveSlot(slot: SaveSlotId): void {
+  try {
+    localStorage.setItem(ACTIVE_SLOT_KEY, String(slot));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function getPhaseDurationSec(
+  phase: Phase,
+  difficulty: RunDifficulty = 'normal',
+  fogClock = false
+): number {
+  const strict = difficulty === 'strict';
+  const base =
+    phase === 'day'
+      ? strict
+        ? STRICT_DAY_DURATION_SEC
+        : DAY_DURATION_SEC
+      : phase === 'board' || phase === 'site'
+        ? strict
+          ? STRICT_NIGHT_DURATION_SEC
+          : NIGHT_DURATION_SEC
+        : 0;
+  if (base <= 0) return 0;
+  return fogClock ? Math.max(60, Math.floor(base * 0.85)) : base;
 }
 
 export const OUTCOME_LABELS: Record<string, string> = {
@@ -52,14 +112,73 @@ export function hasToken(state: GameState, tokenId: string): boolean {
   return state.tokens.some((t) => t.id === tokenId);
 }
 
-export function refreshDayOrders(state: GameState): void {
-  const fixed = DAY_ORDERS.filter((o) => o.fixedDay === state.day && !o.reliefOnly);
-  const pool = DAY_ORDERS.filter(
-    (o) => !o.fixedDay && !o.reliefOnly && state.day >= o.dayMin && state.day <= o.dayMax
-  ).sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0));
+function hashOrderForDay(orderId: string, day: number): number {
+  let h = day * 37 + 17;
+  for (let i = 0; i < orderId.length; i++) {
+    h = (h * 31 + orderId.charCodeAt(i)) % 997;
+  }
+  return h % 7;
+}
 
-  // 对齐设计稿 4.3 节：Ty 0–6 基础 2 单，Ty 7+ 升到 3 单；镇群传闻余波少 1 张普通单
-  const targetCount = Math.max(1, (state.ty >= 7 ? 3 : 2) - (state.rumor && state.day === 4 ? 1 : 0));
+export function refreshDayOrders(state: GameState): void {
+  const prevNonFixed = (state.todayOrders ?? []).filter((id) => {
+    const def = DAY_ORDERS.find((o) => o.id === id);
+    return Boolean(def && !def.fixedDay && !def.reliefOnly);
+  });
+  const recentQueue = [...(state.recentDayOrderIds ?? [])];
+  for (const id of prevNonFixed) {
+    const idx = recentQueue.indexOf(id);
+    if (idx !== -1) recentQueue.splice(idx, 1);
+    recentQueue.push(id);
+  }
+  // 保留最近 6 笔非固定来客，确保连续多日自然轮换
+  const trimmedRecent = recentQueue.slice(-6);
+  const completedHistory = state.completedDayHistory ?? {};
+
+  const ENDLESS_EXCLUDED_DAY_ORDERS = new Set([
+    'd1_chen_white',
+    'd1_ajie_prop',
+    'd2_wu_cleanse',
+    'd15_grand_closing'
+  ]);
+  const isEndlessDay = state.day > 15;
+  const fixed = isEndlessDay
+    ? []
+    : DAY_ORDERS.filter((o) => o.fixedDay === state.day && !o.reliefOnly);
+  const pool = DAY_ORDERS.filter((o) =>
+    isEndlessDay
+      ? !o.reliefOnly && !ENDLESS_EXCLUDED_DAY_ORDERS.has(o.id)
+      : !o.fixedDay && !o.reliefOnly && state.day >= o.dayMin && state.day <= o.dayMax
+  ).sort((a, b) => {
+    const score = (o: (typeof DAY_ORDERS)[number]): number => {
+      let s = (o.priority ?? 0) * 4;
+      // 刚在昨日出现过：重度冷却，避免连日刷同单
+      if (prevNonFixed.includes(o.id)) s -= 160;
+      else {
+        const recIdx = trimmedRecent.indexOf(o.id);
+        if (recIdx !== -1) s -= 45 + recIdx * 12;
+      }
+      // 近期已完成的单子降低优先级，让未做过的新街坊优先露面
+      const lastDoneDay = completedHistory[o.id];
+      if (typeof lastDoneDay === 'number') {
+        const gap = Math.max(0, state.day - lastDoneDay);
+        s -= gap <= 2 ? 120 : gap <= 4 ? 55 : 20;
+      }
+      // 刚刚解锁的当期单子加权优先亮相
+      if (!isEndlessDay && state.day === o.dayMin) s += 24;
+      // 无尽旬末大煞日优先抬升一笔高酬大单助备战
+      if (isEndlessDay && isEndlessPeakDay(state.day) && o.payBase >= 32) s += 32;
+      // 确定性日序微扰，保证单测可复现且多日不死板
+      s += hashOrderForDay(o.id, state.day);
+      return s;
+    };
+    return score(b) - score(a);
+  });
+
+  // 对齐设计稿 4.3 节：Ty 0–6 基础 2 单，Ty 7+（或无尽模式）升到 3 单；镇群传闻余波少 1 张普通单
+  const targetCount = isEndlessDay
+    ? 3
+    : Math.max(1, (state.ty >= 7 ? 3 : 2) - (state.rumor && state.day === 4 ? 1 : 0));
   const picked: string[] = [];
 
   for (const o of fixed) {
@@ -75,6 +194,8 @@ export function refreshDayOrders(state: GameState): void {
     picked.push('d4_relief_self');
   }
 
+  state.recentDayOrderIds = trimmedRecent;
+  state.completedDayHistory = completedHistory;
   state.todayOrders = picked;
   state.completedOrders = [];
   state.selectedOrderId = null;
@@ -82,12 +203,14 @@ export function refreshDayOrders(state: GameState): void {
   state.listenedOrderIds = [];
 }
 
-export function createRun(mode: ScenarioId = 'd1_full'): GameState {
+export function createRun(mode: ScenarioId = 'd1_full', options: CreateRunOptions = {}): GameState {
+  const difficulty: RunDifficulty = options.difficulty === 'strict' ? 'strict' : 'normal';
   const run: GameState = {
     day: 1,
     maxDay: 15,
+    difficulty,
     phase: 'day',
-    phaseRemainingSec: DAY_DURATION_SEC,
+    phaseRemainingSec: getPhaseDurationSec('day', difficulty),
     dayTab: 'orders',
     selectedOrderId: null,
     selectedNightOrderId: null,
@@ -120,17 +243,22 @@ export function createRun(mode: ScenarioId = 'd1_full'): GameState {
 
     todayOrders: [],
     completedOrders: [],
+    recentDayOrderIds: [],
+    completedDayHistory: {},
     todayNightOrders: [],
     rejectedNightOrderIds: [],
     usedProxyToday: false,
     streetSupplyUses: 0,
     streetIntelUses: 0,
+    incenseDealToday: false,
+    incenseRivalGrudge: false,
     washedHandleThisRun: false,
+    tutorialDismissed: mode !== 'd1_full',
 
     promiseWu: false,
     deposit: 0,
     informedDays: [],
-    items: { strip: 0, talisman: 0, wardDoll: 0 },
+    items: { strip: 0, talisman: 0, wardDoll: 0, extraTurnCharm: 0 },
     tokens: [],
     audit: false,
     rumor: false,
@@ -374,6 +502,79 @@ export function createRun(mode: ScenarioId = 'd1_full'): GameState {
       message: '【十五日终审】最后一日！办妥镇口大纸幡，静候今夜纸马童与阴差总清算。'
     });
     run.log.push('D15 · 铺面设施齐备，迎来穿越十五日最终大账清算。');
+  } else if (mode === 'd16_endless') {
+    const wave = getEndlessWave(16);
+    const edicts = rollEndlessEdicts(wave);
+    Object.assign(run, {
+      day: 16,
+      maxDay: 16,
+      endless: true,
+      endlessWave: wave,
+      endlessEdicts: edicts,
+      endlessScore: 0,
+      endlessRetired: false,
+      ap: 7,
+      apMax: 7,
+      m: difficulty === 'strict' ? 95 : 135,
+      s: difficulty === 'strict' ? 8 : 11,
+      c: 8,
+      h: 5,
+      f: 4,
+      ty: 10,
+      tn: 8,
+      pts: difficulty === 'strict' ? 56 : 82,
+      ration: difficulty === 'strict' ? 2 : 3,
+      upgrades: ['copper_bell', 'jade_censer', 'iron_bolt', 'tall_cabinet'],
+      unlockedTools: ['red_thread', 'bronze_mirror'],
+      learnedSkills: ['craft_nimble', 'sight_echo', 'ward_flame'],
+      diaryPageIds: ['diary_1', 'diary_2', 'diary_3', 'diary_4', 'diary_5'],
+      helper: { hired: true, name: '伙计小栓', nerve: 8 },
+      items: { strip: 0, talisman: 2, wardDoll: 1, extraTurnCharm: 1 },
+      favorCards: ['card_liu'],
+      tokens: [
+        { id: 'bronze_clasp', name: '旧账铜扣', desc: '五日稳局信物 · 夜单履约成功额外多收 10 现金' },
+        { id: 'crimson_knot', name: '合卺红绳结', desc: '顶格信物 · 夜履约结算额外多得 6 纸火点' }
+      ],
+      outcomes: {
+        1: 'success',
+        2: 'success',
+        3: 'success',
+        4: 'success',
+        5: 'success',
+        6: 'success',
+        7: 'success',
+        8: 'success',
+        9: 'success',
+        10: 'success',
+        11: 'success',
+        12: 'success',
+        13: 'success',
+        14: 'success',
+        15: 'success'
+      },
+      phaseRemainingSec: getPhaseDurationSec('day', difficulty, edicts.includes('fog_clock')),
+      message: `【无尽守铺 · 第 ${wave} 旬启幕】本旬冥墟律令：${formatEndlessEdictsSummary(edicts)}。每逢第 5 日大煞夜后可选择功成挂印或续守下一旬！`
+    });
+    run.log.push(`D16 · 开启无尽长夜守铺（第 ${wave} 旬 · 律令：${formatEndlessEdictsSummary(edicts)}）。`);
+  }
+
+  if (difficulty === 'strict' && mode === 'd1_full') {
+    run.m = 45;
+    run.s = 7;
+    run.pts = 16;
+    run.ration = 1;
+    run.h = 4;
+    run.message = '【加严守铺已开启】初始资粮收紧、时辰缩短 20%、高危夜局面 +1，但夜单纸火点赏金 +30%！';
+    run.log.push('D1 · 已开启【加严守铺】挑战模式，祝掌柜逢凶化吉。');
+  }
+
+  if (options.inheritedTokenId) {
+    const inherited = getTokenById(options.inheritedTokenId);
+    if (inherited && !run.tokens.some((t) => t.id === inherited.id)) {
+      run.inheritedTokenId = inherited.id;
+      run.tokens.push({ ...inherited });
+      run.log.push(`D${run.day} · 【二周目传家信物】开局携「${inherited.name}」入铺（${inherited.desc}）。`);
+    }
   }
 
   run.dailyQuests = buildDailyQuests(run.day);
@@ -382,89 +583,150 @@ export function createRun(mode: ScenarioId = 'd1_full'): GameState {
   return run;
 }
 
-function readSavedRaw(): string | null {
+function readSavedRaw(slot: SaveSlotId): string | null {
+  const key = getSlotStorageKey(slot);
   try {
-    const v4 = localStorage.getItem(STORAGE_KEY);
-    if (v4) return v4;
-    const legacyLocal = localStorage.getItem(LEGACY_STORAGE_KEY);
-    if (legacyLocal) return legacyLocal;
+    const raw = localStorage.getItem(key);
+    if (raw) return raw;
+    if (slot === 1) {
+      const legacyLocal = localStorage.getItem(LEGACY_STORAGE_KEY);
+      if (legacyLocal) return legacyLocal;
+    }
   } catch {
     // ignore localStorage errors
   }
-  try {
-    return sessionStorage.getItem(LEGACY_STORAGE_KEY);
-  } catch {
-    return null;
+  if (slot === 1) {
+    try {
+      return sessionStorage.getItem(LEGACY_STORAGE_KEY);
+    } catch {
+      return null;
+    }
   }
+  return null;
 }
 
-export function loadRun(): GameState {
+function parseSavedState(raw: string | null): GameState | null {
+  if (!raw) return null;
   try {
-    const raw = readSavedRaw();
-    if (raw) {
-      const parsed = JSON.parse(raw) as GameState;
-      const phases = new Set(['day', 'board', 'site', 'settle', 'end', 'bad_end']);
-      if (
-        parsed &&
-        typeof parsed.day === 'number' &&
-        parsed.day >= 1 &&
-        parsed.day <= 15 &&
-        phases.has(parsed.phase) &&
-        typeof parsed.pts === 'number' &&
-        typeof parsed.ration === 'number'
-      ) {
-        parsed.selectedNightOrderId ??= null;
-        parsed.dialogueStep ??= 0;
-        parsed.listenedOrderIds ??= [];
-        parsed.todayNightOrders ??= [];
-        parsed.rejectedNightOrderIds ??= [];
-        parsed.restNextNight ??= false;
-        parsed.settleChoreDone ??= false;
-        parsed.settleChosenId ??= null;
-        parsed.metCharacterIds ??= ['liu_tailor', 'helper_xiaoshuan', 'paper_boy'];
-        if (parsed.metCharacterIds.includes('elder_scholar')) {
-          parsed.metCharacterIds = parsed.metCharacterIds.filter((id) => id !== 'elder_scholar');
-          if (!parsed.metCharacterIds.includes('old_scholar')) {
-            parsed.metCharacterIds.push('old_scholar');
-          }
-        }
-        parsed.nightOrderHistory ??= {};
-        parsed.visitRecords ??= [];
-        parsed.scannedTrapDays ??= [];
-        parsed.forecastDays ??= [];
-        parsed.unlockedIntelIds ??= [];
-        parsed.diaryPageIds ??= [];
-        parsed.unlockedTools ??= [];
-        parsed.inspectedNightOrderIds ??= {};
-        parsed.nightToolUsesToday ??= 0;
-        parsed.claimedCodexMilestones ??= [];
-        parsed.learnedSkills ??= [];
-        parsed.skillUsesTonight ??= [];
-        parsed.craftOrderCounter ??= 0;
-        parsed.streetZone = parsed.streetZone === 'back' ? 'back' : 'front';
-        parsed.streetVisitedToday ??= [];
-        parsed.bookstoreVisitsTotal ??= 0;
-        const maxSec = getPhaseDurationSec(parsed.phase);
-        if (typeof parsed.phaseRemainingSec !== 'number' || !Number.isFinite(parsed.phaseRemainingSec)) {
-          parsed.phaseRemainingSec = maxSec;
-        } else {
-          parsed.phaseRemainingSec = Math.max(0, Math.min(maxSec, Math.floor(parsed.phaseRemainingSec)));
-        }
-        if ((parsed.dayTab as string) === 'shop') parsed.dayTab = 'orders';
-        return parsed;
+    const parsed = JSON.parse(raw) as GameState;
+    const phases = new Set(['day', 'board', 'site', 'settle', 'end', 'bad_end']);
+    const maxValidDay = parsed?.endless ? 999 : 15;
+    if (
+      parsed &&
+      typeof parsed.day === 'number' &&
+      parsed.day >= 1 &&
+      parsed.day <= maxValidDay &&
+      phases.has(parsed.phase) &&
+      typeof parsed.pts === 'number' &&
+      typeof parsed.ration === 'number'
+    ) {
+      parsed.difficulty = parsed.difficulty === 'strict' ? 'strict' : 'normal';
+      parsed.endless = Boolean(parsed.endless || parsed.day > 15);
+      if (parsed.endless) {
+        parsed.endlessWave ??= getEndlessWave(parsed.day);
+        parsed.endlessEdicts ??= rollEndlessEdicts(parsed.endlessWave);
+        parsed.endlessScore ??= 0;
+        parsed.maxDay = Math.max(parsed.maxDay ?? 16, parsed.day);
       }
+      parsed.items ??= { strip: 0, talisman: 0, wardDoll: 0, extraTurnCharm: 0 };
+      parsed.items.extraTurnCharm ??= 0;
+      parsed.selectedNightOrderId ??= null;
+      parsed.dialogueStep ??= 0;
+      parsed.listenedOrderIds ??= [];
+      parsed.todayNightOrders ??= [];
+      parsed.rejectedNightOrderIds ??= [];
+      parsed.recentDayOrderIds ??= [];
+      parsed.completedDayHistory ??= {};
+      parsed.tutorialDismissed ??= parsed.day > 1;
+      parsed.incenseDealToday ??= false;
+      parsed.incenseRivalGrudge ??= false;
+      parsed.restNextNight ??= false;
+      parsed.settleChoreDone ??= false;
+      parsed.settleChosenId ??= null;
+      parsed.metCharacterIds ??= ['liu_tailor', 'helper_xiaoshuan', 'paper_boy'];
+      if (parsed.metCharacterIds.includes('elder_scholar')) {
+        parsed.metCharacterIds = parsed.metCharacterIds.filter((id) => id !== 'elder_scholar');
+        if (!parsed.metCharacterIds.includes('old_scholar')) {
+          parsed.metCharacterIds.push('old_scholar');
+        }
+      }
+      parsed.nightOrderHistory ??= {};
+      parsed.visitRecords ??= [];
+      parsed.scannedTrapDays ??= [];
+      parsed.forecastDays ??= [];
+      parsed.unlockedIntelIds ??= [];
+      parsed.diaryPageIds ??= [];
+      parsed.unlockedTools ??= [];
+      parsed.inspectedNightOrderIds ??= {};
+      parsed.nightToolUsesToday ??= 0;
+      parsed.claimedCodexMilestones ??= [];
+      parsed.learnedSkills ??= [];
+      parsed.skillUsesTonight ??= [];
+      parsed.craftOrderCounter ??= 0;
+      parsed.streetZone = parsed.streetZone === 'back' ? 'back' : 'front';
+      parsed.streetVisitedToday ??= [];
+      parsed.bookstoreVisitsTotal ??= 0;
+      const maxSec = getPhaseDurationSec(
+        parsed.phase,
+        parsed.difficulty,
+        Boolean(parsed.endless && parsed.endlessEdicts?.includes('fog_clock'))
+      );
+      if (typeof parsed.phaseRemainingSec !== 'number' || !Number.isFinite(parsed.phaseRemainingSec)) {
+        parsed.phaseRemainingSec = maxSec;
+      } else {
+        parsed.phaseRemainingSec = Math.max(0, Math.min(maxSec, Math.floor(parsed.phaseRemainingSec)));
+      }
+      if ((parsed.dayTab as string) === 'shop') parsed.dayTab = 'orders';
+      return parsed;
     }
   } catch {
     // ignore storage errors
   }
+  return null;
+}
+
+export function loadRun(slot: SaveSlotId = getActiveSaveSlot()): GameState {
+  const parsed = parseSavedState(readSavedRaw(slot));
+  if (parsed) return parsed;
   return createRun('d1_full');
 }
 
-export function saveRun(state: GameState): void {
+export function listSaveSlots(): SaveSlotSummary[] {
+  const slots: SaveSlotId[] = [1, 2, 3];
+  return slots.map((slot) => {
+    const parsed = parseSavedState(readSavedRaw(slot));
+    if (!parsed) {
+      return {
+        slot,
+        empty: true,
+        day: 1,
+        maxDay: 15,
+        phase: 'day',
+        m: 0,
+        pts: 0,
+        difficulty: 'normal',
+        endless: false
+      };
+    }
+    return {
+      slot,
+      empty: false,
+      day: parsed.day,
+      maxDay: parsed.maxDay,
+      phase: parsed.phase,
+      m: parsed.m,
+      pts: parsed.pts,
+      difficulty: parsed.difficulty === 'strict' ? 'strict' : 'normal',
+      endless: Boolean(parsed.endless)
+    };
+  });
+}
+
+export function saveRun(state: GameState, slot: SaveSlotId = getActiveSaveSlot()): void {
   try {
     // 设计稿 2.5 节存档边界：夜履约现场内禁止检查点存档
     if (state.phase !== 'site') {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      localStorage.setItem(getSlotStorageKey(slot), JSON.stringify(state));
     }
     syncMetaFromState(state);
   } catch {
@@ -472,17 +734,94 @@ export function saveRun(state: GameState): void {
   }
 }
 
-export function clearSavedRun(): void {
+export function clearSavedRun(slot: SaveSlotId = getActiveSaveSlot()): void {
   try {
-    localStorage.removeItem(STORAGE_KEY);
-    localStorage.removeItem(LEGACY_STORAGE_KEY);
+    localStorage.removeItem(getSlotStorageKey(slot));
+    if (slot === 1) {
+      localStorage.removeItem(LEGACY_STORAGE_KEY);
+    }
   } catch {
     // ignore storage errors
   }
+  if (slot === 1) {
+    try {
+      sessionStorage.removeItem(STORAGE_KEY);
+      sessionStorage.removeItem(LEGACY_STORAGE_KEY);
+    } catch {
+      // ignore storage errors
+    }
+  }
+}
+
+const BACKUP_PREFIX = 'PAPERFIRE5:';
+
+function encodeUtf8Base64(input: string): string {
+  const bytes = new TextEncoder().encode(input);
+  let binary = '';
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary);
+}
+
+function decodeUtf8Base64(b64: string): string {
+  const binary = atob(b64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return new TextDecoder().decode(bytes);
+}
+
+export function exportBackupCode(state: GameState): string {
+  const payload = {
+    v: 5,
+    exportedAt: new Date().toISOString(),
+    run: state,
+    meta: loadMetaArchive()
+  };
+  return `${BACKUP_PREFIX}${encodeUtf8Base64(JSON.stringify(payload))}`;
+}
+
+export function importBackupCode(
+  rawCode: string,
+  slot: SaveSlotId = getActiveSaveSlot()
+): { ok: true; state: GameState } | { ok: false; error: string } {
+  const trimmed = rawCode.trim();
+  if (!trimmed) return { ok: false, error: '存档码为空，请先粘贴有效存档码。' };
   try {
-    sessionStorage.removeItem(STORAGE_KEY);
-    sessionStorage.removeItem(LEGACY_STORAGE_KEY);
+    const jsonText = trimmed.startsWith(BACKUP_PREFIX)
+      ? decodeUtf8Base64(trimmed.slice(BACKUP_PREFIX.length))
+      : trimmed;
+    const parsed = JSON.parse(jsonText) as { run?: GameState; meta?: Partial<MetaArchive> };
+    const candidate = parsed?.run ?? (parsed as unknown as GameState);
+    const validated = parseSavedState(JSON.stringify(candidate));
+    if (!validated) {
+      return { ok: false, error: '存档码内容校验未通过，请确认复制完整。' };
+    }
+    if (validated.phase === 'site') {
+      validated.phase = 'board';
+      validated.phaseRemainingSec = getPhaseDurationSec('board', validated.difficulty);
+    }
+    if (parsed?.meta && typeof parsed.meta === 'object') {
+      const currentMeta = loadMetaArchive();
+      const mergedMeta: MetaArchive = {
+        metCharacterIds: [...new Set([...currentMeta.metCharacterIds, ...(parsed.meta.metCharacterIds ?? [])])],
+        unlockedIntelIds: [...new Set([...currentMeta.unlockedIntelIds, ...(parsed.meta.unlockedIntelIds ?? [])])],
+        collectedDiaryIds: [...new Set([...currentMeta.collectedDiaryIds, ...(parsed.meta.collectedDiaryIds ?? [])])],
+        collectedTokenIds: [...new Set([...currentMeta.collectedTokenIds, ...(parsed.meta.collectedTokenIds ?? [])])],
+        endingsUnlocked: [...new Set([...currentMeta.endingsUnlocked, ...(parsed.meta.endingsUnlocked ?? [])])],
+        runsCompleted: Math.max(currentMeta.runsCompleted, Number(parsed.meta.runsCompleted ?? 0) || 0),
+        bestPts: Math.max(currentMeta.bestPts, Number(parsed.meta.bestPts ?? 0) || 0),
+        bestEndlessDay: Math.max(currentMeta.bestEndlessDay, Number(parsed.meta.bestEndlessDay ?? 0) || 0),
+        bestEndlessWaves: Math.max(currentMeta.bestEndlessWaves, Number(parsed.meta.bestEndlessWaves ?? 0) || 0),
+        bestEndlessScore: Math.max(currentMeta.bestEndlessScore, Number(parsed.meta.bestEndlessScore ?? 0) || 0)
+      };
+      saveMetaArchive(mergedMeta);
+    }
+    saveRun(validated, slot);
+    return { ok: true, state: validated };
   } catch {
-    // ignore storage errors
+    return { ok: false, error: '存档码解析失败，格式可能已损坏。' };
   }
 }

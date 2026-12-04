@@ -37,8 +37,14 @@ export function createRosterController(onFlipSound?: () => void): RosterControll
   const campEl = document.getElementById('roster-camp') as HTMLElement;
   const titleEl = document.getElementById('roster-subtitle') as HTMLElement;
   const traitsEl = document.getElementById('roster-traits') as HTMLElement;
+  const quoteEl = document.getElementById('roster-quote') as HTMLElement;
   const appearanceEl = document.getElementById('roster-appearance') as HTMLElement;
   const bioEl = document.getElementById('roster-bio') as HTMLElement;
+  const backgroundWrapEl = document.getElementById('roster-background-wrap') as HTMLElement;
+  const backgroundEl = document.getElementById('roster-background') as HTMLElement;
+  const rumorWrapEl = document.getElementById('roster-rumor-wrap') as HTMLElement;
+  const rumorLabelEl = document.getElementById('roster-rumor-label') as HTMLElement;
+  const rumorEl = document.getElementById('roster-rumor') as HTMLElement;
   const ruleLabelEl = document.getElementById('roster-rule-label') as HTMLElement;
   const ruleEl = document.getElementById('roster-rule') as HTMLElement;
   const metBadgeEl = document.getElementById('roster-met-badge') as HTMLElement;
@@ -203,6 +209,7 @@ export function createRosterController(onFlipSound?: () => void): RosterControll
   function renderDetail(profile: CharacterProfile) {
     const status = metStatus(profile);
     const met = status !== 'none';
+    if (detailEl) detailEl.scrollTop = 0;
     detailEl?.classList.toggle('is-unmet', !met);
     drawPortrait(profile, met);
 
@@ -223,8 +230,14 @@ export function createRosterController(onFlipSound?: () => void): RosterControll
           return span;
         })
       );
+      quoteEl.hidden = true;
+      quoteEl.textContent = '';
       appearanceEl.textContent = '浓雾遮目，未曾亲眼照面前无法辨清衣着与随身特征。';
       bioEl.textContent = '此人尚未登门或偶遇。继续经营铺面、巡游街巷或迎客入夜，照面后即可解封其完整人物小传。';
+      backgroundWrapEl.hidden = false;
+      backgroundEl.textContent = '前尘瓜葛隐于老镇旧账之中，照面后方可翻阅详情。';
+      rumorWrapEl.hidden = true;
+      rumorEl.textContent = '';
       ruleLabelEl.textContent =
         profile.camp === 'trap'
           ? '破绽与识破要点'
@@ -251,8 +264,35 @@ export function createRosterController(onFlipSound?: () => void): RosterControll
         return span;
       })
     );
+    if (profile.quote) {
+      quoteEl.hidden = false;
+      quoteEl.textContent = profile.quote;
+    } else {
+      quoteEl.hidden = true;
+      quoteEl.textContent = '';
+    }
     appearanceEl.textContent = profile.appearance;
     bioEl.textContent = profile.bio;
+    if (profile.background) {
+      backgroundWrapEl.hidden = false;
+      backgroundEl.textContent = profile.background;
+    } else {
+      backgroundWrapEl.hidden = true;
+      backgroundEl.textContent = '';
+    }
+    if (profile.rumor) {
+      rumorWrapEl.hidden = false;
+      rumorLabelEl.textContent =
+        profile.camp === 'trap'
+          ? '前任旧账警示'
+          : profile.camp === 'eerie'
+            ? '夜账暗评 · 旧掌柜眉批'
+            : '巷间耳语 · 街坊暗评';
+      rumorEl.textContent = profile.rumor;
+    } else {
+      rumorWrapEl.hidden = true;
+      rumorEl.textContent = '';
+    }
     ruleLabelEl.textContent =
       profile.camp === 'trap'
         ? '破绽与识破要点'

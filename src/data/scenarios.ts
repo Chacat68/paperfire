@@ -56,5 +56,10 @@ export const SCENARIOS: ScenarioDef[] = [
     id: 'd15_final',
     title: 'D15 十五日系统大账终审',
     detail: '直达最终清算夜，检验多分支终局与全铺面升级效果'
+  },
+  {
+    id: 'd16_endless',
+    title: 'D16+ 无尽守铺 · 长夜永安（体验直达）',
+    detail: '以满备老铺直入第 16 日无尽长夜，体验五日一旬潮汐、冥墟律令与逢五挂印结业'
   }
 ];

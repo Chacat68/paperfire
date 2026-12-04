@@ -313,7 +313,9 @@ export function renderStage(
   const badgeRightText = inSite
     ? `可用 ${availableMoves.length} · 锁定 ${lockedMoves.length}`
     : isOutcomePhase
-      ? `第 ${state.day}/${state.maxDay} 日`
+      ? state.endless
+        ? `无尽 · 第 ${state.day} 日`
+        : `第 ${state.day}/${state.maxDay} 日`
       : '';
 
   stageEl.innerHTML = `<div class="deck-shell">

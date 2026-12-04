@@ -1,11 +1,13 @@
 import { getScheduledNightOrder } from '../data/night';
 import type { ActionOption, GameState } from '../data/types';
-import { dawn } from './nightLoop';
+import { getEndlessWave, isEndlessPeakDay } from './endless';
+import { dawn, retireEndlessRun } from './nightLoop';
 import { hasSkill, hasToken, note } from './state';
 import { syncAndClaimDailyQuests } from './systemEngine';
+import { getWeatherEffect } from './weather';
 
 export function buildSettleShopMoves(state: GameState): ActionOption[] {
-  const isLast = state.day >= state.maxDay;
+  const isLast = !state.endless && state.day >= state.maxDay;
   if (isLast) {
     return [
       {
@@ -34,7 +36,8 @@ export function buildSettleShopMoves(state: GameState): ActionOption[] {
 
   const hasWardHeart = hasSkill(state, 'ward_heart');
   const hasWardBadge = hasToken(state, 'ward_badge');
-  const cleanGain = hasWardBadge ? 3 : 2;
+  const weather = getWeatherEffect(state.day);
+  const cleanGain = 2 + (hasWardBadge ? 1 : 0) + weather.cleanShopBonusC;
   const cleanYinDrop = hasWardHeart ? 2 : 1;
   const uneasyReady = state.uneasy && state.uneasyCleanDays >= 1;
 
@@ -46,7 +49,7 @@ export function buildSettleShopMoves(state: GameState): ActionOption[] {
         ? `【消煞就绪】纸料 −1 · 洁净 +${cleanGain} · 阴气 −${cleanYinDrop} · 立即清除「不对劲」`
         : state.uneasy
           ? `纸料 −1 · 洁净 +${cleanGain} · 阴气 −${cleanYinDrop}（消煞进度 0/1：需先稳过一晚常规夜或城隍堂上香）`
-          : `纸料 −1 · 洁净 +${cleanGain}${hasWardBadge ? '(通行牌+1)' : ''} · 阴气 −${cleanYinDrop}`,
+          : `纸料 −1 · 洁净 +${cleanGain}${hasWardBadge ? '(通行牌+1)' : ''}${weather.cleanShopBonusC ? `(天象+${weather.cleanShopBonusC})` : ''} · 阴气 −${cleanYinDrop}`,
       presentation: 'card',
       card: {
         kind: 'shop_chore',
@@ -234,7 +237,8 @@ export function buildSettleShopMoves(state: GameState): ActionOption[] {
   }
 
   // 高阴气或传闻时：预约明晚闭门歇铺
-  const nextNightPreview = getScheduledNightOrder(Math.min(state.maxDay, state.day + 1), state.h);
+  const nextDayTarget = state.endless ? state.day + 1 : Math.min(state.maxDay, state.day + 1);
+  const nextNightPreview = getScheduledNightOrder(nextDayTarget, state.h);
   if (!nextNightPreview.peak && (state.h >= 10 || state.rumor)) {
     moves.push({
       id: 'settle_plan_rest',
@@ -261,9 +265,24 @@ export function buildSettleShopMoves(state: GameState): ActionOption[] {
     });
   }
 
+  const canRetireEndless = Boolean(
+    state.endless && isEndlessPeakDay(state.day) && state.outcomes[state.day] === 'success'
+  );
+  if (canRetireEndless) {
+    const wave = state.endlessWave ?? getEndlessWave(state.day);
+    moves.push({
+      id: 'retire_endless',
+      title: `功成挂印 · 第 ${wave} 旬体面结业`,
+      detail: `见好就收 · 以第 ${state.day} 日战绩封存永安无尽总账`,
+      presentation: 'control',
+      danger: `确定于无尽第 ${wave} 旬（第 ${state.day} 日）功成挂印、体面合账结业吗？将生成专属《永安无尽守铺总账》并记录跨周目荣誉。`,
+      run: () => retireEndlessRun(state)
+    });
+  }
+
   moves.push({
     id: 'dawn',
-    title: '迎接明日天明',
+    title: canRetireEndless ? '续守下一旬 · 迎接天明' : '迎接明日天明',
     detail: done ? '核验今日存活 · 结算口粮' : '请先在左侧选定 1 项铺务决策',
     primary: done,
     presentation: 'control',

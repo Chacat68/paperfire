@@ -6,87 +6,327 @@ import {
   drawInkWashBlot,
   drawRedSeal,
   drawRepublicanFrameCorners,
-  drawVerticalCalligraphy,
   dryBrushLine,
-  inkLine,
-  inkPoly,
-  inkRect,
   type ComicPatterns
 } from '../scene/comic2d/textures';
 import type { SfxEngine } from './audio';
 
+type PanelStyle = 'narrator' | 'system' | 'boy';
+
+interface ComicPanelSpec {
+  x: number;
+  y: number;
+  width: number;
+  style: PanelStyle;
+  speaker?: string;
+  sealChar?: string;
+  text: string;
+  /** Optional subtle preamble (e.g. stage action) rendered above spoken quote */
+  leadText?: string;
+  /** Optional comic speech-bubble tail tip (canvas coordinates) */
+  tailTo?: [number, number];
+  /** Optional cinnabar ink thread connecting a system plaque to a focal point */
+  threadTo?: [number, number];
+  /** Delay in seconds for sequential comic reading entrance */
+  delay: number;
+}
+
+interface ComicSfxSpec {
+  text: string;
+  x: number;
+  y: number;
+  size: number;
+  tint: 'bone' | 'crimson' | 'jade';
+  tilt: number;
+}
+
 interface PrologueBeat {
+  id: string;
+  seal: string;
   chapter: string;
   title: string;
+  imageSrc: string;
   speaker: string;
-  speakerKind: 'narrator' | 'system' | 'boy';
   lines: string[];
   sfx: 'omen' | 'gust' | 'reward' | 'knock' | 'stamp';
   buttonText: string;
+  titlePos: [number, number];
+  panels: ComicPanelSpec[];
+  comicSfx: ComicSfxSpec[];
 }
 
 const PROLOGUE_BEATS: PrologueBeat[] = [
   {
+    id: 'beat-1',
+    seal: '壹',
     chapter: '序幕 · 其一',
     title: '凌晨两点半 · 误入冥墟',
+    imageSrc: './prologue/beat-1.jpg',
     speaker: '旁白',
-    speakerKind: 'narrator',
     lines: [
       '凌晨两点半，你在租屋里点开那份来路不明的中式怪谈试玩包，进度条卡在 99% 时，屏幕骤然漆黑。',
       '再睁开眼，冷雾灌满鼻腔，耳边只剩满屋白纸互相摩擦的沙沙声——你站在一间建在冥墟与人间缝口上的老铺里，门楣匾额赫然写着「永安纸扎铺」。'
     ],
     sfx: 'omen',
-    buttonText: '睁眼打量铺内'
+    buttonText: '睁眼打量铺内',
+    titlePos: [22, 18],
+    panels: [
+      {
+        x: 22,
+        y: 60,
+        width: 416,
+        style: 'narrator',
+        text: '凌晨两点半，你在租屋里点开那份来路不明的中式怪谈试玩包，进度条卡在 99% 时，屏幕骤然漆黑。',
+        delay: 0.08
+      },
+      {
+        x: 492,
+        y: 412,
+        width: 446,
+        style: 'narrator',
+        text: '再睁开眼，冷雾灌满鼻腔，耳边只剩满屋白纸互相摩擦的沙沙声——你站在一间建在冥墟与人间缝口上的老铺里，门楣匾额赫然写着「永安纸扎铺」。',
+        delay: 0.28
+      }
+    ],
+    comicSfx: [
+      { text: '滋啦…', x: 458, y: 150, size: 20, tint: 'crimson', tilt: 0.08 },
+      { text: '沙沙…', x: 912, y: 210, size: 19, tint: 'bone', tilt: -0.06 }
+    ]
   },
   {
+    id: 'beat-2',
+    seal: '贰',
     chapter: '序幕 · 其二',
     title: '失踪旧主 · 静坐纸人',
+    imageSrc: './prologue/beat-2.jpg',
     speaker: '旁白',
-    speakerKind: 'narrator',
     lines: [
       '前任老板据传十日前一夜蒸发，铺里只剩满架惨白纸马、两盏刻着「纸」「火」的红灯笼，以及柜角老竹凳上一尊不眨眼的红袍纸人——它似乎正顺着灯影悄悄望着你。',
       '你刚想推门逃离，窗外掠过一道长衫黑影，脑海里同时炸响一声冰冷的铜钟轻鸣——'
     ],
     sfx: 'gust',
-    buttonText: '听清脑海中的声音'
+    buttonText: '听清脑海中的声音',
+    titlePos: [22, 18],
+    panels: [
+      {
+        x: 22,
+        y: 60,
+        width: 238,
+        style: 'narrator',
+        text: '前任老板据传十日前一夜蒸发，铺里只剩满架惨白纸马、两盏刻着「纸」「火」的红灯笼，以及柜角老竹凳上一尊不眨眼的红袍纸人——它似乎正顺着灯影悄悄望着你。',
+        delay: 0.08
+      },
+      {
+        x: 520,
+        y: 438,
+        width: 418,
+        style: 'narrator',
+        text: '你刚想推门逃离，窗外掠过一道长衫黑影，脑海里同时炸响一声冰冷的铜钟轻鸣——',
+        delay: 0.28
+      }
+    ],
+    comicSfx: [{ text: '铛…', x: 236, y: 274, size: 22, tint: 'crimson', tilt: -0.08 }]
   },
   {
+    id: 'beat-3',
+    seal: '叁',
     chapter: '序幕 · 其三',
     title: '纸火经营系统 · 承认度绑定',
+    imageSrc: './prologue/beat-3.jpg',
     speaker: '纸火经营系统',
-    speakerKind: 'system',
     lines: [
       '「宿主已接入永安纸扎铺，初始【系统承认度：12%】。本镇已被冥墟规则接管，唯有守在双红灯与平安烛界碑之内、充当【新任掌柜】方能避过子时百鬼。」',
       '「每日天亮须消耗 1 份【生存口粮（阳气锚定剂）】，镇上买不到它，唯有经营纸扎铺赚取【纸火点】向本系统兑换。」'
     ],
     sfx: 'reward',
-    buttonText: '翻看《永安店规》'
+    buttonText: '翻看《永安店规》',
+    titlePos: [22, 18],
+    panels: [
+      {
+        x: 22,
+        y: 112,
+        width: 252,
+        style: 'system',
+        speaker: '纸火经营系统 · 法则壹',
+        sealChar: '契',
+        text: '「宿主已接入永安纸扎铺，初始【系统承认度：12%】。本镇已被冥墟规则接管，唯有守在双红灯与平安烛界碑之内、充当【新任掌柜】方能避过子时百鬼。」',
+        threadTo: [338, 260],
+        delay: 0.14
+      },
+      {
+        x: 686,
+        y: 162,
+        width: 252,
+        style: 'system',
+        speaker: '纸火经营系统 · 法则贰',
+        sealChar: '粮',
+        text: '「每日天亮须消耗 1 份【生存口粮（阳气锚定剂）】，镇上买不到它，唯有经营纸扎铺赚取【纸火点】向本系统兑换。」',
+        threadTo: [622, 264],
+        delay: 0.34
+      }
+    ],
+    comicSfx: [{ text: '叮…', x: 642, y: 74, size: 21, tint: 'crimson', tilt: 0.06 }]
   },
   {
+    id: 'beat-4',
+    seal: '肆',
     chapter: '序幕 · 其四',
     title: '阳页与阴页 · 昼迎活人，夜待诡异',
+    imageSrc: './prologue/beat-4.jpg',
     speaker: '纸火经营系统 · 纸马童',
-    speakerKind: 'boy',
     lines: [
       '「白昼开门满足【活人】红白纸扎攒现金纸料、逛老街打听禁忌；入夜落锁翻开阴页，凭《永安店规》与民俗法器辨明真假诡客，切记莫被诱杀诡骗出铺门！」',
       '柜台暗处，矮小纸童推来一支沾满朱砂的毛笔，极轻地压低了声音：「新掌柜，柜角暗格里还藏着前任老板留下的五篇残页……别让那东西的承认度走到 100%。」'
     ],
     sfx: 'knock',
-    buttonText: '接过朱砂笔'
+    buttonText: '接过朱砂笔',
+    titlePos: [22, 16],
+    panels: [
+      {
+        x: 22,
+        y: 56,
+        width: 422,
+        style: 'system',
+        speaker: '纸火经营系统 · 店规',
+        sealChar: '规',
+        text: '「白昼开门满足【活人】红白纸扎攒现金纸料、逛老街打听禁忌；入夜落锁翻开阴页，凭《永安店规》与民俗法器辨明真假诡客，切记莫被诱杀诡骗出铺门！」',
+        delay: 0.08
+      },
+      {
+        x: 22,
+        y: 404,
+        width: 432,
+        style: 'boy',
+        speaker: '纸马童 · 压低声音',
+        leadText: '柜台暗处，矮小纸童推来一支沾满朱砂的毛笔，极轻地压低了声音：',
+        text: '「新掌柜，柜角暗格里还藏着前任老板留下的五篇残页……别让那东西的承认度走到 100%。」',
+        tailTo: [564, 428],
+        delay: 0.3
+      }
+    ],
+    comicSfx: [{ text: '叩…', x: 916, y: 66, size: 20, tint: 'crimson', tilt: -0.07 }]
   },
   {
+    id: 'beat-5',
+    seal: '伍',
     chapter: '序幕 · 其五',
     title: '十五日契约 · 落印开张',
+    imageSrc: './prologue/beat-5.jpg',
     speaker: '纸火经营系统',
-    speakerKind: 'system',
     lines: [
       '朱砂印落定在日账扉页，门楣「纸」「火」双红灯与柜台平安蜡烛渐次转暖，窗外浓雾退作晨光。',
       '「十五日守铺周期现已开启。守住四条店规、压稳阴气、按 S 可随时打开纸火系统换粮、研习技能或查访前任日记——祝你在永安镇，活到终审。」'
     ],
     sfx: 'stamp',
-    buttonText: '落印开铺 · 开始第 1 日营业'
+    buttonText: '落印开铺 · 开始第 1 日营业',
+    titlePos: [22, 16],
+    panels: [
+      {
+        x: 22,
+        y: 56,
+        width: 404,
+        style: 'narrator',
+        text: '朱砂印落定在日账扉页，门楣「纸」「火」双红灯与柜台平安蜡烛渐次转暖，窗外浓雾退作晨光。',
+        delay: 0.08
+      },
+      {
+        x: 580,
+        y: 382,
+        width: 358,
+        style: 'system',
+        speaker: '纸火经营系统 · 契成',
+        sealChar: '開',
+        text: '「十五日守铺周期现已开启。守住四条店规、压稳阴气、按 S 可随时打开纸火系统换粮、研习技能或查访前任日记——祝你在永安镇，活到终审。」',
+        delay: 0.28
+      }
+    ],
+    comicSfx: [{ text: '落印！', x: 904, y: 76, size: 21, tint: 'crimson', tilt: 0.05 }]
   }
 ];
+
+const CANVAS_W = 960;
+const CANVAS_H = 540;
+const SERIF_FONT = '"Songti SC","STSong","Noto Serif CJK SC",SimSun,serif';
+const NO_LINE_START = new Set('，。、：；！？…」】》）—·.,:;!?');
+
+interface StyledChar {
+  ch: string;
+  accent: boolean;
+}
+
+const HIGHLIGHT_RE = /(【[^】]+】|《[^》]+》|「(?:永安纸扎铺|纸|火)」|99%|100%|12%|按 S)/g;
+
+function tokenizeRichText(text: string): StyledChar[] {
+  const out: StyledChar[] = [];
+  let last = 0;
+  HIGHLIGHT_RE.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = HIGHLIGHT_RE.exec(text)) !== null) {
+    if (match.index > last) {
+      for (const ch of text.slice(last, match.index)) out.push({ ch, accent: false });
+    }
+    for (const ch of match[0]) out.push({ ch, accent: true });
+    last = match.index + match[0].length;
+  }
+  if (last < text.length) {
+    for (const ch of text.slice(last)) out.push({ ch, accent: false });
+  }
+  return out;
+}
+
+function layoutStyledLines(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number
+): StyledChar[][] {
+  const chars = tokenizeRichText(text);
+  // Group atomic pairs like —— and …… and closing quote clusters like 。」 so they never split across lines
+  const units: StyledChar[][] = [];
+  for (let i = 0; i < chars.length; i++) {
+    const cur = chars[i];
+    const next = chars[i + 1];
+    if (next && ((cur.ch === '—' && next.ch === '—') || (cur.ch === '…' && next.ch === '…'))) {
+      units.push([cur, next]);
+      i++;
+    } else if (next && (cur.ch === '。' || cur.ch === '！' || cur.ch === '？') && next.ch === '」') {
+      units.push([cur, next]);
+      i++;
+    } else {
+      units.push([cur]);
+    }
+  }
+
+  const lines: StyledChar[][] = [];
+  let current: StyledChar[] = [];
+  let lineWidth = 0;
+
+  for (const unit of units) {
+    const w = unit.reduce((sum, c) => sum + ctx.measureText(c.ch).width, 0);
+    const firstCh = unit[0].ch;
+    if (current.length > 0 && lineWidth + w > maxWidth) {
+      if (NO_LINE_START.has(firstCh) && lineWidth + w <= maxWidth + 20) {
+        current.push(...unit);
+        lines.push(current);
+        current = [];
+        lineWidth = 0;
+        continue;
+      }
+      lines.push(current);
+      current = [...unit];
+      lineWidth = w;
+    } else {
+      current.push(...unit);
+      lineWidth += w;
+    }
+  }
+  if (current.length > 0) lines.push(current);
+  return lines;
+}
+
+function easeOutCubic(v: number): number {
+  const c = Math.max(0, Math.min(1, v));
+  return 1 - (1 - c) ** 3;
+}
 
 export interface PrologueController {
   play(onComplete: () => void): void;
@@ -96,17 +336,27 @@ export interface PrologueController {
 export function createPrologueController(sfx: SfxEngine): PrologueController {
   const overlay = document.getElementById('prologue-stage') as HTMLElement;
   const canvas = document.getElementById('prologue-canvas') as HTMLCanvasElement;
-  const chapterEl = document.getElementById('prologue-chapter') as HTMLElement;
   const titleEl = document.getElementById('prologue-title') as HTMLElement;
-  const speakerEl = document.getElementById('prologue-speaker') as HTMLElement;
-  const textEl = document.getElementById('prologue-text') as HTMLElement;
+  const a11yEl = document.getElementById('prologue-a11y') as HTMLElement;
   const dotsEl = document.getElementById('prologue-dots') as HTMLElement;
+  const prevBtn = document.getElementById('prologue-prev') as HTMLButtonElement;
   const nextBtn = document.getElementById('prologue-next') as HTMLButtonElement;
   const skipBtn = document.getElementById('prologue-skip') as HTMLButtonElement;
 
   const ctx = canvas.getContext('2d')!;
   const patterns = createComicPatterns(ctx);
   const paperPattern = ctx.createPattern(patterns.paperTile, 'repeat');
+
+  // Preload all 5 bespoke comic illustrations
+  const beatImages: HTMLImageElement[] = PROLOGUE_BEATS.map((beat) => {
+    const img = new Image();
+    img.decoding = 'async';
+    img.addEventListener('load', () => {
+      if (open) drawScene(performance.now());
+    });
+    img.src = beat.imageSrc;
+    return img;
+  });
 
   let open = false;
   let beatIdx = 0;
@@ -117,7 +367,12 @@ export function createPrologueController(sfx: SfxEngine): PrologueController {
 
   function renderDots() {
     dotsEl.innerHTML = PROLOGUE_BEATS.map(
-      (_, i) => `<i class="p-dot${i === beatIdx ? ' active' : i < beatIdx ? ' done' : ''}"></i>`
+      (b, i) =>
+        `<button type="button" class="p-dot-btn" data-beat="${i}" role="tab" aria-selected="${
+          i === beatIdx ? 'true' : 'false'
+        }" aria-label="${b.chapter}：${b.title}" title="${b.chapter} · ${b.title}"><i class="p-dot${
+          i === beatIdx ? ' active' : i < beatIdx ? ' done' : ''
+        }"></i></button>`
     ).join('');
   }
 
@@ -125,15 +380,12 @@ export function createPrologueController(sfx: SfxEngine): PrologueController {
     beatIdx = idx;
     beatStart = performance.now();
     const beat = PROLOGUE_BEATS[idx];
-    chapterEl.textContent = beat.chapter;
-    titleEl.textContent = beat.title;
-    speakerEl.textContent = beat.speaker;
-    speakerEl.dataset.kind = beat.speakerKind;
-    textEl.innerHTML = beat.lines.map((l) => `<p>${l}</p>`).join('');
+    titleEl.textContent = `${beat.chapter} · ${beat.title}`;
+    a11yEl.textContent = `${beat.speaker}：${beat.lines.join(' ')}`;
+    prevBtn.hidden = idx === 0;
     nextBtn.textContent = beat.buttonText;
     renderDots();
 
-    // Play subtle atmosphere cue for each beat
     if (beat.sfx === 'omen') sfx.omen();
     else if (beat.sfx === 'gust') sfx.gust();
     else if (beat.sfx === 'reward') sfx.reward();
@@ -164,10 +416,26 @@ export function createPrologueController(sfx: SfxEngine): PrologueController {
     }
   }
 
+  function goPrev() {
+    if (!open || beatIdx <= 0) return;
+    applyBeat(beatIdx - 1);
+  }
+
   nextBtn.addEventListener('click', advance);
+  prevBtn.addEventListener('click', goPrev);
+  canvas.addEventListener('click', advance);
   skipBtn.addEventListener('click', () => {
     sfx.paper();
     closePrologue();
+  });
+
+  dotsEl.addEventListener('click', (event) => {
+    const btn = (event.target as HTMLElement).closest<HTMLButtonElement>('.p-dot-btn');
+    if (!btn) return;
+    const targetIdx = Number(btn.dataset.beat);
+    if (!Number.isNaN(targetIdx) && targetIdx >= 0 && targetIdx < PROLOGUE_BEATS.length && targetIdx !== beatIdx) {
+      applyBeat(targetIdx);
+    }
   });
 
   document.addEventListener('keydown', (event) => {
@@ -176,55 +444,129 @@ export function createPrologueController(sfx: SfxEngine): PrologueController {
       event.preventDefault();
       sfx.paper();
       closePrologue();
+    } else if (event.key === 'ArrowLeft') {
+      event.preventDefault();
+      goPrev();
     } else if (event.key === ' ' || event.key === 'Enter' || event.key === 'ArrowRight') {
       event.preventDefault();
       advance();
     }
   });
 
-  /** Renders custom monochrome ink-wash + cinnabar comic panel art for each of the 5 prologue beats */
+  /** Draws bespoke illustrated comic scene with all dialogue, narration & SFX inked inside the frame */
   function drawScene(now: number) {
-    const W = 960;
-    const H = 400;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    if (canvas.width !== W * dpr || canvas.height !== H * dpr) {
-      canvas.width = W * dpr;
-      canvas.height = H * dpr;
+    if (canvas.width !== CANVAS_W * dpr || canvas.height !== CANVAS_H * dpr) {
+      canvas.width = CANVAS_W * dpr;
+      canvas.height = CANVAS_H * dpr;
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    const t = reducedMotion.matches ? 1.2 : (now - beatStart) * 0.001;
-    const fadeIn = Math.min(1, t * 4.5);
+    const beat = PROLOGUE_BEATS[beatIdx];
+    const img = beatImages[beatIdx];
+    const t = reducedMotion.matches ? 2.4 : Math.max(0, (now - beatStart) * 0.001);
+    const fadeIn = easeOutCubic(t / 0.34);
 
-    ctx.fillStyle = '#0e0f10';
-    ctx.fillRect(0, 0, W, H);
+    // 1. Base sumi ink backdrop
+    ctx.fillStyle = '#0c0d0e';
+    ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
 
+    // 2. Bespoke per-beat illustration with subtle slow Ken Burns breathing
     ctx.save();
-    ctx.globalAlpha = 0.65 + fadeIn * 0.35;
+    ctx.globalAlpha = 0.25 + fadeIn * 0.75;
+    if (img && img.complete && img.naturalWidth > 0) {
+      const zoom = reducedMotion.matches ? 1.0 : 1.0 + Math.min(0.022, t * 0.0022);
+      const dw = CANVAS_W * zoom;
+      const dh = CANVAS_H * zoom;
+      const dx = (CANVAS_W - dw) * 0.5;
+      const dy = (CANVAS_H - dh) * 0.5;
+      ctx.drawImage(img, dx, dy, dw, dh);
+    } else {
+      drawLoadingFallback(ctx, CANVAS_W, CANVAS_H, beat, patterns);
+    }
 
-    if (beatIdx === 0) drawBeat1ScreenTransmigrate(ctx, W, H, t, patterns);
-    else if (beatIdx === 1) drawBeat2AwakenInShop(ctx, W, H, t, patterns);
-    else if (beatIdx === 2) drawBeat3SystemBind(ctx, W, H, t, patterns);
-    else if (beatIdx === 3) drawBeat4DayLivingNightEerie(ctx, W, H, t, patterns);
-    else drawBeat5ContractStamp(ctx, W, H, t, patterns);
-
+    // 3. Restrained per-beat living atmospheric lighting (enhances artwork without obscuring it)
+    drawBeatAtmosphere(ctx, beatIdx, t);
     ctx.restore();
 
-    // Xuan paper grain & Republican double-line ink panel frame
+    // 4. Subtle edge vignette so frame border feels deeply grounded
+    const vig = ctx.createRadialGradient(
+      CANVAS_W * 0.5,
+      CANVAS_H * 0.48,
+      CANVAS_W * 0.34,
+      CANVAS_W * 0.5,
+      CANVAS_H * 0.5,
+      CANVAS_W * 0.68
+    );
+    vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
+    vig.addColorStop(1, 'rgba(8, 7, 7, 0.42)');
+    ctx.fillStyle = vig;
+    ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+
+    // 5. In-frame vertical dry-brush comic SFX
+    const sfxAlpha = easeOutCubic((t - 0.14) / 0.32);
+    for (const item of beat.comicSfx) {
+      drawComicSfx(ctx, item.text, item.x, item.y, item.size, sfxAlpha * 0.86, item.tint, item.tilt);
+    }
+
+    // 6. In-frame Chapter & Title Cartouche
+    const titleAlpha = easeOutCubic((t - 0.04) / 0.28);
+    drawTitleCartouche(ctx, beat.titlePos[0], beat.titlePos[1], beat.seal, beat.chapter, beat.title, titleAlpha);
+
+    // 6b. Beat 3 signature: Chinese eerie web-novel floating System Host HUD (【叮】冥契宿主面板)
+    if (beatIdx === 2) {
+      const hudProgress = easeOutCubic((t - 0.06) / 0.3);
+      if (hudProgress > 0.01) {
+        drawBeat3WebNovelSystemHud(ctx, 672, 18, 266, 128, hudProgress, t);
+      }
+    }
+
+    // 7. In-frame Comic Narration Plaques, System Talisman Boxes & Paper Boy Speech Bubbles
+    for (const panel of beat.panels) {
+      const progress = easeOutCubic((t - panel.delay) / 0.32);
+      if (progress <= 0.01) continue;
+      drawComicDialoguePanel(ctx, panel, progress, paperPattern);
+    }
+
+    // 8. Subtle Xuan paper grain & Republican-era lianhuanhua double ink border
     if (paperPattern) {
       ctx.save();
-      ctx.globalAlpha = 0.55;
+      ctx.globalAlpha = 0.22;
       ctx.fillStyle = paperPattern;
-      ctx.fillRect(0, 0, W, H);
+      ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
       ctx.restore();
     }
     ctx.strokeStyle = INK;
-    ctx.lineWidth = 4;
-    ctx.strokeRect(4, 4, W - 8, H - 8);
-    ctx.strokeStyle = 'rgba(232, 224, 206, 0.24)';
-    ctx.lineWidth = 1.2;
-    ctx.strokeRect(10, 10, W - 20, H - 20);
-    drawRepublicanFrameCorners(ctx, W, H, 'rgba(206, 52, 40, 0.55)');
+    ctx.lineWidth = 5;
+    ctx.strokeRect(2.5, 2.5, CANVAS_W - 5, CANVAS_H - 5);
+    ctx.strokeStyle = 'rgba(232, 222, 200, 0.28)';
+    ctx.lineWidth = 1.1;
+    ctx.strokeRect(8.5, 8.5, CANVAS_W - 17, CANVAS_H - 17);
+    drawRepublicanFrameCorners(ctx, CANVAS_W, CANVAS_H, 'rgba(206, 56, 42, 0.62)');
+
+    // 9. Subtle bottom-center page-turn whisper hint with grounded dark ink pill
+    const hintAlpha = easeOutCubic((t - 0.6) / 0.4) * (0.76 + 0.16 * Math.sin(t * 2.4));
+    if (hintAlpha > 0.02) {
+      ctx.save();
+      ctx.globalAlpha = hintAlpha;
+      ctx.font = `600 11.5px ${SERIF_FONT}`;
+      const hint = beatIdx + 1 < PROLOGUE_BEATS.length ? '点击画面翻阅下一幕 ▸' : '点击画面落印开张 ▸';
+      const tw = ctx.measureText(hint).width;
+      const pw = tw + 22;
+      const ph = 20;
+      const px = CANVAS_W * 0.5 - pw * 0.5;
+      const py = CANVAS_H - 30;
+      ctx.fillStyle = 'rgba(12, 10, 9, 0.78)';
+      ctx.fillRect(px, py, pw, ph);
+      ctx.strokeStyle = 'rgba(222, 182, 128, 0.34)';
+      ctx.lineWidth = 0.9;
+      ctx.strokeRect(px, py, pw, ph);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#efe0c6';
+      ctx.fillText(hint, CANVAS_W * 0.5, py + ph * 0.5 + 0.5);
+      ctx.restore();
+    }
   }
 
   function loop(now: number) {
@@ -252,390 +594,545 @@ export function createPrologueController(sfx: SfxEngine): PrologueController {
   };
 }
 
-/** 第一幕：深夜电脑屏幕 99% 黑屏，朱砂「纸火」浮现，方孔纸钱涌出 */
-function drawBeat1ScreenTransmigrate(
-  ctx: CanvasRenderingContext2D,
-  W: number,
-  H: number,
-  t: number,
-  patterns: ComicPatterns
-) {
-  const bg = ctx.createRadialGradient(W * 0.5, H * 0.48, 30, W * 0.5, H * 0.48, W * 0.62);
-  bg.addColorStop(0, '#232629');
-  bg.addColorStop(1, '#0a0b0c');
-  ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, W, H);
-
-  if (patterns.woodcutH) {
-    ctx.save();
-    ctx.globalAlpha = 0.28;
-    ctx.fillStyle = patterns.woodcutH;
-    ctx.fillRect(0, 0, W, H);
-    ctx.restore();
+/** Restrained living atmosphere cues synced to each scene's focal elements */
+function drawBeatAtmosphere(ctx: CanvasRenderingContext2D, idx: number, t: number) {
+  const pulse = 0.5 + 0.5 * Math.sin(t * 2.6);
+  if (idx === 0) {
+    // Monitor crimson flicker & drifting joss ash specks
+    drawInkWashBlot(ctx, 250, 290, 128, 96, 0.1 + pulse * 0.08, '210, 44, 34');
+    for (let i = 0; i < 6; i++) {
+      const p = (t * 0.16 + i * 0.19) % 1;
+      const x = 310 + p * 270;
+      const y = 260 + Math.sin(p * Math.PI * 2 + i) * 58 - p * 42;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(t * 0.9 + i);
+      ctx.globalAlpha = Math.sin(p * Math.PI) * 0.45;
+      ctx.fillStyle = '#efe6d2';
+      ctx.fillRect(-5, -7, 10, 14);
+      ctx.fillStyle = '#141312';
+      ctx.fillRect(-1.8, -1.8, 3.6, 3.6);
+      ctx.restore();
+    }
+  } else if (idx === 1) {
+    // Twin red lanterns warm breathing glow
+    drawInkWashBlot(ctx, 326, 134, 90, 90, 0.09 + pulse * 0.07, '214, 54, 38');
+    drawInkWashBlot(ctx, 738, 134, 90, 90, 0.09 + pulse * 0.07, '214, 54, 38');
+  } else if (idx === 2) {
+    // Center '契' seal crimson pulse + Peace Candle flame warmth
+    drawInkWashBlot(ctx, 480, 266, 98, 98, 0.14 + pulse * 0.1, '216, 46, 34');
+    drawInkWashBlot(ctx, 480, 412, 74, 54, 0.1 + Math.sin(t * 5.2) * 0.04, '238, 168, 86');
+  } else if (idx === 3) {
+    // Crimson moon aura + cinnabar brush glow
+    drawInkWashBlot(ctx, 606, 106, 78, 78, 0.11 + pulse * 0.07, '212, 42, 34');
+    drawInkWashBlot(ctx, 668, 496, 86, 34, 0.08 + pulse * 0.05, '196, 38, 28');
+  } else if (idx === 4) {
+    // Peace Candle warmth + freshly stamped '開' seal sheen + twin lantern dawn glow
+    drawInkWashBlot(ctx, 166, 232, 68, 68, 0.1 + Math.sin(t * 4.4) * 0.04, '240, 178, 94');
+    drawInkWashBlot(ctx, 412, 388, 72, 48, 0.09 + pulse * 0.07, '206, 46, 34');
+    drawInkWashBlot(ctx, 582, 136, 70, 70, 0.08 + pulse * 0.05, '214, 62, 42');
+    drawInkWashBlot(ctx, 758, 96, 76, 76, 0.08 + pulse * 0.05, '214, 62, 42');
   }
-
-  // Desk surface
-  inkPoly(ctx, [[80, 326], [880, 326], [950, 400], [10, 400]], '#1d1e20', 2.4, INK, patterns.hatchDense);
-
-  // Glowing monitor silhouette in dark room
-  const mx = 310;
-  const my = 72;
-  const mw = 340;
-  const mh = 212;
-  drawInkWashBlot(ctx, mx + mw / 2, my + mh / 2, 240, 150, 0.42, '182, 40, 30');
-  inkRect(ctx, mx, my, mw, mh, '#141517', 3);
-  inkRect(ctx, mx + 12, my + 12, mw - 24, mh - 24, '#0c0d0f', 2);
-  // Stand
-  inkRect(ctx, 462, my + mh, 36, 36, '#1a1b1d', 2.2);
-  inkRect(ctx, 412, my + mh + 34, 136, 12, '#242628', 2.2);
-
-  // Flickering crimson seal & 99% loading bar on screen
-  const pulse = 0.72 + 0.28 * Math.sin(t * 4.5);
-  ctx.save();
-  ctx.globalAlpha = pulse;
-  drawRedSeal(ctx, 480, 152, 54, '紙');
-  ctx.font = '700 22px "Songti SC","STSong",serif';
-  ctx.fillStyle = '#efe7d6';
-  ctx.textAlign = 'center';
-  ctx.fillText('《纸 火》 · 载 入 99%', 480, 212);
-  // Progress bar stuck at 99%
-  inkRect(ctx, 376, 232, 208, 12, '#1d1e20', 1.6);
-  ctx.fillStyle = CINNABAR;
-  ctx.fillRect(378, 234, 200, 8);
-  ctx.restore();
-
-  // Punched joss paper slips spilling OUT of the monitor into reality!
-  for (let i = 0; i < 11; i++) {
-    const p = (t * 0.32 + i * 0.17) % 1;
-    const ang = -Math.PI + (i / 10) * Math.PI * 2;
-    const r = 65 + p * 310;
-    const px = 480 + Math.cos(ang) * r * 1.15;
-    const py = 175 + Math.sin(ang) * r * 0.62;
-    ctx.save();
-    ctx.translate(px, py);
-    ctx.rotate(ang + t * 0.8);
-    ctx.globalAlpha = Math.sin(p * Math.PI) * 0.88;
-    inkPoly(ctx, [[-10, -14], [10, -14], [9, 14], [-9, 14]], '#ebe3ce', 1.4);
-    ctx.fillStyle = '#111214';
-    ctx.fillRect(-3, -3, 6, 6);
-    ctx.restore();
-  }
-
-  drawComicSfx(ctx, '滋啦…', 715, 118, 22, 0.78, 'crimson', 0.12);
 }
 
-/** 第二幕：推门醒在无主老纸扎铺，三盏灯笼、白纸马与窗外长衫黑影 */
-function drawBeat2AwakenInShop(
+/** In-frame Republican lianhuanhua chapter & title cartouche */
+function drawTitleCartouche(
   ctx: CanvasRenderingContext2D,
-  W: number,
-  H: number,
-  t: number,
-  patterns: ComicPatterns
+  x: number,
+  y: number,
+  seal: string,
+  chapter: string,
+  title: string,
+  alpha: number
 ) {
-  const wallGrad = ctx.createLinearGradient(0, 0, 0, H);
-  wallGrad.addColorStop(0, '#101315');
-  wallGrad.addColorStop(0.55, '#202528');
-  wallGrad.addColorStop(1, '#0c0e10');
-  ctx.fillStyle = wallGrad;
-  ctx.fillRect(0, 0, W, H);
-  if (patterns.woodcutH) {
-    ctx.save();
-    ctx.globalAlpha = 0.24;
-    ctx.fillStyle = patterns.woodcutH;
-    ctx.fillRect(0, 0, W, H);
-    ctx.restore();
-  }
-
-  // Lattice window & pale moon
-  inkRect(ctx, 310, 74, 340, 210, '#1b2124', 3);
-  ctx.fillStyle = '#f2efe2';
-  ctx.beginPath();
-  ctx.arc(542, 146, 36, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Passing tall Republican shadow silhouette outside window
-  const sx = 350 + ((t * 28) % 240);
+  if (alpha <= 0.01) return;
   ctx.save();
-  ctx.globalAlpha = 0.65;
-  ctx.fillStyle = '#090a0b';
-  ctx.beginPath();
-  ctx.ellipse(sx, 205, 16, 20, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillRect(sx - 28, 184, 56, 6);
-  ctx.fillRect(sx - 15, 168, 30, 18);
-  inkPoly(ctx, [[sx - 34, 284], [sx - 26, 226], [sx + 26, 226], [sx + 34, 284]], '#090a0b', 0);
-  ctx.restore();
+  ctx.globalAlpha = alpha;
+  ctx.translate(0, (1 - alpha) * -6);
 
-  // Lattice mullions
-  for (let i = 1; i < 6; i++) inkRect(ctx, 310 + (340 / 6) * i - 2, 74, 4, 210, '#121517', 0);
-  inkRect(ctx, 310, 140, 340, 4, '#121517', 0);
-  inkRect(ctx, 310, 214, 340, 4, '#121517', 0);
+  ctx.font = `700 12px ${SERIF_FONT}`;
+  const chapW = ctx.measureText(chapter).width;
+  ctx.font = `700 14.5px ${SERIF_FONT}`;
+  const titleW = ctx.measureText(title).width;
 
-  // Shop plaque above
-  inkRect(ctx, 368, 22, 224, 42, '#161718', 2.4);
-  ctx.font = '700 22px "Songti SC","STSong",serif';
-  ctx.fillStyle = '#f2ead8';
-  ctx.textAlign = 'center';
+  const h = 34;
+  const w = Math.ceil(36 + chapW + 18 + titleW + 18);
+
+  // Drop shadow & obsidian-ink lacquer plaque
+  ctx.fillStyle = 'rgba(6, 5, 5, 0.56)';
+  ctx.fillRect(x + 3, y + 3, w, h);
+
+  ctx.fillStyle = 'rgba(18, 15, 13, 0.90)';
+  ctx.fillRect(x, y, w, h);
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 2;
+  ctx.strokeRect(x, y, w, h);
+  ctx.strokeStyle = 'rgba(218, 172, 114, 0.52)';
+  ctx.lineWidth = 0.9;
+  ctx.strokeRect(x + 3, y + 3, w - 6, h - 6);
+
+  // Cinnabar chapter seal on left
+  drawRedSeal(ctx, x + 17, y + h / 2, 22, seal);
+
+  // Chapter label + divider + title
+  ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.fillText('永 安 纸 扎 铺', 480, 43);
+  ctx.font = `700 12px ${SERIF_FONT}`;
+  ctx.fillStyle = '#e56f58';
+  ctx.fillText(chapter, x + 34, y + h / 2 + 0.5);
 
-  // Two swaying red lanterns flanking both sides (纸 / 火)
-  for (const [lx, ly, idx, label] of [
-    [210, 120, 0, '纸'],
-    [750, 120, 1, '火']
-  ] as Array<[number, number, number, string]>) {
-    const sw = Math.sin(t * 1.4 + idx) * 5;
-    inkLine(ctx, lx, 0, lx + sw, ly - 24, 2, INK);
-    drawInkWashBlot(ctx, lx + sw, ly, 68, 68, 0.34, '204, 46, 34');
-    ctx.fillStyle = CINNABAR;
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 2.4;
+  const divX = x + 34 + chapW + 9;
+  ctx.strokeStyle = 'rgba(230, 186, 132, 0.45)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(divX, y + 9);
+  ctx.lineTo(divX, y + h - 9);
+  ctx.stroke();
+
+  ctx.font = `700 14.5px ${SERIF_FONT}`;
+  ctx.fillStyle = '#f8efe0';
+  ctx.fillText(title, divX + 9, y + h / 2 + 0.5);
+  ctx.restore();
+}
+
+/** Draws an in-frame comic narration caption, system talisman plaque, or character speech bubble */
+function drawComicDialoguePanel(
+  ctx: CanvasRenderingContext2D,
+  panel: ComicPanelSpec,
+  progress: number,
+  paperPattern: CanvasPattern | null
+) {
+  const padX = 14;
+  const padTop = panel.speaker ? 31 : 12;
+  const padBottom = 12;
+  const bodyFontSize = 14.5;
+  const lineH = 22;
+  const leadFontSize = 12.5;
+  const leadLineH = 18;
+  const textMaxW = panel.width - padX * 2;
+
+  ctx.save();
+  ctx.font = `600 ${leadFontSize}px ${SERIF_FONT}`;
+  const leadLines = panel.leadText ? layoutStyledLines(ctx, panel.leadText, textMaxW) : [];
+
+  ctx.font = `600 ${bodyFontSize}px ${SERIF_FONT}`;
+  const bodyLines = layoutStyledLines(ctx, panel.text, textMaxW);
+
+  const leadBlockH = leadLines.length > 0 ? leadLines.length * leadLineH + 6 : 0;
+  const boxH = Math.ceil(padTop + leadBlockH + bodyLines.length * lineH + padBottom);
+  const bx = panel.x;
+  const by = panel.y;
+  const bw = panel.width;
+
+  ctx.globalAlpha = progress;
+  const slideY = (1 - progress) * 8;
+  ctx.translate(0, slideY);
+
+  // Optional cinnabar ink thread connecting system box to floating ledger
+  if (panel.threadTo) {
+    const startX = panel.threadTo[0] > bx + bw * 0.5 ? bx + bw : bx;
+    const startY = by + boxH * 0.54;
+    dryBrushLine(ctx, startX, startY, panel.threadTo[0], panel.threadTo[1], 2.2, CINNABAR, 0.78);
+    ctx.fillStyle = '#e55442';
     ctx.beginPath();
-    ctx.ellipse(lx + sw, ly, 30, 24, 0, 0, Math.PI * 2);
+    ctx.arc(startX, startY, 3.2, 0, Math.PI * 2);
     ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = 'rgba(54, 12, 10, 0.72)';
-    ctx.font = '700 16px "Songti SC","STSong",serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(label, lx + sw, ly + 1);
-    inkLine(ctx, lx + sw, ly + 24, lx + sw, ly + 52, 3, CINNABAR);
   }
 
-  // Stark white paper horse silhouette on right midground
-  ctx.save();
-  ctx.translate(705, 342);
-  inkPoly(ctx, [[-44, -84], [42, -84], [52, -52], [-48, -52]], '#f2ece0', 2.2);
-  inkPoly(ctx, [[-48, -80], [-66, -134], [-96, -118], [-88, -104], [-58, -110], [-42, -64]], '#f2ece0', 2.2);
-  inkPoly(ctx, [[-18, -86], [18, -86], [22, -56], [0, -48], [-22, -56]], CINNABAR, 2);
-  inkRect(ctx, -40, -52, 12, 52, '#f2ece0', 2);
-  inkRect(ctx, 22, -52, 12, 52, '#f2ece0', 2);
-  ctx.fillStyle = INK;
-  ctx.beginPath();
-  ctx.arc(-68, -120, 2.5, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
+  if (panel.style === 'narrator') {
+    // Aged Xuan paper lianhuanhua narration box
+    ctx.fillStyle = 'rgba(7, 6, 6, 0.58)';
+    ctx.fillRect(bx + 4, by + 4, bw, boxH);
 
-  // Floor counter foreground edge
-  inkRect(ctx, 0, 344, W, 56, '#141618', 2.6, patterns.hatchDense);
-  drawComicSfx(ctx, '铛——', 120, 140, 24, 0.78, 'crimson', -0.1);
-}
+    ctx.fillStyle = 'rgba(244, 236, 219, 0.93)';
+    ctx.fillRect(bx, by, bw, boxH);
 
-/** 第三幕：纸火经营系统降临，阴阳古账本悬空翻开 + 纸火点与生存口粮连线 */
-function drawBeat3SystemBind(
-  ctx: CanvasRenderingContext2D,
-  W: number,
-  H: number,
-  t: number,
-  patterns: ComicPatterns
-) {
-  ctx.fillStyle = '#121315';
-  ctx.fillRect(0, 0, W, H);
+    if (paperPattern) {
+      ctx.save();
+      ctx.globalAlpha = progress * 0.45;
+      ctx.fillStyle = paperPattern;
+      ctx.fillRect(bx, by, bw, boxH);
+      ctx.restore();
+    }
 
-  // Subtle radial comic focus lines behind the floating ledger
-  ctx.save();
-  ctx.strokeStyle = 'rgba(232, 224, 206, 0.1)';
-  ctx.lineWidth = 1.2;
-  for (let i = 0; i < 36; i++) {
-    const a = (i / 36) * Math.PI * 2 + t * 0.05;
-    ctx.beginPath();
-    ctx.moveTo(480 + Math.cos(a) * 145, 200 + Math.sin(a) * 105);
-    ctx.lineTo(480 + Math.cos(a) * 520, 200 + Math.sin(a) * 340);
-    ctx.stroke();
-  }
-  ctx.restore();
-
-  // Open thread-bound Yin-Yang Ledger floating center
-  const hover = Math.sin(t * 1.8) * 5;
-  ctx.save();
-  ctx.translate(480, 198 + hover);
-  drawInkWashBlot(ctx, 0, 0, 230, 140, 0.45, '182, 40, 30');
-
-  // Left page (Yang - Xuan ivory) & Right page (Yin - Sumi ink)
-  inkPoly(ctx, [[-196, -110], [-4, -98], [-4, 108], [-208, 96]], '#eee6d4', 2.6, INK, patterns.woodcutH);
-  inkPoly(ctx, [[4, -98], [196, -110], [208, 96], [4, 108]], '#1c2023', 2.6, INK, patterns.woodcutV);
-  inkLine(ctx, 0, -104, 0, 110, 3.2, INK);
-
-  drawVerticalCalligraphy(ctx, '阳页·活人账', -138, -62, 26, 18, '#141110');
-  drawVerticalCalligraphy(ctx, '阴页·诡异账', 138, -62, 26, 18, '#f8f1e0', INK);
-
-  // Cinnabar binding seal right across the center spine!
-  drawRedSeal(ctx, 0, -6, 64, '契');
-  ctx.restore();
-
-  // Left node: 纸火点 (Reward) & Right node: 生存口粮 (Survival Supply)
-  inkRect(ctx, 74, 152, 134, 96, '#1b1d1f', 2.4);
-  drawRedSeal(ctx, 141, 184, 30, '奖');
-  ctx.font = '700 16px "Songti SC","STSong",serif';
-  ctx.fillStyle = '#f2ead8';
-  ctx.textAlign = 'center';
-  ctx.fillText('经营赢·纸火点', 141, 224);
-
-  inkRect(ctx, 752, 152, 134, 96, '#1b1d1f', 2.4);
-  drawRedSeal(ctx, 819, 184, 30, '粮');
-  ctx.fillStyle = '#f2ead8';
-  ctx.fillText('兑换·生存口粮', 819, 224);
-
-  // Cinnabar ink threads connecting ledger <-> reward <-> ration
-  dryBrushLine(ctx, 208, 200, 272, 200, 2.6, CINNABAR, 0.85);
-  dryBrushLine(ctx, 688, 200, 752, 200, 2.6, CINNABAR, 0.85);
-}
-
-/** 第四幕：左右双画格对比（左：白天宣纸活人需求；右：夜晚焦墨血月诡异需求） */
-function drawBeat4DayLivingNightEerie(
-  ctx: CanvasRenderingContext2D,
-  W: number,
-  H: number,
-  t: number,
-  patterns: ComicPatterns
-) {
-  // Left Panel: DAY (Xuan Paper Ivory - Living Townspeople)
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(14, 14, W / 2 - 22, H - 28);
-  ctx.clip();
-  ctx.fillStyle = '#dfd6c2';
-  ctx.fillRect(0, 0, W / 2, H);
-  if (patterns.woodcutH) {
-    ctx.globalAlpha = 0.25;
-    ctx.fillStyle = patterns.woodcutH;
-    ctx.fillRect(0, 0, W / 2, H);
-    ctx.globalAlpha = 1;
-  }
-  // Warm paper sun & counter
-  ctx.fillStyle = '#f7f2e4';
-  ctx.beginPath();
-  ctx.arc(360, 110, 44, 0, Math.PI * 2);
-  ctx.fill();
-  // Living villager silhouette
-  inkPoly(ctx, [[190, 320], [202, 186], [278, 186], [290, 320]], '#49453e', 2.4, INK, patterns.woodcutV);
-  ctx.fillStyle = '#efe7d4';
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 2.4;
-  ctx.beginPath();
-  ctx.ellipse(240, 150, 22, 27, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-  inkPoly(ctx, [[216, 144], [218, 120], [262, 120], [264, 144]], '#171514', 2);
-  // Counter
-  inkRect(ctx, 10, 316, 460, 80, '#3a3731', 2.4);
-  inkRect(ctx, 100, 290, 80, 26, '#f4eedf', 2);
-  drawRedSeal(ctx, 64, 68, 44, '昼');
-  drawVerticalCalligraphy(ctx, '活人需求', 64, 126, 28, 19, INK);
-  ctx.restore();
-
-  // Right Panel: NIGHT (Sumi Ink & Blood Moon - Eerie Entities)
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(W / 2 + 8, 14, W / 2 - 22, H - 28);
-  ctx.clip();
-  ctx.fillStyle = '#111417';
-  ctx.fillRect(W / 2, 0, W / 2, H);
-  // Crimson-rimmed full moon
-  drawInkWashBlot(ctx, 640, 118, 92, 92, 0.42, '204, 42, 32');
-  ctx.fillStyle = '#f2d9cb';
-  ctx.strokeStyle = CINNABAR;
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.arc(640, 118, 40, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-
-  // Paper Bride crimson veil silhouette + Paper Doll side-staring!
-  const sway = Math.sin(t * 1.6) * 3;
-  inkPoly(ctx, [[685, 320], [696, 180], [776, 180], [788, 320]], '#981f18', 2.6, INK, patterns.woodcutV);
-  inkPoly(ctx, [[708, 122], [764, 122], [772 + sway, 188], [736 + sway * 0.5, 200], [700 + sway, 188]], CINNABAR, 2.5);
-  inkLine(ctx, 702 + sway, 188, 736 + sway * 0.5, 200, 2.4, '#efe0b4');
-  inkLine(ctx, 736 + sway * 0.5, 200, 770 + sway, 188, 2.4, '#efe0b4');
-
-  // Eerie paper boy peeking near lower center
-  inkPoly(ctx, [[566, 320], [574, 232], [626, 232], [634, 320]], '#2d2b28', 2.2);
-  ctx.fillStyle = '#f4ede0';
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 2.2;
-  ctx.beginPath();
-  ctx.ellipse(600, 204, 18, 22, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-  ctx.fillStyle = 'rgba(202, 36, 28, 0.8)';
-  ctx.beginPath();
-  ctx.arc(590, 208, 4.5, 0, Math.PI * 2);
-  ctx.arc(610, 208, 4.5, 0, Math.PI * 2);
-  ctx.fill();
-
-  inkRect(ctx, 480, 316, 470, 80, '#16191c', 2.4);
-  drawRedSeal(ctx, 894, 68, 44, '夜');
-  drawVerticalCalligraphy(ctx, '诡异需求', 894, 126, 28, 19, '#f0e6d2');
-  ctx.restore();
-
-  // Bold center comic gutter divider with cinnabar talisman strip
-  inkRect(ctx, W / 2 - 8, 10, 16, H - 20, '#0d0e0f', 2);
-  ctx.save();
-  ctx.translate(W / 2, H / 2);
-  ctx.rotate(-0.14);
-  inkRect(ctx, -18, -56, 36, 112, '#ecd894', 2.2);
-  drawVerticalCalligraphy(ctx, '日夜双账', 0, -30, 22, 15, CINNABAR);
-  ctx.restore();
-}
-
-/** 第五幕：朱砂开张大印落定，三盏红灯渐明，晨光初现 */
-function drawBeat5ContractStamp(
-  ctx: CanvasRenderingContext2D,
-  W: number,
-  H: number,
-  t: number,
-  patterns: ComicPatterns
-) {
-  const grad = ctx.createLinearGradient(0, 0, 0, H);
-  grad.addColorStop(0, '#cdc4b0');
-  grad.addColorStop(0.55, '#e6dec9');
-  grad.addColorStop(1, '#b5ac98');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, W, H);
-  if (patterns.woodcutH) {
-    ctx.save();
-    ctx.globalAlpha = 0.2;
-    ctx.fillStyle = patterns.woodcutH;
-    ctx.fillRect(0, 0, W, H);
-    ctx.restore();
-  }
-
-  // Ink landscape silhouette in background
-  inkPoly(ctx, [[0, 340], [180, 260], [340, 290], [540, 240], [740, 280], [960, 230], [960, 400], [0, 400]], '#2b2a27', 2, INK, patterns.hatchLight);
-
-  // Giant bold calligraphic title + stamped cinnabar seal 「開」
-  const stampDrop = Math.min(1, t * 3.2);
-  const scale = 1.25 - 0.25 * stampDrop;
-  ctx.save();
-  ctx.translate(480, 152);
-  ctx.scale(scale, scale);
-  drawInkWashBlot(ctx, 0, 0, 128, 128, 0.28 * stampDrop, '182, 40, 30');
-  drawRedSeal(ctx, 0, 0, 92, '開');
-  ctx.restore();
-
-  ctx.save();
-  ctx.textAlign = 'center';
-  ctx.font = '700 32px "Songti SC","STSong","Noto Serif CJK SC",serif';
-  ctx.lineWidth = 4;
-  ctx.strokeStyle = '#121010';
-  ctx.strokeText('第 一 日 · 开 铺 迎 客', 480, 312);
-  ctx.fillStyle = '#f8f1e2';
-  ctx.fillText('第 一 日 · 开 铺 迎 客', 480, 312);
-  ctx.font = '500 15px "Songti SC","STSong",serif';
-  ctx.fillStyle = '#dfd5c0';
-  ctx.fillText('十五日诡异小镇生存契约 · 已生效', 480, 348);
-  ctx.restore();
-
-  // Three warm red lanterns flanking top
-  for (const lx of [160, 480, 800]) {
-    inkLine(ctx, lx, 0, lx, 44, 2, INK);
-    ctx.fillStyle = CINNABAR;
+    // Outer ink brush frame + inner cinnabar fine rule + left cinnabar accent bar
     ctx.strokeStyle = INK;
     ctx.lineWidth = 2.2;
-    ctx.beginPath();
-    ctx.ellipse(lx, 64, 26, 21, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    inkLine(ctx, lx, 85, lx, 108, 2.8, CINNABAR);
+    ctx.strokeRect(bx, by, bw, boxH);
+
+    ctx.strokeStyle = 'rgba(168, 40, 30, 0.62)';
+    ctx.lineWidth = 0.95;
+    ctx.strokeRect(bx + 4, by + 4, bw - 8, boxH - 8);
+
+    ctx.fillStyle = '#a8281e';
+    ctx.fillRect(bx + 4, by + 4, 3.5, boxH - 8);
+  } else if (panel.style === 'system') {
+    // Deep sumi-ink cinnabar talisman decree frame
+    ctx.fillStyle = 'rgba(4, 3, 3, 0.72)';
+    ctx.fillRect(bx + 4, by + 4, bw, boxH);
+
+    const grad = ctx.createLinearGradient(bx, by, bx, by + boxH);
+    grad.addColorStop(0, 'rgba(26, 16, 15, 0.92)');
+    grad.addColorStop(1, 'rgba(12, 10, 11, 0.95)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(bx, by, bw, boxH);
+
+    // Subtle spirit-screen scanline texture matching in-game #system-shop
+    ctx.fillStyle = 'rgba(244, 218, 176, 0.032)';
+    for (let sy = by + 4; sy < by + boxH - 4; sy += 4) {
+      ctx.fillRect(bx + 4, sy, bw - 8, 1);
+    }
+
+    ctx.strokeStyle = '#120d0c';
+    ctx.lineWidth = 2.4;
+    ctx.strokeRect(bx, by, bw, boxH);
+
+    ctx.strokeStyle = 'rgba(208, 62, 46, 0.78)';
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(bx + 3.5, by + 3.5, bw - 7, boxH - 7);
+
+    // Subtle antique gold corner ticks
+    ctx.strokeStyle = 'rgba(236, 186, 118, 0.75)';
+    ctx.lineWidth = 1.3;
+    const cs = 9;
+    const pts: Array<[number, number, number, number]> = [
+      [bx + 6, by + 6, 1, 1],
+      [bx + bw - 6, by + 6, -1, 1],
+      [bx + 6, by + boxH - 6, 1, -1],
+      [bx + bw - 6, by + boxH - 6, -1, -1]
+    ];
+    for (const [cx, cy, dx, dy] of pts) {
+      ctx.beginPath();
+      ctx.moveTo(cx, cy + dy * cs);
+      ctx.lineTo(cx, cy);
+      ctx.lineTo(cx + dx * cs, cy);
+      ctx.stroke();
+    }
+  } else {
+    // Paper Boy comic speech bubble with curved tail pointing at the speaker
+    drawRoundedSpeechBubble(ctx, bx, by, bw, boxH, 10, panel.tailTo, paperPattern, progress);
   }
+
+  // Speaker header inside box (for system & character dialogue)
+  if (panel.speaker) {
+    const headerY = by + 16;
+    if (panel.style === 'system') {
+      if (panel.sealChar) {
+        drawRedSeal(ctx, bx + 19, headerY, 17, panel.sealChar);
+      }
+      ctx.font = `700 12px ${SERIF_FONT}`;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#f0ba78';
+      ctx.fillText(panel.speaker, bx + (panel.sealChar ? 33 : 14), headerY + 0.5);
+
+      ctx.strokeStyle = 'rgba(208, 62, 46, 0.42)';
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.moveTo(bx + 12, by + 26.5);
+      ctx.lineTo(bx + bw - 12, by + 26.5);
+      ctx.stroke();
+    } else if (panel.style === 'boy') {
+      // Slate-ink whisper tag pill
+      ctx.font = `700 11.5px ${SERIF_FONT}`;
+      const tagW = ctx.measureText(panel.speaker).width + 14;
+      ctx.fillStyle = '#243236';
+      ctx.fillRect(bx + 12, by + 8, tagW, 18);
+      ctx.strokeStyle = '#607f86';
+      ctx.lineWidth = 0.9;
+      ctx.strokeRect(bx + 12, by + 8, tagW, 18);
+
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#eaf3f0';
+      ctx.fillText(panel.speaker, bx + 19, by + 17.5);
+    }
+  }
+
+  // Draw optional lead stage-action text
+  let cursorY = by + padTop + (leadLines.length > 0 ? leadFontSize * 0.85 : 0);
+  if (leadLines.length > 0) {
+    ctx.font = `500 ${leadFontSize}px ${SERIF_FONT}`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    for (const line of leadLines) {
+      drawStyledLine(ctx, line, bx + padX, cursorY, '#54514a', '#9c261c');
+      cursorY += leadLineH;
+    }
+    cursorY += 5;
+  } else {
+    cursorY = by + padTop + bodyFontSize * 0.88;
+  }
+
+  // Draw main body dialogue text with inline highlights
+  const baseColor = panel.style === 'system' ? '#f4ead7' : '#1b1613';
+  const accentColor = panel.style === 'system' ? '#ffcf86' : '#a82218';
+
+  ctx.font = `600 ${bodyFontSize}px ${SERIF_FONT}`;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
+  for (const line of bodyLines) {
+    drawStyledLine(ctx, line, bx + padX, cursorY, baseColor, accentColor);
+    cursorY += lineH;
+  }
+
+  ctx.restore();
+}
+
+function drawStyledLine(
+  ctx: CanvasRenderingContext2D,
+  line: StyledChar[],
+  startX: number,
+  y: number,
+  baseColor: string,
+  accentColor: string
+) {
+  let x = startX;
+  for (const item of line) {
+    ctx.fillStyle = item.accent ? accentColor : baseColor;
+    ctx.fillText(item.ch, x, y);
+    x += ctx.measureText(item.ch).width;
+  }
+}
+
+/** Hand-inked comic speech bubble with a curved pointer tail */
+function drawRoundedSpeechBubble(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+  tailTo: [number, number] | undefined,
+  paperPattern: CanvasPattern | null,
+  alpha: number
+) {
+  const buildPath = (ox: number, oy: number) => {
+    const lx = x + ox;
+    const ly = y + oy;
+    ctx.beginPath();
+    ctx.moveTo(lx + r, ly);
+    ctx.lineTo(lx + w - r, ly);
+    ctx.quadraticCurveTo(lx + w, ly, lx + w, ly + r);
+
+    if (tailTo && tailTo[0] > x + w) {
+      const baseTop = ly + Math.max(r + 8, Math.min(h - 38, h * 0.34));
+      const baseBot = baseTop + 20;
+      const tipX = tailTo[0] + ox;
+      const tipY = tailTo[1] + oy;
+      ctx.lineTo(lx + w, baseTop);
+      ctx.quadraticCurveTo(lx + w + (tipX - (lx + w)) * 0.55, baseTop - 6, tipX, tipY);
+      ctx.quadraticCurveTo(lx + w + (tipX - (lx + w)) * 0.45, baseBot + 4, lx + w, baseBot);
+    }
+
+    ctx.lineTo(lx + w, ly + h - r);
+    ctx.quadraticCurveTo(lx + w, ly + h, lx + w - r, ly + h);
+    ctx.lineTo(lx + r, ly + h);
+    ctx.quadraticCurveTo(lx, ly + h, lx, ly + h - r);
+    ctx.lineTo(lx, ly + r);
+    ctx.quadraticCurveTo(lx, ly, lx + r, ly);
+    ctx.closePath();
+  };
+
+  // Ink shadow
+  buildPath(4, 4);
+  ctx.fillStyle = 'rgba(5, 6, 7, 0.62)';
+  ctx.fill();
+
+  // Eerie pale Xuan paper bubble fill
+  buildPath(0, 0);
+  ctx.fillStyle = 'rgba(238, 236, 226, 0.95)';
+  ctx.fill();
+
+  if (paperPattern) {
+    ctx.save();
+    ctx.clip();
+    ctx.globalAlpha = alpha * 0.4;
+    ctx.fillStyle = paperPattern;
+    ctx.fillRect(x, y, w + 140, h);
+    ctx.restore();
+  }
+
+  // Hand-inked bold outline + subtle jade-ink inner accent
+  buildPath(0, 0);
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 2.4;
+  ctx.lineJoin = 'round';
+  ctx.stroke();
+
+  ctx.strokeStyle = 'rgba(72, 102, 108, 0.45)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(x + 5, y + 5, w - 10, h - 10);
+}
+
+/** Classic Chinese eerie web-novel floating System Host HUD (drawn directly in Prologue Beat 3) */
+function drawBeat3WebNovelSystemHud(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  progress: number,
+  t: number
+) {
+  ctx.save();
+  ctx.globalAlpha = progress;
+  ctx.translate(0, (1 - progress) * -7);
+
+  // Subtle crimson aura behind the spirit screen
+  drawInkWashBlot(ctx, x + w * 0.5, y + h * 0.5, w * 0.62, h * 0.72, 0.2, '196, 42, 32');
+
+  // Drop shadow & translucent sumi-ink spirit screen
+  ctx.fillStyle = 'rgba(4, 3, 3, 0.72)';
+  ctx.fillRect(x + 4, y + 4, w, h);
+
+  const bg = ctx.createLinearGradient(x, y, x, y + h);
+  bg.addColorStop(0, 'rgba(28, 16, 15, 0.92)');
+  bg.addColorStop(1, 'rgba(11, 10, 11, 0.95)');
+  ctx.fillStyle = bg;
+  ctx.fillRect(x, y, w, h);
+
+  // Horizontal talisman-screen scanlines
+  ctx.fillStyle = 'rgba(244, 218, 176, 0.036)';
+  for (let sy = y + 4; sy < y + h - 4; sy += 4) {
+    ctx.fillRect(x + 4, sy, w - 8, 1);
+  }
+
+  // Subtle moving crimson scan glint
+  const scanY = y + 8 + ((t * 28) % Math.max(16, h - 16));
+  const scanG = ctx.createLinearGradient(x, scanY - 8, x, scanY + 8);
+  scanG.addColorStop(0, 'rgba(220, 62, 46, 0)');
+  scanG.addColorStop(0.5, 'rgba(220, 62, 46, 0.14)');
+  scanG.addColorStop(1, 'rgba(220, 62, 46, 0)');
+  ctx.fillStyle = scanG;
+  ctx.fillRect(x + 4, scanY - 8, w - 8, 16);
+
+  // Double ink + cinnabar border + gold corner ticks
+  ctx.strokeStyle = '#0e0a09';
+  ctx.lineWidth = 2.2;
+  ctx.strokeRect(x, y, w, h);
+  ctx.strokeStyle = 'rgba(218, 66, 48, 0.82)';
+  ctx.lineWidth = 1.1;
+  ctx.strokeRect(x + 3.5, y + 3.5, w - 7, h - 7);
+
+  ctx.strokeStyle = 'rgba(238, 188, 120, 0.8)';
+  ctx.lineWidth = 1.3;
+  const cs = 8;
+  for (const [cx, cy, dx, dy] of [
+    [x + 6, y + 6, 1, 1],
+    [x + w - 6, y + 6, -1, 1],
+    [x + 6, y + h - 6, 1, -1],
+    [x + w - 6, y + h - 6, -1, -1]
+  ] as Array<[number, number, number, number]>) {
+    ctx.beginPath();
+    ctx.moveTo(cx, cy + dy * cs);
+    ctx.lineTo(cx, cy);
+    ctx.lineTo(cx + dx * cs, cy);
+    ctx.stroke();
+  }
+
+  // Header bar: [叮] 宿主绑定面板 · 已接入
+  ctx.fillStyle = 'rgba(176, 36, 26, 0.34)';
+  ctx.fillRect(x + 5, y + 5, w - 10, 22);
+  drawRedSeal(ctx, x + 17, y + 16, 15, '叮');
+
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.font = `700 11.5px ${SERIF_FONT}`;
+  ctx.fillStyle = '#ffe5bc';
+  ctx.fillText('宿主档案 · 冥契终端', x + 29, y + 16.5);
+
+  // Blinking live dot on right
+  const blink = 0.55 + 0.45 * Math.sin(t * 4.2);
+  ctx.fillStyle = `rgba(235, 92, 72, ${blink.toFixed(2)})`;
+  ctx.beginPath();
+  ctx.arc(x + w - 58, y + 16, 3, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.font = `600 10.5px ${SERIF_FONT}`;
+  ctx.fillStyle = '#f3b7a6';
+  ctx.fillText('已绑定', x + w - 51, y + 16.5);
+
+  // Classic web-novel Host Attribute lines
+  const rowX = x + 13;
+  ctx.font = `600 11.5px ${SERIF_FONT}`;
+
+  // Row 1: 宿主 + 据点
+  ctx.fillStyle = '#bfa686';
+  ctx.fillText('宿主', rowX, y + 41);
+  ctx.fillStyle = '#f8efe0';
+  ctx.fillText('新任掌柜', rowX + 30, y + 41);
+
+  ctx.fillStyle = '#bfa686';
+  ctx.fillText('据点', rowX + 102, y + 41);
+  ctx.fillStyle = '#f8efe0';
+  ctx.fillText('永安纸扎铺', rowX + 132, y + 41);
+
+  // Row 2: 周期 + 每日硬耗
+  ctx.fillStyle = '#bfa686';
+  ctx.fillText('周期', rowX, y + 63);
+  ctx.fillStyle = '#ffcf86';
+  ctx.fillText('守铺 15 日', rowX + 30, y + 63);
+
+  ctx.fillStyle = '#bfa686';
+  ctx.fillText('硬耗', rowX + 102, y + 63);
+  ctx.fillStyle = '#ffb5a2';
+  ctx.fillText('口粮 ×1/日', rowX + 132, y + 63);
+
+  // Divider
+  ctx.strokeStyle = 'rgba(218, 172, 114, 0.24)';
+  ctx.lineWidth = 0.9;
+  ctx.beginPath();
+  ctx.moveTo(x + 12, y + 77);
+  ctx.lineTo(x + w - 12, y + 77);
+  ctx.stroke();
+
+  // Row 3: 系统承认度 segmented bar (12%)
+  ctx.fillStyle = '#e5a474';
+  ctx.fillText('系统承认度', rowX, y + 93);
+  ctx.font = '700 11.5px ui-monospace, SFMono-Regular, Menlo, monospace';
+  ctx.fillStyle = '#ffcf86';
+  ctx.textAlign = 'right';
+  ctx.fillText('12%  [监测中]', x + w - 13, y + 93);
+
+  // 10-segment eerie progress track
+  const segCount = 10;
+  const barX = rowX;
+  const barY = y + 106;
+  const barW = w - 26;
+  const gap = 3;
+  const segW = (barW - gap * (segCount - 1)) / segCount;
+  for (let i = 0; i < segCount; i++) {
+    const sx = barX + i * (segW + gap);
+    const active = i < 2; // ~12% visually fills 1.2 -> 2 glowing runes
+    ctx.fillStyle = active ? (i === 0 ? '#e3a55c' : '#d63e2d') : 'rgba(255, 244, 224, 0.08)';
+    ctx.fillRect(sx, barY, segW, 8);
+    ctx.strokeStyle = active ? 'rgba(244, 198, 134, 0.65)' : 'rgba(218, 172, 114, 0.24)';
+    ctx.lineWidth = 0.8;
+    ctx.strokeRect(sx, barY, segW, 8);
+  }
+
+  ctx.restore();
+}
+
+/** Graceful ink-wash fallback only during the brief moment an image is still decoding */
+function drawLoadingFallback(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  beat: PrologueBeat,
+  patterns: ComicPatterns
+) {
+  const bg = ctx.createRadialGradient(w * 0.5, h * 0.48, 40, w * 0.5, h * 0.5, w * 0.65);
+  bg.addColorStop(0, '#1e2022');
+  bg.addColorStop(1, '#0b0c0d');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+  if (patterns.woodcutH) {
+    ctx.save();
+    ctx.globalAlpha = 0.22;
+    ctx.fillStyle = patterns.woodcutH;
+    ctx.fillRect(0, 0, w, h);
+    ctx.restore();
+  }
+  drawRedSeal(ctx, w * 0.5, h * 0.48, 56, beat.seal);
 }

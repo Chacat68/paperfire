@@ -3,30 +3,54 @@ import {
   getCharacterForDayOrder,
   getCharacterForNightOrder
 } from '../data/characters';
-import { DAY_META, NIGHT_ORDERS, getNightOrderById, getScheduledNightOrder } from '../data/night';
+import { NIGHT_ORDERS, getDayMeta, getNightOrderById, getScheduledNightOrder } from '../data/night';
 import { ORDER_BY_ID } from '../data/orders';
 import { DIARY_PAGES, FAVOR_CARDS, INSPECTION_TOOLS, SHOP_UPGRADES, SYSTEM_SKILLS } from '../data/systemShop';
 import type { GameState, StageView } from '../data/types';
 import { buildDayOrderMoves, buildStreetMoves } from './dayLoop';
+import {
+  MAX_DIALOGUE_LINE_CHARS,
+  paginateDialogueBeats,
+  splitDialogueLine,
+  visibleDialogueLength
+} from './dialogue';
+import {
+  formatEndlessEdictsSummary,
+  getEndlessRankTitle,
+  getEndlessWave
+} from './endless';
 import { evaluateEnding } from './meta';
-import { buildNightBoardMoves, getNightInspectionFeedback } from './nightLoop';
+import { buildNightBoardMoves, enterEndlessMode, getNightInspectionFeedback } from './nightLoop';
 import { buildSettleShopMoves } from './settleLoop';
 import { buildSiteMoves } from './siteLoop';
 import { OUTCOME_LABELS, hasSkill } from './state';
 import { rollbackToLastDay } from './systemEngine';
+import { getWeatherEffect } from './weather';
+
+export { MAX_DIALOGUE_LINE_CHARS, paginateDialogueBeats, splitDialogueLine, visibleDialogueLength };
 
 export {
   createRun,
   loadRun,
   saveRun,
   clearSavedRun,
+  listSaveSlots,
+  getActiveSaveSlot,
+  setActiveSaveSlot,
+  exportBackupCode,
+  importBackupCode,
   note,
   hasSkill,
   hasToken,
   OUTCOME_LABELS,
   DAY_DURATION_SEC,
   NIGHT_DURATION_SEC,
-  getPhaseDurationSec
+  STRICT_DAY_DURATION_SEC,
+  STRICT_NIGHT_DURATION_SEC,
+  getPhaseDurationSec,
+  type CreateRunOptions,
+  type SaveSlotId,
+  type SaveSlotSummary
 } from './state';
 export {
   META_STORAGE_KEY,
@@ -37,14 +61,25 @@ export {
   saveMetaArchive,
   clearMetaArchive,
   syncMetaFromState,
+  getTokenCatalog,
+  getTokenById,
+  getInheritableTokens,
   type EndingId,
   type MetaArchive
 } from './meta';
+export {
+  dismissTutorial,
+  getDayOneGuideTip,
+  type DayOneGuideTip
+} from './tutorial';
+export { getWeatherEffect, type WeatherCategory, type WeatherEffect } from './weather';
 export { fulfillDayOrder, flipToNight } from './dayLoop';
 export {
   startSite,
   settleNight,
   dawn,
+  enterEndlessMode,
+  retireEndlessRun,
   computeThreatBreakdown,
   computeInitialThreat,
   triggerNightTrap,
@@ -54,6 +89,22 @@ export {
   getNightInspectionFeedback,
   MAX_NIGHT_TOOL_USES
 } from './nightLoop';
+export {
+  ENDLESS_EDICTS,
+  ENDLESS_EDICT_LIST,
+  getEndlessWave,
+  getWaveDayIndex,
+  isEndlessPeakDay,
+  isEndlessViralDay,
+  rollEndlessEdicts,
+  hasEndlessEdict,
+  getWardDollCost,
+  computeEndlessWaveBonus,
+  getEndlessDayMeta,
+  formatEndlessEdictsSummary,
+  getEndlessRankTitle,
+  type EndlessEdictDef
+} from './endless';
 export {
   syncAndClaimDailyQuests,
   syncCodexMilestones,
@@ -84,29 +135,53 @@ export function isNightPhase(phase: GameState['phase']): boolean {
   return phase === 'board' || phase === 'site' || phase === 'settle' || phase === 'bad_end';
 }
 
-export function getStageView(state: GameState, onRestart: () => void): StageView {
+export function getStageView(
+  state: GameState,
+  onRestart: () => void,
+  outcomeHooks?: {
+    onReplayEpilogue?: () => void;
+    onExportSummaryCard?: () => void;
+  }
+): StageView {
   if (state.phase === 'bad_end') {
-    return {
-      title: '灯火俱灭 · 规则清算',
-      description: state.badEndReason || '铺子没撑过这一晚，门楣双红灯与平安烛齐齐熄灭。',
-      notice: '坏结局过场：小品允许回溯至上一日日初重整经营，不提供当前履约中途重 roll。',
-      moves: [
-        {
-          id: 'rollback_day',
-          title: '回溯至今日清晨',
-          detail: '回到今日卯时清晨快照，优先兑换生存口粮与净纸稳住局势',
-          primary: true,
-          run: () => {
-            if (!rollbackToLastDay(state)) onRestart();
-          }
-        },
-        {
-          id: 'replay',
-          title: '重新开铺 · 从第一日重来',
-          detail: '清除本局进度，从第一日清晨重新开启永安纸扎铺',
-          run: onRestart
+    const isIronman = Boolean(state.endless && state.difficulty === 'strict');
+    const moves: StageView['moves'] = [];
+    if (!isIronman) {
+      moves.push({
+        id: 'rollback_day',
+        title: '回溯至今日清晨',
+        detail: '回到今日卯时清晨快照，优先兑换生存口粮与净纸稳住局势',
+        primary: true,
+        run: () => {
+          if (!rollbackToLastDay(state)) onRestart();
         }
-      ]
+      });
+    }
+    moves.push({
+      id: 'replay',
+      title: '重新开铺 · 从第一日重来',
+      detail: '清除本局进度，从第一日清晨重新开启永安纸扎铺',
+      primary: isIronman,
+      run: onRestart
+    });
+    if (outcomeHooks?.onReplayEpilogue) {
+      moves.push({
+        id: 'replay_epilogue',
+        title: '重看凶兆水墨画',
+        detail: '重温方才的黑白水墨凶兆过场',
+        run: outcomeHooks.onReplayEpilogue
+      });
+    }
+    const endlessNote = state.endless
+      ? `（无尽守铺止步第 ${state.day} 日 · 第 ${state.endlessWave ?? getEndlessWave(state.day)} 旬 · 功德 ${state.endlessScore ?? 0}，最高纪录已自动记入永久总卷。）`
+      : '';
+    return {
+      title: isIronman ? '加严无尽 · 铁人封卷' : '灯火俱灭 · 规则清算',
+      description: `${state.badEndReason || '铺子没撑过这一晚，门楣双红灯与平安烛齐齐熄灭。'}${endlessNote}`,
+      notice: isIronman
+        ? '加严无尽为硬核铁人模式：不提供清晨回溯，本次守铺纪录已永久封存。'
+        : '坏结局过场：小品允许回溯至上一日日初重整经营，不提供当前履约中途重 roll。',
+      moves
     };
   }
 
@@ -128,9 +203,10 @@ export function getStageView(state: GameState, onRestart: () => void): StageView
     const selectedNight = getNightOrderById(state.selectedNightOrderId);
 
     if (selectedNight && !state.rejectedNightOrderIds.includes(selectedNight.id)) {
-      const totalBeats = Math.max(1, selectedNight.storyBeats.length);
+      const beats = paginateDialogueBeats(selectedNight.storyBeats);
+      const totalBeats = Math.max(1, beats.length);
       const stepIdx = Math.max(0, Math.min(state.dialogueStep, totalBeats - 1));
-      const beat = selectedNight.storyBeats[stepIdx] ?? {
+      const beat = beats[stepIdx] ?? {
         speaker: selectedNight.client,
         cue: '',
         line: selectedNight.boardDesc
@@ -168,7 +244,7 @@ export function getStageView(state: GameState, onRestart: () => void): StageView
         notice,
         dialogue: {
           speaker: beat.speaker,
-          roleTag: '夜里诡客',
+          roleTag: '',
           identity: profile.bubbleIdentity,
           traits: profile.bubbleTraits,
           characterId: profile.id,
@@ -207,7 +283,7 @@ export function getStageView(state: GameState, onRestart: () => void): StageView
 
   if (state.phase === 'settle') {
     const outcome = state.outcomes[state.day];
-    const isLast = state.day >= state.maxDay;
+    const isLast = !state.endless && state.day >= state.maxDay;
     const summaryPrefix = state.lastSettleSummary ? `${state.lastSettleSummary} ` : '';
     const rationWarn =
       !isLast && state.ration <= 0
@@ -228,6 +304,43 @@ export function getStageView(state: GameState, onRestart: () => void): StageView
   }
 
   if (state.phase === 'end') {
+    if (state.endless) {
+      const wave = state.endlessWave ?? getEndlessWave(state.day);
+      const score = state.endlessScore ?? 0;
+      const rank = getEndlessRankTitle(state.day, score);
+      const endMoves: StageView['moves'] = [
+        {
+          id: 'replay',
+          title: '重新开铺 · 开启新一周目',
+          detail: '保留跨周目永久总卷、无尽纪录与人物图谱，从第一日再启永安纸扎铺',
+          primary: true,
+          run: onRestart
+        }
+      ];
+      if (outcomeHooks?.onReplayEpilogue) {
+        endMoves.push({
+          id: 'replay_epilogue',
+          title: '重看无尽挂印水墨画',
+          detail: '再次欣赏「长夜永安 · 功成挂印」水墨收尾画',
+          run: outcomeHooks.onReplayEpilogue
+        });
+      }
+      if (outcomeHooks?.onExportSummaryCard) {
+        endMoves.push({
+          id: 'export_summary_card',
+          title: '保存无尽守铺总账 PNG',
+          detail: '生成并下载盖有朱砂「长」印的《永安无尽守铺总账》战绩卡',
+          run: outcomeHooks.onExportSummaryCard
+        });
+      }
+      return {
+        title: `【长夜永安 · 功成挂印】${rank}`,
+        description: `你在冥墟潮汐中安然守铺至第 ${state.day} 日（闯过 ${wave} 旬大煞），功成挂印体面合账。累计无尽功德 ${score} 分 · 结余现金 ${state.m} · 纸火点 ${state.pts} · 信物 ${state.tokens.length} 件。`,
+        notice: '无尽守铺荣誉纪录已记入纸火系统「信息收集」永久总卷！',
+        moves: endMoves
+      };
+    }
+
     const endingId = evaluateEnding(state);
     const diaryCount = state.diaryPageIds?.length ?? 0;
 
@@ -256,19 +369,46 @@ export function getStageView(state: GameState, onRestart: () => void): StageView
         ? `收存信物：${state.tokens.map((t) => t.name).join('、')}。`
         : '';
 
+    const canContinueEndless = state.maxDay >= 15 && endingId !== 'debt_left';
+    const endMoves: StageView['moves'] = [];
+    if (canContinueEndless) {
+      endMoves.push({
+        id: 'enter_endless',
+        title: '续燃纸火 · 踏入无尽长夜 (D16+)',
+        detail: '保留本局全部设施、技能与信物，直面五日一旬冥墟潮汐与律令挑战',
+        primary: true,
+        run: () => enterEndlessMode(state)
+      });
+    }
+    endMoves.push({
+      id: 'replay',
+      title: '重新开铺 · 开启新一周目',
+      detail: '保留跨周目永久总卷与人物图谱，从第一日清晨再启永安纸扎铺',
+      primary: !canContinueEndless,
+      run: onRestart
+    });
+    if (outcomeHooks?.onReplayEpilogue) {
+      endMoves.push({
+        id: 'replay_epilogue',
+        title: '重看结局水墨连环画',
+        detail: '再次欣赏本局对应的水墨终局收尾画',
+        run: outcomeHooks.onReplayEpilogue
+      });
+    }
+    if (outcomeHooks?.onExportSummaryCard) {
+      endMoves.push({
+        id: 'export_summary_card',
+        title: '保存结业总账纪念图',
+        detail: '生成并下载民国线装宣纸「结业总账」PNG 战绩卡',
+        run: outcomeHooks.onExportSummaryCard
+      });
+    }
+
     return {
       title,
       description: `${storyBranch} ${handleLine}${tokenLine}（日记 ${diaryCount}/${DIARY_PAGES.length} · 纸火点 ${state.pts} · 现金 ${state.m} · 信任 ${state.ty} · 夜口碑 ${state.tn}）`,
-      notice: `${state.maxDay} 日永安周期已收束。${endingId !== 'true_ending' ? '提示：集齐 5 篇《前任老板日记残页》并达成五项硬指标可解锁【真结局 · 阴阳两安】。' : '已达成完美真结局，可在系统「信息收集」查看跨周目永久总卷！'}`,
-      moves: [
-        {
-          id: 'replay',
-          title: '重新开铺 · 开启新一周目',
-          detail: '保留跨周目永久总卷与人物图谱，从第一日清晨再启永安纸扎铺',
-          primary: true,
-          run: onRestart
-        }
-      ]
+      notice: `${state.maxDay} 日永安周期已收束。${endingId !== 'true_ending' ? '提示：集齐 5 篇《前任老板日记残页》并达成五项硬指标可解锁【真结局 · 阴阳两安】。' : '已达成完美真结局，可「续燃纸火」进入 D16+ 无尽守铺，或在系统「信息收集」查看永久总卷！'}`,
+      moves: endMoves
     };
   }
 
@@ -311,9 +451,10 @@ export function getStageView(state: GameState, onRestart: () => void): StageView
 
   if (state.selectedOrderId && ORDER_BY_ID[state.selectedOrderId]) {
     const order = ORDER_BY_ID[state.selectedOrderId];
-    const totalBeats = Math.max(1, order.storyBeats.length);
+    const beats = paginateDialogueBeats(order.storyBeats);
+    const totalBeats = Math.max(1, beats.length);
     const stepIdx = Math.max(0, Math.min(state.dialogueStep, totalBeats - 1));
-    const beat = order.storyBeats[stepIdx] ?? {
+    const beat = beats[stepIdx] ?? {
       speaker: order.client,
       cue: '',
       line: order.summary
@@ -331,12 +472,12 @@ export function getStageView(state: GameState, onRestart: () => void): StageView
 
     const dayProfile = getCharacterForDayOrder(order);
     return {
-      title: `活人来客 · ${order.title}`,
+      title: `登门主顾 · ${order.title}`,
       description: order.summary,
       notice,
       dialogue: {
         speaker: beat.speaker,
-        roleTag: '白天活人',
+        roleTag: '',
         identity: dayProfile.bubbleIdentity,
         traits: dayProfile.bubbleTraits,
         characterId: dayProfile.id,
@@ -379,6 +520,18 @@ export function getStageView(state: GameState, onRestart: () => void): StageView
 
 export function buildLedgerNotes(state: GameState): Array<[string, string]> {
   const lines: Array<[string, string]> = [];
+  const weather = getWeatherEffect(state.day);
+  lines.push(['天象', `${weather.label} · ${weather.shortRule}`]);
+  if (state.endless) {
+    const wave = state.endlessWave ?? getEndlessWave(state.day);
+    lines.push([
+      '无尽',
+      `第 ${wave} 旬 · 功德 ${state.endlessScore ?? 0} 分 · 律令：${formatEndlessEdictsSummary(state.endlessEdicts)}`
+    ]);
+  }
+  if (state.difficulty === 'strict') {
+    lines.push(['模式', '加严守铺 · 倒计时缩短 20%、高危夜局面 +1、夜单纸火点赏金 +30%']);
+  }
   // 今日系统指标
   for (const q of state.dailyQuests) {
     lines.push([q.done ? '指标✓' : '指标', `${q.title}（+${q.rewardPts} 纸火点）· ${q.detail}`]);
@@ -415,6 +568,9 @@ export function buildLedgerNotes(state: GameState): Array<[string, string]> {
     const c = FAVOR_CARDS[cid];
     lines.push(['人情卡', `${c.name} · ${c.detail}`]);
   }
+  if ((state.items.extraTurnCharm ?? 0) > 0) {
+    lines.push(['延更', `镇煞延更符 ×${state.items.extraTurnCharm} · 夜履约祭出剩余回合 +1 且局面 −1`]);
+  }
   if (state.items.wardDoll > 0) {
     lines.push(['保命', `护身替纸人 ×${state.items.wardDoll} · 夜履约局面 −3 或失手自动替劫`]);
   }
@@ -447,10 +603,12 @@ export function buildLedgerNotes(state: GameState): Array<[string, string]> {
   if (state.handle > 0) {
     lines.push(['把柄', `还留着 ${state.handle} 笔暗债，可在每晚收尾「铺务整理」花钱洗掉`]);
   }
-  for (let d = 1; d <= state.maxDay; d++) {
+  const startD = state.endless ? Math.max(1, state.day - 14) : 1;
+  const endD = state.endless ? state.day : state.maxDay;
+  for (let d = startD; d <= endD; d++) {
     const out = state.outcomes[d];
     if (out) {
-      lines.push([`D${d}`, `${DAY_META[d]?.title ?? `第${d}日`} · ${OUTCOME_LABELS[out] ?? out}`]);
+      lines.push([`D${d}`, `${getDayMeta(d).title} · ${OUTCOME_LABELS[out] ?? out}`]);
     }
   }
   return lines;

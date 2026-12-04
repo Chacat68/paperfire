@@ -14,8 +14,20 @@ import type {
   NightOrderDef,
   NightOutcome
 } from '../data/types';
-import { DAY_DURATION_SEC, hasSkill, hasToken, markCharacterMet, note, recordVisit, refreshDayOrders } from './state';
+import { paginateDialogueBeats } from './dialogue';
+import { getPhaseDurationSec, hasSkill, hasToken, markCharacterMet, note, recordVisit, refreshDayOrders } from './state';
+import {
+  computeEndlessWaveBonus,
+  formatEndlessEdictsSummary,
+  getEndlessWave,
+  getWaveDayIndex,
+  hasEndlessEdict,
+  isEndlessPeakDay,
+  rollEndlessEdicts
+} from './endless';
+import { syncMetaFromState } from './meta';
 import { snapshotDayStart, syncAndClaimDailyQuests } from './systemEngine';
+import { getWeatherEffect } from './weather';
 
 function pickNightOrderIcon(order: NightOrderDef): CardIconKind {
   switch (order.guestArt) {
@@ -72,6 +84,8 @@ export function computeThreatBreakdown(state: GameState, order: NightOrderDef): 
   // 对齐设计稿 4.4 节公式：Threat0 = clamp(risk + clamp(floor(H/6), 0, 2) + (替代料 ? 1 : 0) - 铺面/信物/法眼减压, 1, 5)
   const yinBonus = Math.min(2, Math.floor(state.h / 6));
   const proxyBonus = state.usedProxyToday ? 1 : 0;
+  const strictBonus = state.difficulty === 'strict' && order.risk >= 2 ? 1 : 0;
+  const edictOmenBonus = hasEndlessEdict(state, 'heavy_omen') ? 1 : 0;
   const handleBonus = (order.id === 'n5_old_account' || order.id === 'n15_final_ledger') && state.handle > 0 ? 1 : 0;
   const bellBonus = state.upgrades.includes('copper_bell') ? 1 : 0;
   const eyeBonus = hasSkill(state, 'sight_eye') ? 1 : 0;
@@ -84,12 +98,26 @@ export function computeThreatBreakdown(state: GameState, order: NightOrderDef): 
       : 0;
   const threat = Math.max(
     1,
-    Math.min(5, order.risk + yinBonus + proxyBonus + handleBonus - bellBonus - eyeBonus - maskBonus - oarBonus)
+    Math.min(
+      5,
+      order.risk +
+        yinBonus +
+        proxyBonus +
+        strictBonus +
+        edictOmenBonus +
+        handleBonus -
+        bellBonus -
+        eyeBonus -
+        maskBonus -
+        oarBonus
+    )
   );
 
   const parts: string[] = [`基础 ${order.risk}`];
   if (yinBonus > 0) parts.push(`阴气 +${yinBonus}`);
   if (proxyBonus > 0) parts.push(`替代料 +${proxyBonus}`);
+  if (strictBonus > 0) parts.push(`加严 +${strictBonus}`);
+  if (edictOmenBonus > 0) parts.push(`重煞律令 +${edictOmenBonus}`);
   if (handleBonus > 0) parts.push(`把柄 +${handleBonus}`);
   if (bellBonus > 0) parts.push(`铜铃 −${bellBonus}`);
   if (eyeBonus > 0) parts.push(`法眼 −${eyeBonus}`);
@@ -124,21 +152,39 @@ export function settleNight(state: GameState, result: NightOutcome): void {
   const deposit = order.promisedKey === 'wu_d2' && state.promiseWu ? state.deposit : 0;
 
   if (result === 'success') {
+    const weather = getWeatherEffect(state.day);
     const bronzeCashBonus = hasToken(state, 'bronze_clasp') ? 10 : 0;
-    const due = Math.max(0, order.pay - deposit) + bronzeCashBonus;
+    const weatherCashBonus = weather.nightSuccessBonusCash;
+    const due = Math.max(0, order.pay - deposit) + bronzeCashBonus + weatherCashBonus;
     const knotBonus = hasToken(state, 'crimson_knot') ? 6 : 0;
     const masterBonus = hasSkill(state, 'craft_master') ? 4 : 0;
-    const ptsGain = order.ptsReward + knotBonus + masterBonus;
+    const weatherPtsBonus = weather.nightSuccessBonusPts;
+    const basePts = order.ptsReward + knotBonus + masterBonus + weatherPtsBonus;
+    const strictPtsBonus = state.difficulty === 'strict' ? Math.ceil(order.ptsReward * 0.3) : 0;
+    const waveNum = state.endless ? Math.max(1, state.endlessWave ?? getEndlessWave(state.day)) : 0;
+    const endlessPtsBonus = state.endless ? Math.min(18, waveNum * 2) : 0;
+    const ptsGain = basePts + strictPtsBonus + endlessPtsBonus;
     state.m += due;
     state.pts += ptsGain;
     state.h = Math.max(0, state.h - (order.peak ? 2 : 1));
     state.tn += order.peak ? 2 : 1;
 
+    if (state.endless) {
+      const scoreGain = (order.peak || isEndlessPeakDay(state.day) ? 200 : 80) + waveNum * 25;
+      state.endlessScore = (state.endlessScore ?? 0) + scoreGain;
+    }
+
     if (state.uneasy && !order.peak) {
       state.uneasyCleanDays += 1;
     }
 
-    let extraText = bronzeCashBonus ? '（旧账铜扣额外 +10 现）' : '';
+    const bonusHints: string[] = [];
+    if (bronzeCashBonus) bonusHints.push('旧账铜扣 +10 现');
+    if (weatherCashBonus) bonusHints.push(`天象·${weather.label} +${weatherCashBonus} 现`);
+    if (weatherPtsBonus) bonusHints.push(`天象·${weather.label} +${weatherPtsBonus} 点`);
+    if (strictPtsBonus) bonusHints.push(`加严厚赏 +${strictPtsBonus} 点`);
+    if (endlessPtsBonus) bonusHints.push(`第 ${waveNum} 旬守铺 +${endlessPtsBonus} 点`);
+    let extraText = bonusHints.length ? `（${bonusHints.join(' · ')}）` : '';
     if (order.tokenReward && !state.tokens.some((t) => t.id === order.tokenReward!.id)) {
       state.tokens.push(order.tokenReward);
       extraText += ` 获得信物「${order.tokenReward.name}」。`;
@@ -366,12 +412,15 @@ export function triggerNightTrap(state: GameState, trapOrder: NightOrderDef): vo
 export function exposeNightTrap(state: GameState, trapOrder: NightOrderDef): void {
   const profile = getCharacterForNightOrder(trapOrder);
   markCharacterMet(state, profile.id);
+  const weather = getWeatherEffect(state.day);
   const echoBonus = hasSkill(state, 'sight_echo') ? 4 : 0;
   const zodiacBonus = hasToken(state, 'zodiac_chip') ? 4 : 0;
-  const trapPts = 6 + echoBonus + zodiacBonus;
+  const weatherTrapBonus = weather.trapExposeBonusPts;
+  const trapPts = 6 + echoBonus + zodiacBonus + weatherTrapBonus;
   const bonusTags: string[] = [];
   if (echoBonus) bonusTags.push(`听声辨影 +${echoBonus} 点`);
   if (zodiacBonus) bonusTags.push(`生肖铜筹 +${zodiacBonus} 点`);
+  if (weatherTrapBonus) bonusTags.push(`天象·${weather.label} +${weatherTrapBonus} 点`);
   if (!state.rejectedNightOrderIds.includes(trapOrder.id)) {
     state.rejectedNightOrderIds.push(trapOrder.id);
     state.pts += trapPts;
@@ -426,11 +475,72 @@ export function rejectRealNightOrder(
   );
 }
 
+export function enterEndlessMode(state: GameState): void {
+  syncMetaFromState(state);
+  const nextDay = Math.max(16, state.day + 1);
+  const wave = getEndlessWave(nextDay);
+  const edicts = rollEndlessEdicts(wave);
+
+  state.endless = true;
+  state.endlessRetired = false;
+  state.endlessWave = wave;
+  state.endlessEdicts = edicts;
+  state.endlessScore = state.endlessScore ?? 0;
+  state.metaRecordedEnd = false;
+  state.day = nextDay;
+  state.maxDay = Math.max(state.maxDay, nextDay);
+  state.phase = 'day';
+  state.phaseRemainingSec = getPhaseDurationSec('day', state.difficulty, edicts.includes('fog_clock'));
+  state.dayTab = 'orders';
+  state.selectedOrderId = null;
+  state.selectedNightOrderId = null;
+  state.todayNightOrders = [];
+  state.rejectedNightOrderIds = [];
+  state.inspectedNightOrderIds = {};
+  state.nightToolUsesToday = 0;
+  state.dialogueStep = 0;
+  state.listenedOrderIds = [];
+  state.deposit = 0;
+  state.ap = state.apMax;
+  state.usedProxyToday = false;
+  state.streetSupplyUses = 0;
+  state.streetIntelUses = 0;
+  state.incenseDealToday = false;
+  state.streetZone = 'front';
+  state.streetVisitedToday = [];
+  state.restTonight = false;
+  state.restNextNight = false;
+  state.settleChoreDone = false;
+  state.settleChosenId = null;
+  state.watchedTonight = false;
+  state.activeNightOrderId = null;
+  state.skillUsesTonight = [];
+  state.items.extraTurnCharm = Math.max(1, state.items.extraTurnCharm ?? 0);
+  state.dailyQuests = buildDailyQuests(state.day);
+
+  note(
+    state,
+    `【续燃纸火 · 无尽长夜开启】第 ${wave} 旬冥墟律令：${formatEndlessEdictsSummary(edicts)}。另赠「镇煞延更符 ×1」助掌柜稳守长街！`
+  );
+  refreshDayOrders(state);
+  snapshotDayStart(state);
+  syncMetaFromState(state);
+}
+
+export function retireEndlessRun(state: GameState): void {
+  state.endlessRetired = true;
+  state.phase = 'end';
+  state.phaseRemainingSec = 0;
+  state.message = `你在第 ${state.day} 日（第 ${state.endlessWave ?? getEndlessWave(state.day)} 旬）功成挂印，体面合账结业！`;
+  note(state, state.message);
+  syncMetaFromState(state);
+}
+
 export function dawn(state: GameState): void {
   const prevDay = state.day;
   const prevOrder = getActiveNightOrder(state);
 
-  if (state.day >= state.maxDay) {
+  if (!state.endless && state.day >= state.maxDay) {
     state.phase = 'end';
     state.phaseRemainingSec = 0;
     state.message = '';
@@ -455,15 +565,24 @@ export function dawn(state: GameState): void {
     state.c += 1;
   }
 
-  // 生存口粮消耗（P0 #5）
+  // 无尽律令「纸贵潮湿」：每日天明受潮洁净额外 −1
+  const dampPaperHit = hasEndlessEdict(state, 'damp_paper');
+  if (dampPaperHit) {
+    state.c = Math.max(0, state.c - 1);
+  }
+
+  // 生存口粮消耗（P0 #5；无尽「贪阴噬粮」在旬末大煞夜后额外多耗 1 份口粮）
+  const extraRationNeed = hasEndlessEdict(state, 'hungry_yin') && isEndlessPeakDay(prevDay) ? 1 : 0;
+  const totalRationNeed = 1 + extraRationNeed;
   let starveNote = '';
-  if (state.ration >= 1) {
-    state.ration -= 1;
+  if (state.ration >= totalRationNeed) {
+    state.ration -= totalRationNeed;
     state.starveStreak = 0;
   } else {
+    state.ration = 0;
     state.starveStreak += 1;
     state.h += 2;
-    starveNote = `【系统警告】生存口粮断供（连续第 ${state.starveStreak} 日）！体力虚弱（今日工时 −1，阴气 +2）。`;
+    starveNote = `【系统警告】生存口粮不足（需 ${totalRationNeed} 份，连续断供第 ${state.starveStreak} 日）！体力虚弱（今日工时 −1，阴气 +2）。`;
   }
 
   // 坏结局检定：连续两日断供 / 阴气 ≥ 20 / 带着「不对劲」再次顶格失败
@@ -478,12 +597,34 @@ export function dawn(state: GameState): void {
           ? '铺面阴气冲破 20 红线，白昼不再降临，门楣双红灯与平安烛同时熄灭，规则清算降临。'
           : '顶格诡异失守叠加上回留下的「不对劲」，次日天明时纸扎铺只剩一地纸灰。';
     state.message = state.badEndReason;
+    syncMetaFromState(state);
     return;
   }
 
   state.day += 1;
+  if (state.endless) {
+    state.maxDay = Math.max(state.maxDay, state.day);
+  }
+  const prevWave = state.endlessWave ?? getEndlessWave(prevDay);
+  const newWave = state.endless ? getEndlessWave(state.day) : 0;
+  const enteredNewWave = Boolean(state.endless && newWave > prevWave);
+  let waveBonusNote = '';
+  if (enteredNewWave) {
+    const bonus = computeEndlessWaveBonus(prevWave);
+    state.pts += bonus.pts;
+    state.m += bonus.cash;
+    state.endlessScore = (state.endlessScore ?? 0) + bonus.score;
+    state.endlessWave = newWave;
+    state.endlessEdicts = rollEndlessEdicts(newWave);
+    waveBonusNote = `【守旬大赏】闯过无尽第 ${prevWave} 旬（纸火点 +${bonus.pts}、现金 +${bonus.cash}、功德 +${bonus.score}）！第 ${newWave} 旬新律令：${formatEndlessEdictsSummary(state.endlessEdicts)}。`;
+  }
+
   state.phase = 'day';
-  state.phaseRemainingSec = DAY_DURATION_SEC;
+  state.phaseRemainingSec = getPhaseDurationSec(
+    'day',
+    state.difficulty,
+    hasEndlessEdict(state, 'fog_clock')
+  );
   state.dayTab = 'orders';
   state.selectedOrderId = null;
   state.selectedNightOrderId = null;
@@ -498,6 +639,7 @@ export function dawn(state: GameState): void {
   state.usedProxyToday = false;
   state.streetSupplyUses = 0;
   state.streetIntelUses = 0;
+  state.incenseDealToday = false;
   state.streetZone = 'front';
   state.streetVisitedToday = [];
   state.restTonight = state.restNextNight;
@@ -554,6 +696,20 @@ export function dawn(state: GameState): void {
   }
   if (oarTriggered) {
     note(state, '【南桥乌篷船桨】门外江雾尽散，铺台微露水汽清新（洁净 +1）。');
+  }
+  if (state.incenseRivalGrudge) {
+    state.incenseRivalGrudge = false;
+    state.m = Math.max(0, state.m - 6);
+    note(state, '【对门香火店余波】王老三昨夜暗中压价抢了一笔过路零单（现金 −6），看来灰色交易不宜常做。');
+  }
+  if (dampPaperHit) {
+    note(state, '【纸贵潮湿律令】寒湿渗入架柜，今日天明铺面洁净额外 −1。');
+  }
+  if (waveBonusNote) {
+    note(state, waveBonusNote);
+  }
+  if (state.endless && getWaveDayIndex(state.day) === 5) {
+    note(state, `【第 ${state.endlessWave ?? getEndlessWave(state.day)} 旬大煞警报】今夜大煞顶格诡降临，备妥延更符、纸符与替纸人，熬过即可选择挂印结业或续守下一旬！`);
   }
 
   if (starveNote) {
@@ -625,7 +781,8 @@ export function buildNightBoardMoves(state: GameState): ActionOption[] {
       state.selectedNightOrderId = null;
       state.dialogueStep = 0;
     } else {
-      const totalBeats = Math.max(1, order.storyBeats.length);
+      const beats = paginateDialogueBeats(order.storyBeats);
+      const totalBeats = Math.max(1, beats.length);
       const stepIdx = Math.max(0, Math.min(state.dialogueStep, totalBeats - 1));
       const finished = stepIdx >= totalBeats - 1;
 
@@ -833,7 +990,7 @@ export function buildNightBoardMoves(state: GameState): ActionOption[] {
       },
       run: () => {
         state.selectedNightOrderId = order.id;
-        state.dialogueStep = heard ? Math.max(0, order.storyBeats.length - 1) : 0;
+        state.dialogueStep = heard ? Math.max(0, paginateDialogueBeats(order.storyBeats).length - 1) : 0;
         markCharacterMet(state, getCharacterForNightOrder(order).id);
         state.message = heard
           ? `已听完「${order.client}」讲述。`
