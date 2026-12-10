@@ -54,7 +54,7 @@ interface CameraView {
 const CAMERA_PRESETS: Record<CameraPreset, CameraView> = {
   day_wide: { cx: 800, cy: 410, zoom: 1.0 },
   street_front: { cx: 800, cy: 410, zoom: 1.0 },
-  street_back: { cx: 1930, cy: 410, zoom: 0.9 },
+  street_back: { cx: 1960, cy: 410, zoom: 1.0 },
   craft_closeup: { cx: 745, cy: 455, zoom: 1.13 },
   night_board: { cx: 810, cy: 405, zoom: 1.02 },
   site_wu: { cx: 745, cy: 406, zoom: 1.04 },
@@ -239,17 +239,17 @@ export function createComic2DScene(
         ['go', '赴约']
       ]
     },
-    // 外出街巷四处可交互建筑热点（骑楼三连开间 + 右侧老槐石牌坊，浮标置于廊下门槛处不挡匾额与二楼花窗）
+    // ===== 前街 · 骑楼市集建筑热点（精准对齐重绘版 street-day.jpg 五处实景方位）=====
     {
       key: 'street_grocery',
       mode: 'street',
       streetSpot: 'grocery',
       plane: 'mid',
-      x: 377,
-      y: 356,
-      rx: 170,
-      ry: 170,
-      markerY: 472,
+      x: 248,
+      y: 440,
+      rx: 168,
+      ry: 165,
+      markerY: 425,
       choices: [
         ['supply_small', '镇集杂货进货'],
         ['supply_large', '大批量进货']
@@ -260,11 +260,11 @@ export function createComic2DScene(
       mode: 'street',
       streetSpot: 'clinic',
       plane: 'mid',
-      x: 741,
-      y: 356,
-      rx: 170,
-      ry: 170,
-      markerY: 472,
+      x: 626,
+      y: 440,
+      rx: 174,
+      ry: 165,
+      markerY: 425,
       choices: [['supply_lin_clean', '林氏诊所备药纸']]
     },
     {
@@ -272,11 +272,11 @@ export function createComic2DScene(
       mode: 'street',
       streetSpot: 'tailor',
       plane: 'mid',
-      x: 1095,
-      y: 356,
-      rx: 162,
-      ry: 170,
-      markerY: 472,
+      x: 1016,
+      y: 440,
+      rx: 174,
+      ry: 165,
+      markerY: 425,
       choices: [
         ['inquire_liu', '向柳裁缝问忌'],
         ['prepare_strip', '裁窄纸带'],
@@ -287,22 +287,37 @@ export function createComic2DScene(
       key: 'street_nav_back',
       mode: 'street',
       plane: 'mid',
-      x: 1324,
-      y: 340,
-      rx: 68,
-      ry: 100,
-      markerY: 266,
+      x: 1326,
+      y: 430,
+      rx: 92,
+      ry: 145,
+      markerY: 360,
       choices: [['street_go_back', '往深街旧坊 ›']]
     },
+    {
+      key: 'street_incense',
+      mode: 'street',
+      plane: 'mid',
+      x: 1506,
+      y: 465,
+      rx: 82,
+      ry: 125,
+      markerY: 455,
+      choices: [
+        ['incense_dirty_supply', '对门香火店'],
+        ['incense_shift_heat', '托对门香火店']
+      ]
+    },
+    // ===== 深街 · 民俗旧坊建筑热点（精准对齐重绘版 street-back.jpg 五处实景方位，cx=1960）=====
     {
       key: 'street_nav_front',
       mode: 'street',
       plane: 'mid',
-      x: 1435,
-      y: 266,
-      rx: 68,
-      ry: 68,
-      markerY: 266,
+      x: 1304,
+      y: 430,
+      rx: 82,
+      ry: 135,
+      markerY: 365,
       choices: [['street_go_front', '‹ 折返前街']]
     },
     {
@@ -310,11 +325,11 @@ export function createComic2DScene(
       mode: 'street',
       streetSpot: 'teahouse',
       plane: 'mid',
-      x: 1448,
-      y: 356,
-      rx: 168,
-      ry: 170,
-      markerY: 472,
+      x: 1528,
+      y: 440,
+      rx: 170,
+      ry: 165,
+      markerY: 425,
       choices: [['explore_teahouse', '德昌茶楼叙旧']]
     },
     {
@@ -322,11 +337,11 @@ export function createComic2DScene(
       mode: 'street',
       streetSpot: 'bookstore',
       plane: 'mid',
-      x: 1816,
-      y: 356,
-      rx: 168,
-      ry: 170,
-      markerY: 472,
+      x: 1880,
+      y: 450,
+      rx: 164,
+      ry: 155,
+      markerY: 435,
       choices: [['explore_bookstore', '墨香书肆翻卷']]
     },
     {
@@ -334,11 +349,11 @@ export function createComic2DScene(
       mode: 'street',
       streetSpot: 'shrine',
       plane: 'mid',
-      x: 2177,
-      y: 356,
-      rx: 166,
-      ry: 170,
-      markerY: 472,
+      x: 2216,
+      y: 430,
+      rx: 168,
+      ry: 165,
+      markerY: 420,
       choices: [['explore_shrine', '城隍堂上香']]
     },
     {
@@ -346,11 +361,11 @@ export function createComic2DScene(
       mode: 'street',
       streetSpot: 'alley',
       plane: 'mid',
-      x: 2468,
-      y: 382,
-      rx: 104,
-      ry: 145,
-      markerY: 458,
+      x: 2536,
+      y: 430,
+      rx: 130,
+      ry: 160,
+      markerY: 425,
       choices: [
         ['calm_rumor', '请阿杰圆场'],
         ['explore_alley', '老槐巷拾遗']
@@ -433,9 +448,16 @@ export function createComic2DScene(
   const guestTagEl = document.getElementById('guest-tag') as HTMLElement | null;
   const stageHeroEl = document.getElementById('stage-hero') as HTMLElement | null;
   const stageHeroImgEl = document.getElementById('stage-hero-img') as HTMLImageElement | null;
+  const sceneBackdropEl = document.getElementById('scene-backdrop') as HTMLElement | null;
   const sceneBgDayEl = document.getElementById('scene-bg-day') as HTMLImageElement | null;
   const sceneBgNightEl = document.getElementById('scene-bg-night') as HTMLImageElement | null;
   const sceneBgStreetEl = document.getElementById('scene-bg-street') as HTMLImageElement | null;
+  const sceneBgStreetBackEl = document.getElementById('scene-bg-street-back') as HTMLImageElement | null;
+  const transitionVeilEl = document.getElementById('scene-transition-veil') as HTMLElement | null;
+  const transitionSealEl = document.getElementById('stv-seal') as HTMLElement | null;
+  const transitionTitleEl = document.getElementById('stv-title') as HTMLElement | null;
+  let lastBackdropZone: 'shop_day' | 'shop_night' | 'street_front' | 'street_back' | null = null;
+  let transitionTimer = 0;
   const inspectFxEl = document.getElementById('inspect-fx-overlay') as HTMLElement | null;
   const dialogueDockEl = document.getElementById('dialogue-dock') as HTMLElement | null;
   const bubbleEl = document.getElementById('speech-bubble') as HTMLElement | null;
@@ -697,11 +719,110 @@ export function createComic2DScene(
     if (markerHint.hidden !== hideHint) markerHint.hidden = hideHint;
   }
 
+  function getBackdropElForZone(
+    zone: 'shop_day' | 'shop_night' | 'street_front' | 'street_back'
+  ): HTMLImageElement | null {
+    if (zone === 'shop_day') return sceneBgDayEl;
+    if (zone === 'shop_night') return sceneBgNightEl;
+    if (zone === 'street_back') return sceneBgStreetBackEl;
+    return sceneBgStreetEl;
+  }
+
+  function clearLeavingBackdrops() {
+    sceneBgDayEl?.classList.remove('leaving');
+    sceneBgNightEl?.classList.remove('leaving');
+    sceneBgStreetEl?.classList.remove('leaving');
+    sceneBgStreetBackEl?.classList.remove('leaving');
+    scenePanel.classList.remove('is-door-out-transition');
+  }
+
+  function playSceneTransition(
+    fromZone: 'shop_day' | 'shop_night' | 'street_front' | 'street_back',
+    toZone: 'shop_day' | 'shop_night' | 'street_front' | 'street_back'
+  ) {
+    let dir: 'slide-left' | 'slide-right' | 'door-out' | 'door-in' | 'dusk' | 'dawn' = 'door-in';
+    let seal = '铺';
+    let title = '永安纸扎铺';
+    if (fromZone === 'street_front' && toZone === 'street_back') {
+      dir = 'slide-left';
+      seal = '深';
+      title = '深街旧坊';
+    } else if (fromZone === 'street_back' && toZone === 'street_front') {
+      dir = 'slide-right';
+      seal = '前';
+      title = '老镇前街';
+    } else if (toZone === 'street_front') {
+      dir = 'door-out';
+      seal = '街';
+      title = '老镇前街';
+    } else if (toZone === 'street_back') {
+      dir = 'door-out';
+      seal = '深';
+      title = '深街旧坊';
+    } else if (toZone === 'shop_night') {
+      dir = 'dusk';
+      seal = '夜';
+      title = '落锁开夜账';
+    } else if (fromZone === 'shop_night' && toZone === 'shop_day') {
+      dir = 'dawn';
+      seal = '昼';
+      title = '破晓启铺门';
+    } else {
+      dir = 'door-in';
+      seal = '铺';
+      title = '永安纸扎铺';
+    }
+
+    clearLeavingBackdrops();
+    const fromEl = getBackdropElForZone(fromZone);
+    if (sceneBackdropEl) {
+      sceneBackdropEl.dataset.transition = dir;
+    }
+    if (dir === 'door-out' && !reducedMotion.matches) {
+      fromEl?.classList.add('leaving');
+      scenePanel.classList.add('is-door-out-transition');
+    }
+    if (!transitionVeilEl || reducedMotion.matches) return;
+    if (transitionSealEl) transitionSealEl.textContent = seal;
+    if (transitionTitleEl) transitionTitleEl.textContent = title;
+    window.clearTimeout(transitionTimer);
+    transitionVeilEl.dataset.dir = dir;
+    transitionVeilEl.classList.remove('playing');
+    void transitionVeilEl.offsetWidth;
+    transitionVeilEl.classList.add('playing');
+    const clearMs = dir === 'door-out' ? 1160 : 900;
+    transitionTimer = window.setTimeout(() => {
+      transitionVeilEl.classList.remove('playing');
+      clearLeavingBackdrops();
+    }, clearMs);
+  }
+
   function syncBackdropLayer(state: GameState, night: boolean) {
     const inStreet = !night && state.phase === 'day' && state.dayTab === 'street';
-    sceneBgDayEl?.classList.toggle('active', !inStreet && !night);
-    sceneBgNightEl?.classList.toggle('active', !inStreet && night);
-    sceneBgStreetEl?.classList.toggle('active', inStreet);
+    const inStreetBack =
+      inStreet && state.day >= GAMEPLAY_UNLOCK_DAYS.backStreet && state.streetZone === 'back';
+    const nextZone: 'shop_day' | 'shop_night' | 'street_front' | 'street_back' = inStreetBack
+      ? 'street_back'
+      : inStreet
+        ? 'street_front'
+        : night
+          ? 'shop_night'
+          : 'shop_day';
+
+    if (lastBackdropZone && lastBackdropZone !== nextZone) {
+      playSceneTransition(lastBackdropZone, nextZone);
+      const nextPreset = pickCameraPreset(state);
+      const goal = CAMERA_PRESETS[nextPreset];
+      cam.cx = goal.cx;
+      cam.cy = goal.cy;
+      cam.zoom = goal.zoom;
+    }
+    lastBackdropZone = nextZone;
+
+    sceneBgDayEl?.classList.toggle('active', nextZone === 'shop_day');
+    sceneBgNightEl?.classList.toggle('active', nextZone === 'shop_night');
+    sceneBgStreetEl?.classList.toggle('active', nextZone === 'street_front');
+    sceneBgStreetBackEl?.classList.toggle('active', nextZone === 'street_back');
   }
 
   function syncHeroPortrait(state: GameState, night: boolean): boolean {
@@ -1072,6 +1193,51 @@ export function createComic2DScene(
           );
         }
       }
+    } else {
+      // Street atmospheric lighting & cold mist drift calibrated to building positions
+      const inBack =
+        gameState.day >= GAMEPLAY_UNLOCK_DAYS.backStreet && gameState.streetZone === 'back';
+      const pulse = slow ? 0.5 : 0.5 + 0.5 * Math.sin(seconds * 1.7);
+      const drift = slow ? 0 : Math.sin(seconds * 0.45) * 48;
+
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      const lanterns: Array<[number, number, string, number]> = inBack
+        ? [
+            [width * 0.23, height * 0.56, `rgba(232, 162, 78, ${(0.14 + pulse * 0.05).toFixed(3)})`, 0.16],
+            [width * 0.465, height * 0.66, `rgba(222, 158, 82, ${(0.11 + pulse * 0.04).toFixed(3)})`, 0.13],
+            [width * 0.595, height * 0.47, `rgba(218, 62, 44, ${(0.16 + pulse * 0.06).toFixed(3)})`, 0.14],
+            [width * 0.728, height * 0.47, `rgba(218, 62, 44, ${(0.16 + pulse * 0.06).toFixed(3)})`, 0.14]
+          ]
+        : [
+            [width * 0.178, height * 0.57, `rgba(232, 162, 78, ${(0.14 + pulse * 0.05).toFixed(3)})`, 0.15],
+            [width * 0.435, height * 0.62, `rgba(142, 206, 204, ${(0.12 + pulse * 0.04).toFixed(3)})`, 0.15],
+            [width * 0.672, height * 0.6, `rgba(236, 156, 72, ${(0.15 + pulse * 0.06).toFixed(3)})`, 0.15],
+            [width * 0.955, height * 0.71, `rgba(210, 92, 54, ${(0.12 + pulse * 0.05).toFixed(3)})`, 0.11]
+          ];
+      for (const [lx, ly, col, rad] of lanterns) {
+        const g = ctx.createRadialGradient(lx, ly, 4, lx, ly, Math.min(width, height) * rad);
+        g.addColorStop(0, col);
+        g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, width, height);
+      }
+      ctx.restore();
+
+      ctx.save();
+      const fg = ctx.createRadialGradient(
+        width * 0.5 + drift,
+        height * 0.72,
+        32,
+        width * 0.5 + drift,
+        height * 0.72,
+        width * 0.54
+      );
+      fg.addColorStop(0, inBack ? 'rgba(116, 174, 178, 0.16)' : 'rgba(136, 188, 190, 0.13)');
+      fg.addColorStop(1, 'rgba(110, 168, 172, 0)');
+      ctx.fillStyle = fg;
+      ctx.fillRect(0, 0, width, height);
+      ctx.restore();
     }
 
     // Screen Space: Dust motes, subtle Xuan paper grain, creeping Yin ink wash & threat tension

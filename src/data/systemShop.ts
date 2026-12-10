@@ -123,6 +123,23 @@ export const ROSTER_UNLOCK_LEVELS = {
   rule: 7 as SystemLevelId
 } as const;
 
+/** 人物卷角色按首现章节映射至阿契 Lv.4–Lv.9 逐步开放（未达等阶在人物卷中虚化封存） */
+export function getCharacterUnlockLevel(profile: { firstDay: number }): SystemLevelId {
+  if (profile.firstDay <= 3) return 4;
+  if (profile.firstDay <= 5) return 5;
+  if (profile.firstDay <= 7) return 6;
+  if (profile.firstDay <= 10) return 7;
+  if (profile.firstDay <= 12) return 8;
+  return 9;
+}
+
+export function isCharacterLevelUnlocked(
+  level: SystemLevelId,
+  profile: { firstDay: number }
+): boolean {
+  return level >= getCharacterUnlockLevel(profile);
+}
+
 export const SYSTEM_UNLOCK_LEVELS = {
   scanTrap: 3 as SystemLevelId,
   forecastNext: 3 as SystemLevelId,

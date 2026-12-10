@@ -4,7 +4,16 @@ import { ALL_NIGHT_ORDERS, DAY_META, NIGHT_ORDERS, getScheduledNightOrder, getSc
 import { DAY_ORDERS, ORDER_BY_ID } from '../data/orders';
 import { getPortraitForCharacter } from '../data/portraits';
 import { STREET_CAUSAL_ECHOES } from '../data/street';
-import { DIARY_PAGES, INSPECTION_TOOLS, SYSTEM_LEVELS, SYSTEM_SKILLS, TOWN_INTEL_DOCS, YONGAN_SHOP_RULES } from '../data/systemShop';
+import {
+  DIARY_PAGES,
+  INSPECTION_TOOLS,
+  SYSTEM_LEVELS,
+  SYSTEM_SKILLS,
+  TOWN_INTEL_DOCS,
+  YONGAN_SHOP_RULES,
+  getCharacterUnlockLevel,
+  isCharacterLevelUnlocked
+} from '../data/systemShop';
 import {
   computeGuestEntrancePose,
   getGuestEntranceDuration,
@@ -2353,5 +2362,23 @@ describe('Paperfire D1–D15 Engine (P0/P1/P2 Full Suite)', () => {
     expect(st.unlockedIntelIds).toHaveLength(2); // did NOT leak intel_red_bride!
     expect(st.pts).toBeGreaterThanOrEqual(ptsBeforeBook + 14); // awarded fallback research bonus (+ milestones)
     expect(st.log.some((entry) => entry.includes('考据赏金'))).toBe(true);
+  });
+
+  it('unlocks all 58 roster characters monotonically across Aqi Lv.4-Lv.9', () => {
+    const countsByLv = ([4, 5, 6, 7, 8, 9] as const).map(
+      (lv) => CHARACTER_LIST.filter((c) => isCharacterLevelUnlocked(lv, c)).length
+    );
+    // Strict monotonic growth from Lv.4 (D1-D3 batch) to Lv.9 (all 58 characters)
+    expect(countsByLv[0]).toBe(16);
+    for (let i = 1; i < countsByLv.length; i++) {
+      expect(countsByLv[i]).toBeGreaterThan(countsByLv[i - 1]);
+    }
+    expect(countsByLv[countsByLv.length - 1]).toBe(CHARACTER_LIST.length);
+    // Every character maps within Lv.4..Lv.9
+    for (const c of CHARACTER_LIST) {
+      const lv = getCharacterUnlockLevel(c);
+      expect(lv).toBeGreaterThanOrEqual(4);
+      expect(lv).toBeLessThanOrEqual(9);
+    }
   });
 });

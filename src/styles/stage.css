@@ -427,9 +427,9 @@
 .order-card:not(:disabled):hover,
 .order-card:not(:disabled):focus-visible,
 .order-card.linked{
-  transform:translateY(-4px);
+  transform:none;
   border-color:var(--accent-bright);
-  box-shadow:0 12px 26px rgba(0,0,0,.62),0 0 16px rgba(234,178,111,.24);
+  box-shadow:0 8px 22px rgba(0,0,0,.58),inset 0 0 0 1px rgba(234,178,111,.26);
 }
 .order-card.night-card:not(:disabled):hover,
 .order-card.night-card:not(:disabled):focus-visible{
@@ -509,11 +509,11 @@
 .move:not(:disabled):hover,.move.linked{
   border-color:var(--accent);
   background:linear-gradient(135deg,rgba(234,178,111,.22),rgba(196,120,66,.09));
-  transform:translateY(-1px);
+  transform:none;
   box-shadow:0 4px 14px rgba(0,0,0,.35);
 }
 .move:not(:disabled):hover::after,.move.linked::after{background:var(--accent)}
-.move:not(:disabled):active{transform:translateY(0)}
+.move:not(:disabled):active{transform:none}
 .move.main{
   background:linear-gradient(135deg,#a93d2b,#7c281c);
   color:#fff2dc;border-color:#e28f6c;

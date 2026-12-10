@@ -1,7 +1,11 @@
 import { CHARACTER_LIST, CHARACTER_PROFILES } from '../data/characters';
 import { getPortraitForCharacter } from '../data/portraits';
-import { ROSTER_UNLOCK_LEVELS } from '../data/systemShop';
-import type { CharacterCamp, CharacterProfile, GameState } from '../data/types';
+import {
+  ROSTER_UNLOCK_LEVELS,
+  getCharacterUnlockLevel,
+  isCharacterLevelUnlocked
+} from '../data/systemShop';
+import type { CharacterCamp, CharacterProfile, GameState, SystemLevelId } from '../data/types';
 import { computeSystemLevel, loadMetaArchive, type MetaArchive } from '../engine';
 import { drawComicGuest, type GuestVariant } from '../scene/comic2d/characters';
 import {
@@ -132,19 +136,42 @@ export function createRosterController(onFlipSound?: () => void): RosterControll
     return metStatus(profile) !== 'none';
   }
 
-  function filteredList(): CharacterProfile[] {
-    const metOnly = CHARACTER_LIST.filter((c) => isMet(c));
-    const base =
-      currentFilter === 'all'
-        ? metOnly
-        : currentFilter === 'living'
-          ? metOnly.filter((c) => c.camp === 'resident' || c.camp === 'living')
-          : metOnly.filter((c) => c.camp === currentFilter);
-    const rank = (c: CharacterProfile) => (metStatus(c) === 'current' ? 0 : 1);
-    return [...base].sort((a, b) => rank(a) - rank(b));
+  function currentSysLevel(): SystemLevelId {
+    return latestState ? computeSystemLevel(latestState).level : 1;
   }
 
-  function drawPortrait(profile: CharacterProfile, met: boolean) {
+  function isCharUnlocked(profile: CharacterProfile, lv: SystemLevelId = currentSysLevel()): boolean {
+    return isCharacterLevelUnlocked(lv, profile);
+  }
+
+  function filteredList(): CharacterProfile[] {
+    const lv = currentSysLevel();
+    const base =
+      currentFilter === 'all'
+        ? CHARACTER_LIST
+        : currentFilter === 'living'
+          ? CHARACTER_LIST.filter((c) => c.camp === 'resident' || c.camp === 'living')
+          : CHARACTER_LIST.filter((c) => c.camp === currentFilter);
+    const rank = (c: CharacterProfile): number => {
+      const unlocked = isCharUnlocked(c, lv);
+      const st = metStatus(c);
+      if (unlocked && st === 'current') return 0;
+      if (unlocked && st === 'archive') return 1;
+      if (unlocked) return 2;
+      return 10 + getCharacterUnlockLevel(c);
+    };
+    return [...base].sort((a, b) => {
+      const diff = rank(a) - rank(b);
+      if (diff !== 0) return diff;
+      return a.firstDay - b.firstDay;
+    });
+  }
+
+  function drawPortrait(
+    profile: CharacterProfile,
+    revealed: boolean,
+    lockLevel?: SystemLevelId
+  ) {
     if (!ctx || !patterns) return;
     const W = 330;
     const H = 440;
@@ -166,7 +193,12 @@ export function createRosterController(onFlipSound?: () => void): RosterControll
         cached.decoding = 'async';
         cached.onload = () => {
           if (selectedId === profile.id) {
-            drawPortrait(profile, isMet(profile));
+            const unlockedNow = isCharUnlocked(profile);
+            drawPortrait(
+              profile,
+              unlockedNow && isMet(profile),
+              unlockedNow ? undefined : getCharacterUnlockLevel(profile)
+            );
           }
         };
         cached.src = portraitAsset.src;
@@ -195,8 +227,10 @@ export function createRosterController(onFlipSound?: () => void): RosterControll
       const dy = Math.min(0, (H - dh) * 0.25);
 
       ctx.save();
-      if (!met) {
-        ctx.filter = 'blur(13px) brightness(0.22) contrast(1.25) saturate(0.45)';
+      if (!revealed) {
+        ctx.filter = lockLevel
+          ? 'blur(15px) brightness(0.18) contrast(1.2) saturate(0.32)'
+          : 'blur(13px) brightness(0.24) contrast(1.22) saturate(0.42)';
       }
       ctx.drawImage(loadedImg, dx, dy, dw, dh);
       ctx.restore();
@@ -219,7 +253,7 @@ export function createRosterController(onFlipSound?: () => void): RosterControll
       const tallVariant =
         profile.art === 'temple_deity' || profile.art === 'opera_ghost' || profile.art === 'paper_bride';
       ctx.save();
-      if (!met) {
+      if (!revealed) {
         ctx.filter = 'blur(14px) brightness(0.14) contrast(1.4)';
       }
       drawComicGuest(ctx, {
@@ -227,37 +261,21 @@ export function createRosterController(onFlipSound?: () => void): RosterControll
         x: W * 0.54,
         y: tallVariant ? H - 16 : H - 22,
         scale: tallVariant ? 1.06 : 1.24,
-        alpha: met ? 1 : 0.78,
+        alpha: revealed ? 1 : 0.78,
         talking: false,
         armRaised: false,
         seconds: 0.6,
         slow: true,
-        darkness: !met ? 1 : eerieBg ? 0.92 : 0.18,
+        darkness: !revealed ? 1 : eerieBg ? 0.92 : 0.18,
         threat: isTrap ? 3 : 2,
         patterns
       });
       ctx.restore();
     }
 
-    if (!met) {
-      drawInkWashBlot(ctx, W * 0.36, H * 0.52, 148, 108, 0.56, '9, 15, 19');
-      drawInkWashBlot(ctx, W * 0.68, H * 0.66, 152, 112, 0.62, '7, 11, 14');
-
-      ctx.save();
-      ctx.fillStyle = 'rgba(8, 13, 17, 0.88)';
-      ctx.strokeStyle = 'rgba(110, 162, 163, 0.52)';
-      ctx.lineWidth = 1.2;
-      ctx.fillRect(W * 0.5 - 74, H * 0.5 - 28, 148, 56);
-      ctx.strokeRect(W * 0.5 - 74, H * 0.5 - 28, 148, 56);
-      ctx.fillStyle = '#e6e1d5';
-      ctx.font = '700 19px "Songti SC","STSong","Noto Serif CJK SC",serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('未 照 面', W * 0.5, H * 0.5 - 7);
-      ctx.fillStyle = 'rgba(154, 176, 178, 0.88)';
-      ctx.font = '500 11px "Songti SC","STSong","Noto Serif CJK SC",serif';
-      ctx.fillText('浓雾遮面 · 遇后显形', W * 0.5, H * 0.5 + 15);
-      ctx.restore();
+    if (!revealed) {
+      drawInkWashBlot(ctx, W * 0.36, H * 0.52, 148, 108, 0.58, '9, 15, 19');
+      drawInkWashBlot(ctx, W * 0.68, H * 0.66, 152, 112, 0.64, '7, 11, 14');
     }
 
     if (paperPattern) {
@@ -275,23 +293,60 @@ export function createRosterController(onFlipSound?: () => void): RosterControll
       ctx,
       W,
       H,
-      !met ? 'rgba(110, 162, 163, 0.44)' : eerieBg ? 'rgba(219, 60, 48, 0.68)' : 'rgba(201, 134, 58, 0.62)'
+      !revealed ? 'rgba(110, 162, 163, 0.44)' : eerieBg ? 'rgba(219, 60, 48, 0.68)' : 'rgba(201, 134, 58, 0.62)'
     );
   }
 
   function renderDetail(profile: CharacterProfile) {
+    const sysLv = currentSysLevel();
+    const unlockLv = getCharacterUnlockLevel(profile);
+    const levelUnlocked = sysLv >= unlockLv;
     const status = metStatus(profile);
     const met = status !== 'none';
+    const revealed = levelUnlocked && met;
     if (dossierNotesEl) dossierNotesEl.scrollTop = 0;
-    detailEl?.classList.toggle('is-unmet', !met);
-    detailEl?.setAttribute('data-camp', profile.camp);
-    drawPortrait(profile, met);
+    detailEl?.classList.toggle('is-unmet', !revealed);
+    detailEl?.setAttribute('data-camp', revealed ? profile.camp : 'sealed');
+    drawPortrait(profile, revealed, levelUnlocked ? undefined : unlockLv);
+
+    const ruleWrapEl = ruleEl.closest<HTMLElement>('.rd-section');
+
+    if (!levelUnlocked) {
+      sealEl.textContent = '封';
+      nameEl.textContent = '？？？';
+      campEl.textContent = '';
+      titleEl.textContent = `需阿契升至 Lv.${unlockLv} 启封`;
+      metBadgeEl.textContent = `Lv.${unlockLv} 启封`;
+      metBadgeEl.classList.remove('met');
+
+      traitsEl.replaceChildren(
+        ...['？？？', '？？？', '？？？'].map((t) => {
+          const span = document.createElement('span');
+          span.className = 'rd-trait masked';
+          span.textContent = t;
+          return span;
+        })
+      );
+      quoteEl.hidden = true;
+      quoteEl.textContent = '';
+      appearanceEl.textContent = `此卷人物尚未启封，阿契升至 Lv.${unlockLv} 后方可显形。`;
+      bioEl.textContent = `随阿契等阶提升逐步解封，当前尚隐于老镇浓雾之中。`;
+      backgroundWrapEl.hidden = false;
+      backgroundWrapEl.classList.add('rd-sealed');
+      backgroundEl.textContent = `需阿契升至 Lv.${Math.max(unlockLv, ROSTER_UNLOCK_LEVELS.background)} 启封`;
+      rumorWrapEl.hidden = true;
+      rumorWrapEl.classList.remove('rd-sealed');
+      rumorEl.textContent = '';
+      ruleLabelEl.textContent = '行规要点';
+      ruleWrapEl?.classList.add('rd-sealed');
+      ruleEl.textContent = `需阿契升至 Lv.${Math.max(unlockLv, ROSTER_UNLOCK_LEVELS.rule)} 启封`;
+      return;
+    }
 
     if (!met) {
       sealEl.textContent = '？';
       nameEl.textContent = '？？？';
-      campEl.textContent = CAMP_LABELS[profile.camp];
-      campEl.dataset.camp = profile.camp;
+      campEl.textContent = '';
       titleEl.textContent = '尚未照面 · 档案尚隐于老镇浓雾之中';
       metBadgeEl.textContent = '未照面 · 已封存';
       metBadgeEl.classList.remove('met');
@@ -309,15 +364,13 @@ export function createRosterController(onFlipSound?: () => void): RosterControll
       appearanceEl.textContent = '浓雾遮目，未曾亲眼照面前无法辨清衣着与随身特征。';
       bioEl.textContent = '此人尚未登门或偶遇。继续经营铺面、巡游街巷或迎客入夜，照面后即可解封其完整人物小传。';
       backgroundWrapEl.hidden = false;
+      backgroundWrapEl.classList.add('rd-sealed');
       backgroundEl.textContent = '前尘瓜葛隐于老镇旧账之中，照面后方可翻阅详情。';
       rumorWrapEl.hidden = true;
+      rumorWrapEl.classList.remove('rd-sealed');
       rumorEl.textContent = '';
-      ruleLabelEl.textContent =
-        profile.camp === 'trap'
-          ? '破绽与识破要点'
-          : profile.camp === 'eerie'
-            ? '夜客规矩与履约要点'
-            : '街坊习性与营业贴士';
+      ruleLabelEl.textContent = '行规要点';
+      ruleWrapEl?.classList.add('rd-sealed');
       ruleEl.textContent = '尚未照面，习性与忌讳暂不可查。';
       return;
     }
@@ -347,9 +400,6 @@ export function createRosterController(onFlipSound?: () => void): RosterControll
     }
     appearanceEl.textContent = profile.appearance;
     bioEl.textContent = profile.bio;
-
-    const sysLv = latestState ? computeSystemLevel(latestState).level : 1;
-    const ruleWrapEl = ruleEl.closest<HTMLElement>('.rd-section');
 
     if (profile.background) {
       backgroundWrapEl.hidden = false;
@@ -404,12 +454,9 @@ export function createRosterController(onFlipSound?: () => void): RosterControll
       }
     }
 
-    const metCurrentCount = CHARACTER_LIST.filter((c) => metStatus(c) === 'current').length;
-    const metTotalCount = CHARACTER_LIST.filter((c) => isMet(c)).length;
-    countEl.textContent =
-      metTotalCount > metCurrentCount
-        ? `已照面 ${metCurrentCount}（总 ${metTotalCount}）/ ${CHARACTER_LIST.length}`
-        : `已照面 ${metCurrentCount} / ${CHARACTER_LIST.length}`;
+    const unlockedCount = CHARACTER_LIST.filter((c) => isCharUnlocked(c, sysLv)).length;
+    const revealedCount = CHARACTER_LIST.filter((c) => isCharUnlocked(c, sysLv) && isMet(c)).length;
+    countEl.textContent = `已开放 ${unlockedCount} / ${CHARACTER_LIST.length} · 已照面 ${revealedCount}`;
 
     tabsEl?.querySelectorAll<HTMLButtonElement>('button[data-filter]').forEach((btn) => {
       const active = btn.dataset.filter === currentFilter;
@@ -420,27 +467,41 @@ export function createRosterController(onFlipSound?: () => void): RosterControll
     if (items.length === 0) {
       listEl.innerHTML = `<div class="roster-empty-cards">
         <span class="rec-seal">雾</span>
-        <strong>尚无已照面人物</strong>
+        <strong>尚无人物卷宗</strong>
       </div>`;
     } else {
       listEl.replaceChildren(
         ...items.map((c) => {
+          const unlockLv = getCharacterUnlockLevel(c);
+          const levelUnlocked = sysLv >= unlockLv;
           const status = metStatus(c);
+          const met = status !== 'none';
+          const revealed = levelUnlocked && met;
           const portrait = getPortraitForCharacter(c.id, c.art as GuestVariant, c.camp);
           const btn = document.createElement('button');
           btn.type = 'button';
-          btn.className = `roster-card camp-${c.camp}${drawerOpen && c.id === selectedId ? ' active' : ''}${status === 'archive' ? ' from-archive' : ''}`;
+          const campClass = revealed ? `camp-${c.camp}` : 'camp-sealed';
+          const lockClass = !levelUnlocked ? ' is-locked' : !met ? ' is-unmet' : '';
+          btn.className = `roster-card ${campClass}${lockClass}${drawerOpen && c.id === selectedId ? ' active' : ''}${revealed && status === 'archive' ? ' from-archive' : ''}`;
           btn.dataset.charId = c.id;
           const imgHtml = portrait
             ? `<img class="rc-img" src="${escapeHtml(portrait.src)}" alt="" style="object-position:${portrait.objectPosition ?? '50% 16%'}" loading="lazy" decoding="async">`
             : `<div class="rc-img rc-img-fallback"></div>`;
+          const sealText = revealed ? c.sealChar : !levelUnlocked ? '封' : '？';
+          const nameText = revealed ? c.name : '？？？';
+          const badgeHtml = !levelUnlocked
+            ? `<span class="rc-lock-tag">Lv.${unlockLv}</span>`
+            : !met
+              ? `<span class="rc-lock-tag rc-unmet-tag">未照面</span>`
+              : '';
           btn.innerHTML = `
             <div class="rc-media">
               ${imgHtml}
               <div class="rc-scrim" aria-hidden="true"></div>
-              <span class="rc-seal" aria-hidden="true">${escapeHtml(c.sealChar)}</span>
+              <span class="rc-seal" aria-hidden="true">${escapeHtml(sealText)}</span>
+              ${badgeHtml}
               <div class="rc-caption">
-                <strong class="rc-name">${escapeHtml(c.name)}</strong>
+                <strong class="rc-name">${escapeHtml(nameText)}</strong>
               </div>
             </div>
           `;
@@ -519,8 +580,12 @@ export function createRosterController(onFlipSound?: () => void): RosterControll
         setDrawerOpen(true);
       } else {
         const cur = CHARACTER_PROFILES[selectedId];
-        if (!cur || !isMet(cur)) {
-          selectedId = (CHARACTER_LIST.find((c) => isMet(c)) ?? CHARACTER_LIST[0]).id;
+        if (!cur || !isCharUnlocked(cur) || !isMet(cur)) {
+          selectedId = (
+            CHARACTER_LIST.find((c) => isCharUnlocked(c) && isMet(c)) ??
+            CHARACTER_LIST.find((c) => isCharUnlocked(c)) ??
+            CHARACTER_LIST[0]
+          ).id;
         }
       }
       renderAll();

@@ -1,4 +1,4 @@
-import { CHARACTER_PROFILES } from '../data/characters';
+import { CHARACTER_LIST, CHARACTER_PROFILES } from '../data/characters';
 import { DIARY_REDACTIONS, TOKEN_ECHOES } from '../data/immersion';
 import { getDayMeta, getNightOrderById, getScheduledNightOrder, getScheduledTrapOrder } from '../data/night';
 import {
@@ -8,6 +8,7 @@ import {
   SYSTEM_SKILLS,
   SYSTEM_UNLOCK_LEVELS,
   TOWN_INTEL_DOCS,
+  isCharacterLevelUnlocked,
   type CodexMilestoneDef
 } from '../data/systemShop';
 import type { GameState, VisitRecord, VisitResultKind } from '../data/types';
@@ -1035,8 +1036,11 @@ export function createSystemPanelController(): SystemPanelController {
     const visibleSkillsCount = SYSTEM_SKILLS.filter(
       (s) => diag.systemLevel.level >= s.minLevel || (state.learnedSkills ?? []).includes(s.id)
     ).length;
+    const unlockedCharsCount = CHARACTER_LIST.filter((c) =>
+      isCharacterLevelUnlocked(diag.systemLevel.level, c)
+    ).length;
     if (skillsEl) skillsEl.textContent = `${(state.learnedSkills ?? []).length}/${visibleSkillsCount}`;
-    if (visitsEl) visitsEl.textContent = `${diag.codexProgress.metCount}/${diag.codexProgress.metTotal}`;
+    if (visitsEl) visitsEl.textContent = `${unlockedCharsCount}/${CHARACTER_LIST.length}`;
     if (intelEl) intelEl.textContent = `${intelCombined}/${Math.max(1, intelRevealedTotal)}`;
   }
 
