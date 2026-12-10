@@ -1,12 +1,12 @@
 import { CHARACTER_LIST, CHARACTER_PROFILES } from '../data/characters';
+import { getPortraitForCharacter } from '../data/portraits';
+import { ROSTER_UNLOCK_LEVELS } from '../data/systemShop';
 import type { CharacterCamp, CharacterProfile, GameState } from '../data/types';
-import { loadMetaArchive, type MetaArchive } from '../engine';
+import { computeSystemLevel, loadMetaArchive, type MetaArchive } from '../engine';
 import { drawComicGuest, type GuestVariant } from '../scene/comic2d/characters';
 import {
-  INK,
   createComicPatterns,
   drawInkWashBlot,
-  drawRedSeal,
   drawRepublicanFrameCorners,
   type ComicPatterns
 } from '../scene/comic2d/textures';
@@ -20,15 +20,22 @@ const CAMP_LABELS: Record<CharacterCamp, string> = {
   trap: '门外诱杀伪装'
 };
 
+function escapeHtml(text: string): string {
+  return text
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;');
+}
+
 export interface RosterController {
-  open(state: GameState, initialCharId?: string): void;
-  close(): void;
-  isOpen(): boolean;
+  sync(state: GameState, initialCharId?: string): void;
+  selectCharacter(state: GameState, charId: string): void;
+  closeDrawer(): void;
 }
 
 export function createRosterController(onFlipSound?: () => void): RosterController {
-  const dialog = document.getElementById('roster-dialog') as HTMLDialogElement;
-  const tabsEl = document.getElementById('roster-tabs') as HTMLElement;
+  const tabsEl = document.getElementById('roster-tabs') as HTMLElement | null;
   const listEl = document.getElementById('roster-list') as HTMLElement;
   const countEl = document.getElementById('roster-count') as HTMLElement;
   const canvas = document.getElementById('roster-portrait') as HTMLCanvasElement;
@@ -48,16 +55,71 @@ export function createRosterController(onFlipSound?: () => void): RosterControll
   const ruleLabelEl = document.getElementById('roster-rule-label') as HTMLElement;
   const ruleEl = document.getElementById('roster-rule') as HTMLElement;
   const metBadgeEl = document.getElementById('roster-met-badge') as HTMLElement;
+  const prevBtn = document.getElementById('roster-prev') as HTMLButtonElement | null;
+  const nextBtn = document.getElementById('roster-next') as HTMLButtonElement | null;
+  const drawerEl = document.getElementById('roster-side-drawer') as HTMLElement | null;
+  const drawerCloseBtn = document.getElementById('roster-drawer-close') as HTMLButtonElement | null;
+  const systemDialog = document.getElementById('system-shop') as HTMLDialogElement | null;
+  const viewTabsEl = document.getElementById('roster-view-tabs') as HTMLElement | null;
+  const filterGroupEl = document.getElementById('roster-filter-group') as HTMLElement | null;
+  const galleryPaneEl = document.getElementById('roster-gallery-pane') as HTMLElement | null;
+  const visitsPaneEl = document.getElementById('roster-visits-pane') as HTMLElement | null;
 
   const ctx = canvas.getContext('2d');
   const patterns: ComicPatterns | null = ctx ? createComicPatterns(ctx) : null;
   const paperPattern = ctx && patterns ? ctx.createPattern(patterns.paperTile, 'repeat') : null;
 
   let currentFilter: RosterFilter = 'all';
+  let currentView: 'archive' | 'visits' = 'archive';
   let selectedId = 'liu_tailor';
+  let drawerOpen = false;
   let latestState: GameState | null = null;
   let latestMeta: MetaArchive = loadMetaArchive();
-  const detailEl = dialog.querySelector<HTMLElement>('.roster-detail');
+  const portraitCache = new Map<string, HTMLImageElement>();
+  const detailEl = document.getElementById('roster-detail') as HTMLElement | null;
+  const dossierNotesEl = drawerEl?.querySelector<HTMLElement>('.rd-scroll-notes') ?? null;
+
+  function setDrawerOpen(open: boolean) {
+    drawerOpen = open;
+    if (drawerEl) drawerEl.hidden = !open;
+    systemDialog?.classList.toggle('has-roster-drawer', open);
+    listEl.querySelectorAll<HTMLButtonElement>('button.roster-card').forEach((card) => {
+      card.classList.toggle('active', open && card.dataset.charId === selectedId);
+    });
+  }
+
+  function setView(view: 'archive' | 'visits') {
+    currentView = view;
+    viewTabsEl?.querySelectorAll<HTMLButtonElement>('button[data-rview]').forEach((btn) => {
+      const on = btn.dataset.rview === view;
+      btn.classList.toggle('active', on);
+      btn.setAttribute('aria-selected', String(on));
+    });
+    if (galleryPaneEl) galleryPaneEl.hidden = view !== 'archive';
+    if (filterGroupEl) filterGroupEl.hidden = view !== 'archive';
+    if (visitsPaneEl) visitsPaneEl.hidden = view !== 'visits';
+    if (view !== 'archive') {
+      setDrawerOpen(false);
+    }
+  }
+
+  drawerCloseBtn?.addEventListener('click', () => {
+    setDrawerOpen(false);
+    onFlipSound?.();
+  });
+
+  systemDialog?.addEventListener('close', () => {
+    setDrawerOpen(false);
+  });
+
+  viewTabsEl?.addEventListener('click', (event) => {
+    const btn = (event.target as HTMLElement).closest<HTMLButtonElement>('button[data-rview]');
+    const next = btn?.dataset.rview as 'archive' | 'visits' | undefined;
+    if (next && next !== currentView) {
+      setView(next);
+      onFlipSound?.();
+    }
+  });
 
   function metStatus(profile: CharacterProfile): 'current' | 'archive' | 'none' {
     if (profile.camp === 'resident') return 'current';
@@ -71,17 +133,21 @@ export function createRosterController(onFlipSound?: () => void): RosterControll
   }
 
   function filteredList(): CharacterProfile[] {
-    if (currentFilter === 'all') return CHARACTER_LIST;
-    if (currentFilter === 'living') {
-      return CHARACTER_LIST.filter((c) => c.camp === 'resident' || c.camp === 'living');
-    }
-    return CHARACTER_LIST.filter((c) => c.camp === currentFilter);
+    const metOnly = CHARACTER_LIST.filter((c) => isMet(c));
+    const base =
+      currentFilter === 'all'
+        ? metOnly
+        : currentFilter === 'living'
+          ? metOnly.filter((c) => c.camp === 'resident' || c.camp === 'living')
+          : metOnly.filter((c) => c.camp === currentFilter);
+    const rank = (c: CharacterProfile) => (metStatus(c) === 'current' ? 0 : 1);
+    return [...base].sort((a, b) => rank(a) - rank(b));
   }
 
   function drawPortrait(profile: CharacterProfile, met: boolean) {
     if (!ctx || !patterns) return;
-    const W = 280;
-    const H = 320;
+    const W = 330;
+    const H = 440;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     if (canvas.width !== W * dpr || canvas.height !== H * dpr) {
       canvas.width = W * dpr;
@@ -90,127 +156,135 @@ export function createRosterController(onFlipSound?: () => void): RosterControll
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     const eerieBg = profile.camp === 'eerie' || profile.camp === 'trap';
-    const bg = ctx.createLinearGradient(0, 0, 0, H);
-    if (!met) {
-      bg.addColorStop(0, '#111112');
-      bg.addColorStop(0.55, '#1d1c1b');
-      bg.addColorStop(1, '#0b0a0a');
-    } else if (eerieBg) {
-      bg.addColorStop(0, '#131619');
-      bg.addColorStop(0.55, '#1f2529');
-      bg.addColorStop(1, '#0d1012');
-    } else {
-      bg.addColorStop(0, '#cfc5b0');
-      bg.addColorStop(0.58, '#e6dec9');
-      bg.addColorStop(1, '#b8ae99');
+    const isTrap = profile.camp === 'trap';
+    const portraitAsset = getPortraitForCharacter(profile.id, profile.art as GuestVariant, profile.camp);
+    let loadedImg: HTMLImageElement | null = null;
+    if (portraitAsset) {
+      let cached = portraitCache.get(portraitAsset.src);
+      if (!cached) {
+        cached = new Image();
+        cached.decoding = 'async';
+        cached.onload = () => {
+          if (selectedId === profile.id) {
+            drawPortrait(profile, isMet(profile));
+          }
+        };
+        cached.src = portraitAsset.src;
+        portraitCache.set(portraitAsset.src, cached);
+      }
+      if (cached.complete && cached.naturalWidth > 0) {
+        loadedImg = cached;
+      }
     }
+
+    // 统一冷墨青雾底色
+    const bg = ctx.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0, '#0a1014');
+    bg.addColorStop(0.55, eerieBg ? '#131c21' : '#111b20');
+    bg.addColorStop(1, '#06090b');
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, W, H);
 
-    if (patterns.woodcutH) {
+    if (loadedImg) {
+      const iw = loadedImg.naturalWidth;
+      const ih = loadedImg.naturalHeight;
+      const scale = Math.max(W / iw, H / ih);
+      const dw = iw * scale;
+      const dh = ih * scale;
+      const dx = (W - dw) * 0.5;
+      const dy = Math.min(0, (H - dh) * 0.25);
+
       ctx.save();
-      ctx.globalAlpha = !met ? 0.22 : eerieBg ? 0.24 : 0.2;
-      ctx.fillStyle = patterns.woodcutH;
+      if (!met) {
+        ctx.filter = 'blur(13px) brightness(0.22) contrast(1.25) saturate(0.45)';
+      }
+      ctx.drawImage(loadedImg, dx, dy, dw, dh);
+      ctx.restore();
+
+      // 电影冷暗青雾暗角，确保左侧竖排题款清晰可读
+      const vignette = ctx.createLinearGradient(0, 0, W, 0);
+      vignette.addColorStop(0, 'rgba(6, 10, 13, 0.72)');
+      vignette.addColorStop(0.28, 'rgba(6, 10, 13, 0.16)');
+      vignette.addColorStop(1, 'rgba(6, 10, 13, 0.22)');
+      ctx.fillStyle = vignette;
       ctx.fillRect(0, 0, W, H);
+
+      const bottomFade = ctx.createLinearGradient(0, H * 0.65, 0, H);
+      bottomFade.addColorStop(0, 'rgba(6, 10, 13, 0)');
+      bottomFade.addColorStop(1, 'rgba(6, 10, 13, 0.86)');
+      ctx.fillStyle = bottomFade;
+      ctx.fillRect(0, H * 0.65, W, H * 0.35);
+    } else {
+      // 图片尚未加载完成时兜底绘制原连环画剪影
+      const tallVariant =
+        profile.art === 'temple_deity' || profile.art === 'opera_ghost' || profile.art === 'paper_bride';
+      ctx.save();
+      if (!met) {
+        ctx.filter = 'blur(14px) brightness(0.14) contrast(1.4)';
+      }
+      drawComicGuest(ctx, {
+        variant: profile.art as GuestVariant,
+        x: W * 0.54,
+        y: tallVariant ? H - 16 : H - 22,
+        scale: tallVariant ? 1.06 : 1.24,
+        alpha: met ? 1 : 0.78,
+        talking: false,
+        armRaised: false,
+        seconds: 0.6,
+        slow: true,
+        darkness: !met ? 1 : eerieBg ? 0.92 : 0.18,
+        threat: isTrap ? 3 : 2,
+        patterns
+      });
       ctx.restore();
     }
 
-    // Subtle moon / ink halo behind portrait
     if (!met) {
-      drawInkWashBlot(ctx, W * 0.5, H * 0.44, 120, 120, 0.42, '20, 18, 16');
-      ctx.fillStyle = 'rgba(218, 206, 184, 0.08)';
-      ctx.beginPath();
-      ctx.arc(W * 0.5, 102, 54, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (eerieBg) {
-      drawInkWashBlot(ctx, W * 0.5, H * 0.42, 110, 110, 0.32, profile.camp === 'trap' ? '176, 36, 28' : '215, 224, 218');
-      ctx.fillStyle = 'rgba(236, 232, 218, 0.14)';
-      ctx.beginPath();
-      ctx.arc(W * 0.5, 96, 52, 0, Math.PI * 2);
-      ctx.fill();
-    } else {
-      ctx.fillStyle = 'rgba(255, 250, 238, 0.52)';
-      ctx.beginPath();
-      ctx.arc(W * 0.5, 102, 56, 0, Math.PI * 2);
-      ctx.fill();
-    }
+      drawInkWashBlot(ctx, W * 0.36, H * 0.52, 148, 108, 0.56, '9, 15, 19');
+      drawInkWashBlot(ctx, W * 0.68, H * 0.66, 152, 112, 0.62, '7, 11, 14');
 
-    // Draw full detailed ink-wash character (heavily blurred & darkened silhouette when unmet)
-    const tallVariant =
-      profile.art === 'temple_deity' || profile.art === 'opera_ghost' || profile.art === 'paper_bride';
-    ctx.save();
-    if (!met) {
-      ctx.filter = 'blur(13px) brightness(0.14) contrast(1.4)';
-    }
-    drawComicGuest(ctx, {
-      variant: profile.art as GuestVariant,
-      x: W * 0.5,
-      y: tallVariant ? H - 16 : H - 22,
-      scale: tallVariant ? 0.84 : 0.96,
-      alpha: met ? 1 : 0.78,
-      talking: false,
-      armRaised: false,
-      seconds: 0.6,
-      slow: true,
-      darkness: !met ? 1 : eerieBg ? 0.92 : 0.08,
-      threat: profile.camp === 'trap' ? 3 : 2,
-      patterns
-    });
-    ctx.restore();
-
-    if (!met) {
-      // Swirling sumi-ink fog veil over the blurred silhouette
-      drawInkWashBlot(ctx, W * 0.36, H * 0.52, 125, 90, 0.62, '14, 13, 12');
-      drawInkWashBlot(ctx, W * 0.68, H * 0.66, 130, 95, 0.68, '10, 10, 11');
-      drawInkWashBlot(ctx, W * 0.5, H * 0.34, 115, 76, 0.54, '16, 15, 14');
-
-      // Crisp mystery emblem stamp in center
       ctx.save();
-      ctx.fillStyle = 'rgba(16, 12, 11, 0.84)';
-      ctx.strokeStyle = 'rgba(218, 176, 125, 0.45)';
-      ctx.lineWidth = 1.4;
-      ctx.fillRect(W * 0.5 - 64, H * 0.5 - 26, 128, 52);
-      ctx.strokeRect(W * 0.5 - 64, H * 0.5 - 26, 128, 52);
-      ctx.fillStyle = '#e8d8be';
-      ctx.font = '700 18px "Songti SC","STSong","Noto Serif CJK SC",serif';
+      ctx.fillStyle = 'rgba(8, 13, 17, 0.88)';
+      ctx.strokeStyle = 'rgba(110, 162, 163, 0.52)';
+      ctx.lineWidth = 1.2;
+      ctx.fillRect(W * 0.5 - 74, H * 0.5 - 28, 148, 56);
+      ctx.strokeRect(W * 0.5 - 74, H * 0.5 - 28, 148, 56);
+      ctx.fillStyle = '#e6e1d5';
+      ctx.font = '700 19px "Songti SC","STSong","Noto Serif CJK SC",serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('未 照 面', W * 0.5, H * 0.5 - 6);
-      ctx.fillStyle = 'rgba(214, 186, 148, 0.75)';
+      ctx.fillText('未 照 面', W * 0.5, H * 0.5 - 7);
+      ctx.fillStyle = 'rgba(154, 176, 178, 0.88)';
       ctx.font = '500 11px "Songti SC","STSong","Noto Serif CJK SC",serif';
-      ctx.fillText('浓雾遮面 · 遇后显形', W * 0.5, H * 0.5 + 14);
+      ctx.fillText('浓雾遮面 · 遇后显形', W * 0.5, H * 0.5 + 15);
       ctx.restore();
     }
 
     if (paperPattern) {
       ctx.save();
-      ctx.globalAlpha = 0.5;
+      ctx.globalAlpha = 0.18;
       ctx.fillStyle = paperPattern;
       ctx.fillRect(0, 0, W, H);
       ctx.restore();
     }
 
-    // Frame + corner cinnabar seal
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 3.5;
-    ctx.strokeRect(3, 3, W - 6, H - 6);
-    ctx.strokeStyle = !met || eerieBg ? 'rgba(232, 224, 206, 0.24)' : 'rgba(22, 18, 16, 0.28)';
-    ctx.lineWidth = 1.1;
-    ctx.strokeRect(9, 9, W - 18, H - 18);
+    ctx.strokeStyle = 'rgba(110, 162, 163, 0.28)';
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(1.5, 1.5, W - 3, H - 3);
     drawRepublicanFrameCorners(
       ctx,
       W,
       H,
-      !met ? 'rgba(218, 176, 125, 0.35)' : eerieBg ? 'rgba(220, 62, 48, 0.55)' : 'rgba(176, 38, 28, 0.45)'
+      !met ? 'rgba(110, 162, 163, 0.44)' : eerieBg ? 'rgba(219, 60, 48, 0.68)' : 'rgba(201, 134, 58, 0.62)'
     );
-    drawRedSeal(ctx, W - 30, 30, 26, met ? profile.sealChar : '？');
   }
 
   function renderDetail(profile: CharacterProfile) {
     const status = metStatus(profile);
     const met = status !== 'none';
-    if (detailEl) detailEl.scrollTop = 0;
+    if (dossierNotesEl) dossierNotesEl.scrollTop = 0;
     detailEl?.classList.toggle('is-unmet', !met);
+    detailEl?.setAttribute('data-camp', profile.camp);
     drawPortrait(profile, met);
 
     if (!met) {
@@ -273,78 +347,136 @@ export function createRosterController(onFlipSound?: () => void): RosterControll
     }
     appearanceEl.textContent = profile.appearance;
     bioEl.textContent = profile.bio;
+
+    const sysLv = latestState ? computeSystemLevel(latestState).level : 1;
+    const ruleWrapEl = ruleEl.closest<HTMLElement>('.rd-section');
+
     if (profile.background) {
       backgroundWrapEl.hidden = false;
-      backgroundEl.textContent = profile.background;
+      const unlockedBg = sysLv >= ROSTER_UNLOCK_LEVELS.background;
+      backgroundWrapEl.classList.toggle('rd-sealed', !unlockedBg);
+      backgroundEl.textContent = unlockedBg
+        ? profile.background
+        : `需阿契升至 Lv.${ROSTER_UNLOCK_LEVELS.background} 启封`;
     } else {
       backgroundWrapEl.hidden = true;
+      backgroundWrapEl.classList.remove('rd-sealed');
       backgroundEl.textContent = '';
     }
     if (profile.rumor) {
       rumorWrapEl.hidden = false;
-      rumorLabelEl.textContent =
-        profile.camp === 'trap'
-          ? '前任旧账警示'
-          : profile.camp === 'eerie'
-            ? '夜账暗评 · 旧掌柜眉批'
-            : '巷间耳语 · 街坊暗评';
-      rumorEl.textContent = profile.rumor;
+      rumorLabelEl.textContent = '暗评耳语';
+      const unlockedRumor = sysLv >= ROSTER_UNLOCK_LEVELS.rumor;
+      rumorWrapEl.classList.toggle('rd-sealed', !unlockedRumor);
+      rumorEl.textContent = unlockedRumor
+        ? profile.rumor
+        : `需阿契升至 Lv.${ROSTER_UNLOCK_LEVELS.rumor} 启封`;
     } else {
       rumorWrapEl.hidden = true;
+      rumorWrapEl.classList.remove('rd-sealed');
       rumorEl.textContent = '';
     }
-    ruleLabelEl.textContent =
-      profile.camp === 'trap'
-        ? '破绽与识破要点'
-        : profile.camp === 'eerie'
-          ? '夜客规矩与履约要点'
-          : '街坊习性与营业贴士';
-    ruleEl.textContent = profile.ruleOrHabit;
+    ruleLabelEl.textContent = '行规要点';
+    const unlockedRule = sysLv >= ROSTER_UNLOCK_LEVELS.rule;
+    ruleWrapEl?.classList.toggle('rd-sealed', !unlockedRule);
+    ruleEl.textContent = unlockedRule
+      ? profile.ruleOrHabit
+      : `需阿契升至 Lv.${ROSTER_UNLOCK_LEVELS.rule} 启封`;
   }
 
   function renderAll() {
+    const sysLv = latestState ? computeSystemLevel(latestState).level : 1;
+    const visitsBtn = viewTabsEl?.querySelector<HTMLButtonElement>('button[data-rview="visits"]');
+    const visitsUnlocked = sysLv >= ROSTER_UNLOCK_LEVELS.visits;
+    if (visitsBtn) {
+      visitsBtn.hidden = !visitsUnlocked;
+    }
+    if (!visitsUnlocked && currentView === 'visits') {
+      setView('archive');
+    }
+
     const items = filteredList();
-    if (!items.some((c) => c.id === selectedId) && items.length > 0) {
-      selectedId = (items.find((c) => isMet(c)) ?? items[0]).id;
+    if (!items.some((c) => c.id === selectedId)) {
+      if (items.length > 0) {
+        selectedId = items[0].id;
+      } else if (drawerOpen) {
+        setDrawerOpen(false);
+      }
     }
 
     const metCurrentCount = CHARACTER_LIST.filter((c) => metStatus(c) === 'current').length;
     const metTotalCount = CHARACTER_LIST.filter((c) => isMet(c)).length;
     countEl.textContent =
       metTotalCount > metCurrentCount
-        ? `共收录 ${CHARACTER_LIST.length} 位 · 本周目 ${metCurrentCount} 位 · 跨周目总录 ${metTotalCount} 位`
-        : `已收录 ${CHARACTER_LIST.length} 位人物 · 已照面 ${metCurrentCount} 位`;
+        ? `已照面 ${metCurrentCount}（总 ${metTotalCount}）/ ${CHARACTER_LIST.length}`
+        : `已照面 ${metCurrentCount} / ${CHARACTER_LIST.length}`;
 
-    tabsEl.querySelectorAll<HTMLButtonElement>('button[data-filter]').forEach((btn) => {
+    tabsEl?.querySelectorAll<HTMLButtonElement>('button[data-filter]').forEach((btn) => {
       const active = btn.dataset.filter === currentFilter;
       btn.classList.toggle('active', active);
       btn.setAttribute('aria-selected', String(active));
     });
 
-    listEl.replaceChildren(
-      ...items.map((c) => {
-        const status = metStatus(c);
-        const met = status !== 'none';
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = `roster-item camp-${c.camp}${c.id === selectedId ? ' active' : ''}${met ? ' met' : ' unmet'}`;
-        btn.dataset.charId = c.id;
-        const tagText = status === 'current' ? '已遇' : status === 'archive' ? '旧录' : '未遇';
-        btn.innerHTML = `<span class="ri-seal">${met ? c.sealChar : '？'}</span>
-          <span class="ri-body">
-            <strong>${met ? c.name : '？？？'}</strong>
-            <small>${met ? c.bubbleIdentity : '尚未照面 · 雾中剪影'}</small>
-          </span>
-          <span class="ri-tag">${tagText}</span>`;
-        return btn;
-      })
-    );
+    if (items.length === 0) {
+      listEl.innerHTML = `<div class="roster-empty-cards">
+        <span class="rec-seal">雾</span>
+        <strong>尚无已照面人物</strong>
+      </div>`;
+    } else {
+      listEl.replaceChildren(
+        ...items.map((c) => {
+          const status = metStatus(c);
+          const portrait = getPortraitForCharacter(c.id, c.art as GuestVariant, c.camp);
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `roster-card camp-${c.camp}${drawerOpen && c.id === selectedId ? ' active' : ''}${status === 'archive' ? ' from-archive' : ''}`;
+          btn.dataset.charId = c.id;
+          const imgHtml = portrait
+            ? `<img class="rc-img" src="${escapeHtml(portrait.src)}" alt="" style="object-position:${portrait.objectPosition ?? '50% 16%'}" loading="lazy" decoding="async">`
+            : `<div class="rc-img rc-img-fallback"></div>`;
+          btn.innerHTML = `
+            <div class="rc-media">
+              ${imgHtml}
+              <div class="rc-scrim" aria-hidden="true"></div>
+              <span class="rc-seal" aria-hidden="true">${escapeHtml(c.sealChar)}</span>
+              <div class="rc-caption">
+                <strong class="rc-name">${escapeHtml(c.name)}</strong>
+              </div>
+            </div>
+          `;
+          return btn;
+        })
+      );
+    }
 
-    const selected = CHARACTER_PROFILES[selectedId] ?? items[0];
-    if (selected) renderDetail(selected);
+    if (prevBtn) prevBtn.disabled = items.length <= 1;
+    if (nextBtn) nextBtn.disabled = items.length <= 1;
+
+    const selected = items.find((c) => c.id === selectedId) ?? items[0];
+    if (selected && drawerOpen) {
+      renderDetail(selected);
+    }
   }
 
-  tabsEl.addEventListener('click', (event) => {
+  function stepSelection(delta: number) {
+    const items = filteredList();
+    if (items.length <= 1) return;
+    const idx = Math.max(0, items.findIndex((c) => c.id === selectedId));
+    const nextIdx = (idx + delta + items.length) % items.length;
+    selectedId = items[nextIdx].id;
+    onFlipSound?.();
+    renderAll();
+    if (detailEl) {
+      detailEl.classList.remove('roster-flash');
+      void detailEl.offsetWidth;
+      detailEl.classList.add('roster-flash');
+    }
+  }
+
+  prevBtn?.addEventListener('click', () => stepSelection(-1));
+  nextBtn?.addEventListener('click', () => stepSelection(1));
+
+  tabsEl?.addEventListener('click', (event) => {
     const btn = (event.target as HTMLElement).closest<HTMLButtonElement>('button[data-filter]');
     if (!btn) return;
     const next = btn.dataset.filter as RosterFilter;
@@ -359,20 +491,32 @@ export function createRosterController(onFlipSound?: () => void): RosterControll
     const btn = (event.target as HTMLElement).closest<HTMLButtonElement>('button[data-char-id]');
     if (!btn) return;
     const id = btn.dataset.charId;
-    if (id && id !== selectedId) {
-      selectedId = id;
+    if (!id) return;
+    if (drawerOpen && id === selectedId) {
+      setDrawerOpen(false);
       onFlipSound?.();
-      renderAll();
+      return;
+    }
+    selectedId = id;
+    setDrawerOpen(true);
+    const profile = CHARACTER_PROFILES[id];
+    if (profile) renderDetail(profile);
+    onFlipSound?.();
+    if (detailEl) {
+      detailEl.classList.remove('roster-flash');
+      void detailEl.offsetWidth;
+      detailEl.classList.add('roster-flash');
     }
   });
 
   return {
-    open(state: GameState, initialCharId?: string) {
+    sync(state: GameState, initialCharId?: string) {
       latestState = state;
       latestMeta = loadMetaArchive();
       if (initialCharId && CHARACTER_PROFILES[initialCharId]) {
         selectedId = initialCharId;
         currentFilter = 'all';
+        setDrawerOpen(true);
       } else {
         const cur = CHARACTER_PROFILES[selectedId];
         if (!cur || !isMet(cur)) {
@@ -380,13 +524,29 @@ export function createRosterController(onFlipSound?: () => void): RosterControll
         }
       }
       renderAll();
-      dialog.showModal();
     },
-    close() {
-      if (dialog.open) dialog.close();
+    selectCharacter(state: GameState, charId: string) {
+      latestState = state;
+      latestMeta = loadMetaArchive();
+      setView('archive');
+      if (CHARACTER_PROFILES[charId]) {
+        selectedId = charId;
+        if (!filteredList().some((c) => c.id === charId)) {
+          currentFilter = 'all';
+        }
+      }
+      setDrawerOpen(true);
+      renderAll();
+      const activeBtn = listEl.querySelector<HTMLElement>('button.roster-card.active');
+      activeBtn?.scrollIntoView({ inline: 'nearest', block: 'nearest', behavior: 'smooth' });
+      if (detailEl) {
+        detailEl.classList.remove('roster-flash');
+        void detailEl.offsetWidth;
+        detailEl.classList.add('roster-flash');
+      }
     },
-    isOpen() {
-      return dialog.open;
+    closeDrawer() {
+      setDrawerOpen(false);
     }
   };
 }

@@ -74,7 +74,7 @@ export const DAY_META: Record<
     weather: '细雨寒剪',
     yiDay: '宜 扎纸楼·进料',
     yiNight: '忌 递剪刀',
-    dayLine: '镇西迁坟大单上门，白天抓紧攒现钱与系统点数。',
+    dayLine: '镇西迁坟大单上门，白天抓紧攒现钱与功德。',
     nightLine: '苍白纸手叩响柜台，门外另有一位抱大铁剪的「柳记学徒」急催出门。'
   },
   9: {
@@ -167,7 +167,7 @@ export const NIGHT_ORDERS: Record<string, NightOrderDef> = {
       {
         speaker: '纸马童',
         cue: '纸马童压低声气，漆黑瞳孔定定望着你，语气里带着几分只有它才懂的善意提醒。',
-        line: '「只守一条铁忌：全程莫开口问来客生前姓甚名谁。成单现结 36 现金、18 点纸火赏，还送你一张我的引路人情卡——掌柜，这开张头一笔夜单，你接不接？」'
+        line: '「只守一条铁忌：全程莫开口问来客生前姓甚名谁。成单现结 36 现金、18 功德，还送你一张我的引路人情卡——掌柜，这开张头一笔夜单，你接不接？」'
       }
     ],
     intelHintUnverified: '系统预报｜今晚有低危无名诡客讨要白纸马，只需在铺内摆正交差。',
@@ -451,7 +451,7 @@ export const NIGHT_ORDERS: Record<string, NightOrderDef> = {
     tokenReward: {
       id: 'crimson_knot',
       name: '合卺红绳结',
-      desc: '顶格信物 · 夜履约结算额外多得 6 纸火点'
+      desc: '顶格信物 · 夜履约结算额外多得 6 功德'
     },
     failNote: '纸轿未成，红盖头在门外停留到五更，铺子染上「不对劲」标记。',
     aftermathFlag: 'watched_debt'
@@ -486,7 +486,7 @@ export const NIGHT_ORDERS: Record<string, NightOrderDef> = {
       {
         speaker: '铜镜照影诡',
         cue: '镜框发出细微嗡鸣，它静静等候你的答复。',
-        line: '「千万别直视镜子里的自己。72 现金与 26 点纸火赏，接不接由你。」'
+        line: '「千万别直视镜子里的自己。72 现金与 26 功德，接不接由你。」'
       }
     ],
     intelHintUnverified: '系统预报｜戏班后台的铜镜诡影今夜会寻上门来。',
@@ -527,7 +527,7 @@ export const NIGHT_ORDERS: Record<string, NightOrderDef> = {
       {
         speaker: '断线裁缝诡',
         cue: '它从怀里摸出一沓整整齐齐的冥银换作现钞。',
-        line: '「记住莫把剪刃朝向我。78 现钱外加 28 纸火点，掌柜可愿应下？」'
+        line: '「记住莫把剪刃朝向我。78 现钱外加 28 功德，掌柜可愿应下？」'
       }
     ],
     intelHintUnverified: '系统预报｜今夜有断线诡登门借线，小心柜台上的铁剪。',
@@ -659,7 +659,7 @@ export const NIGHT_ORDERS: Record<string, NightOrderDef> = {
       {
         speaker: '收灰炉头诡',
         cue: '它把陶钵往前轻轻一递。',
-        line: '「76 现金、28 纸火点，算一桩平顺买卖——掌柜接不接？」'
+        line: '「76 现金、28 功德，算一桩平顺买卖——掌柜接不接？」'
       }
     ],
     intelHintUnverified: '系统预报｜庙会散场后的收灰诡较温和，是回血攒粮的好机会。',
@@ -700,7 +700,7 @@ export const NIGHT_ORDERS: Record<string, NightOrderDef> = {
       {
         speaker: '渡口湿衣诡',
         cue: '它盯着你的嘴唇，似乎仍盼着你答错一句话。',
-        line: '「只要你守口如瓶把船交齐，88 现钱与 32 纸火点归你。这单接不接？」'
+        line: '「只要你守口如瓶把船交齐，88 现钱与 32 功德归你。这单接不接？」'
       }
     ],
     intelHintUnverified: '系统预告｜明晚 D13 为最后一次顶格夜「空椅听戏诡」，今晚记得备齐保命符与口粮。',
@@ -743,7 +743,7 @@ export const NIGHT_ORDERS: Record<string, NightOrderDef> = {
       {
         speaker: '空椅听戏诡',
         cue: '花脸画眉下的墨瞳微微一弯，递出一块冷玉残片。',
-        line: '「唱罢散场，赠你『戏面残玉』助过终审大账，外加 140 现金、58 纸火点——掌柜可敢开锣？」'
+        line: '「唱罢散场，赠你『戏面残玉』助过终审大账，外加 140 现金、58 功德——掌柜可敢开锣？」'
       }
     ],
     intelHintUnverified: '【终前顶格】仅 3 回合！动用替纸人、安神符与人情卡一鼓作气过关！',
@@ -789,7 +789,7 @@ export const NIGHT_ORDERS: Record<string, NightOrderDef> = {
       },
       {
         speaker: '还物无声诡',
-        cue: '它微微躬身，将尾款 90 现金与 34 纸火点压在账本上。',
+        cue: '它微微躬身，将尾款 90 现金与 34 功德压在账本上。',
         line: '「切记不可拒收旧物。掌柜，请收账吧。」'
       }
     ],

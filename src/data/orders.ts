@@ -684,7 +684,7 @@ export const DAY_ORDERS: DayOrderDef[] = [
     title: '江口平安纸船',
     summary: '庙会刚过江雾浓重，老船工来求几只压浪纸船，顺嘴提起夜里渡口总有人问水有多深。',
     guestArt: 'boatman_day',
-    hassleNote: '活人日常麻烦：要求船底糊厚实些防湿气，稳赚现金与纸火点。',
+    hassleNote: '活人日常麻烦：要求船底糊厚实些防湿气，稳赚现金与功德。',
     storyBeats: [
       {
         speaker: '渡口老船工',
@@ -751,7 +751,7 @@ export const DAY_ORDERS: DayOrderDef[] = [
     title: '南旧桥安水引魂纸莲',
     summary: '江雾未散，老船工与几户渔家凑钱请你扎一筐防水朱砂纸莲放到南旧桥下安水，酬金实在。',
     guestArt: 'boatman_day',
-    hassleNote: '活人日常麻烦：花瓣须用双层净纸防浸沉（洁净 ≥ 1），兼具口碑与纸火点。',
+    hassleNote: '活人日常麻烦：花瓣须用双层净纸防浸沉（洁净 ≥ 1），兼具口碑与功德。',
     storyBeats: [
       {
         speaker: '渡口老船工',

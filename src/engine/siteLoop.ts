@@ -11,6 +11,7 @@ export function buildSiteMoves(state: GameState): ActionOption[] {
   const hasWardFlame = hasSkill(state, 'ward_flame');
   const hasWardHeart = hasSkill(state, 'ward_heart');
   const hasWardDecree = hasSkill(state, 'ward_decree');
+  const hasWardSeal = hasSkill(state, 'ward_seal');
   const ritePaperCost = hasCraftMaster ? 0 : 1;
   const needClean = (base: number) => Math.max(1, base - (hasSightEye ? 1 : 0));
   const usedSkill = (key: string) => Boolean(state.skillUsesTonight?.includes(key));
@@ -463,10 +464,10 @@ export function buildSiteMoves(state: GameState): ActionOption[] {
         return siteAction(
           'vir-rule-bet',
           '奇策 · 按规押筹拆穿谎牌',
-          '零消耗 · 局面 −2 · 额外赢 +6 纸火点（直指猩红「谎」牌，不揭羊面）',
+          '零消耗 · 局面 −2 · 额外赢 +6 功德（直指猩红「谎」牌，不揭羊面）',
           () => {
             state.pts += 6;
-            recordStep('vir_tactic', '你稳手点破悬空的猩红「谎」牌且绝不触碰面具，「人羊」击节轻笑掷下额外 6 点纸火筹码（局面 −2，纸火点 +6）！', 2);
+            recordStep('vir_tactic', '你稳手点破悬空的猩红「谎」牌且绝不触碰面具，「人羊」击节轻笑掷下额外 6 份功德筹码（局面 −2，功德 +6）！', 2);
           },
           has('vir_tactic') ? '谎牌已拆穿赢筹' : ''
         );
@@ -475,10 +476,10 @@ export function buildSiteMoves(state: GameState): ActionOption[] {
         return siteAction(
           'vir-counter-bluff',
           '奇策 · 反将一军以假乱真',
-          '零消耗 · 局面 −2 · 反薅 +8 纸火点（戳破红中老千骰，绝不换真名）',
+          '零消耗 · 局面 −2 · 反薅 +8 功德（戳破红中老千骰，绝不换真名）',
           () => {
             state.pts += 8;
-            recordStep('vir_tactic', '你一眼看穿他骨骰灌铅的把戏，顺手倒扣账本反将一军，红中客大笑认栽反赔 8 点纸火（局面 −2，纸火点 +8）！', 2);
+            recordStep('vir_tactic', '你一眼看穿他骨骰灌铅的把戏，顺手倒扣账本反将一军，红中客大笑认栽反赔 8 份功德（局面 −2，功德 +8）！', 2);
           },
           has('vir_tactic') ? '已反将一军薅点' : ''
         );
@@ -499,13 +500,13 @@ export function buildSiteMoves(state: GameState): ActionOption[] {
         return siteAction(
           'vir-paper-boat',
           '奇策 · 改扎乌篷纸船贴镇水符',
-          '零消耗 · 局面 −2 · 阴气 −1 · 额外 +6 纸火点（看破溺亡水厄，以船代马送归）',
+          '零消耗 · 局面 −2 · 阴气 −1 · 额外 +6 功德（看破溺亡水厄，以船代马送归）',
           () => {
             state.h = Math.max(0, state.h - 1);
             state.pts += 6;
             recordStep(
               'vir_tactic',
-              '你搁下白纸马，亲手糊出一叶乌篷纸船贴上镇水符轻声道：「姑娘，桥下水冷，马过不去，坐船回家吧。」女学生愣了一瞬，湿冷怨气骤然化作暖雾，低声致谢（局面 −2，阴气 −1，纸火点 +6）！',
+              '你搁下白纸马，亲手糊出一叶乌篷纸船贴上镇水符轻声道：「姑娘，桥下水冷，马过不去，坐船回家吧。」女学生愣了一瞬，湿冷怨气骤然化作暖雾，低声致谢（局面 −2，阴气 −1，功德 +6）！',
               2
             );
           },
@@ -599,6 +600,28 @@ export function buildSiteMoves(state: GameState): ActionOption[] {
     );
     decreeAction.skill = true;
     moves.push(decreeAction);
+  }
+
+  // 主动技能 3：秘传 · 双灯封界（每夜限 1 次，零消耗，局面 -3、阴气 -1、洁净 +2）
+  if (hasWardSeal) {
+    const sealAction = siteAction(
+      'skill-ward-seal',
+      '秘 · 双灯封界',
+      '零消耗 · 每夜 1 次 · 局面 −3 · 阴气 −1 · 洁净 +2',
+      () => {
+        markSkillUsed('ward_seal');
+        lowerThreat(3);
+        state.h = Math.max(0, state.h - 1);
+        state.c += 2;
+        note(
+          state,
+          '【双灯封界】门楣「纸」「火」双灯齐焰成界，门外阴煞寸步难进（局面 −3，阴气 −1，洁净 +2）！'
+        );
+      },
+      usedSkill('ward_seal') ? '今夜已施展过「双灯封界」' : ''
+    );
+    sealAction.skill = true;
+    moves.push(sealAction);
   }
 
   // P0 系统兑换专属保命道具：护身替纸人（局面 -3！）

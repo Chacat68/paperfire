@@ -1,4 +1,5 @@
 import { getScheduledNightOrder } from '../data/night';
+import { GAMEPLAY_UNLOCK_DAYS } from '../data/systemShop';
 import type { ActionOption, GameState } from '../data/types';
 import { getEndlessWave, isEndlessPeakDay } from './endless';
 import { dawn, retireEndlessRun } from './nightLoop';
@@ -111,32 +112,34 @@ export function buildSettleShopMoves(state: GameState): ActionOption[] {
     }
   ];
 
-  // 雇佣 / 安抚伙计小栓
+  // 雇佣 / 安抚伙计小栓（D2 起开放雇佣，避免 D1 认知过载）
   if (!state.helper.hired) {
-    moves.push({
-      id: 'settle_hire_helper',
-      title: '雇佣伙计 · 小栓',
-      detail: '现金 −25 · 初始胆量 6（夜履约可搭手减压 −1）',
-      presentation: 'card',
-      card: {
-        kind: 'shop_chore',
-        tag: '铺面帮工',
-        client: '街口小栓 · 明日上工搭手',
-        icon: 'helper',
-        stats: [
-          { label: '现金', value: '−25', tone: 'cost' },
-          { label: '胆量', value: '6/10', tone: 'pts' }
-        ],
-        statusStamp: stampFor('settle_hire_helper')
-      },
-      reason: choreReason('settle_hire_helper', state.m < 25 ? '现金不足' : ''),
-      run: chooseChore('settle_hire_helper', () => {
-        state.m -= 25;
-        state.helper.hired = true;
-        state.helper.nerve = 6;
-        note(state, '托人谈妥雇下小栓当帮工（胆量 6），明日夜里可喊他搭把手。');
-      })
-    });
+    if (state.day >= GAMEPLAY_UNLOCK_DAYS.hireHelper) {
+      moves.push({
+        id: 'settle_hire_helper',
+        title: '雇佣伙计 · 小栓',
+        detail: '现金 −25 · 初始胆量 6（夜履约可搭手减压 −1）',
+        presentation: 'card',
+        card: {
+          kind: 'shop_chore',
+          tag: '铺面帮工',
+          client: '街口小栓 · 明日上工搭手',
+          icon: 'helper',
+          stats: [
+            { label: '现金', value: '−25', tone: 'cost' },
+            { label: '胆量', value: '6/10', tone: 'pts' }
+          ],
+          statusStamp: stampFor('settle_hire_helper')
+        },
+        reason: choreReason('settle_hire_helper', state.m < 25 ? '现金不足' : ''),
+        run: chooseChore('settle_hire_helper', () => {
+          state.m -= 25;
+          state.helper.hired = true;
+          state.helper.nerve = 6;
+          note(state, '托人谈妥雇下小栓当帮工（胆量 6），明日夜里可喊他搭把手。');
+        })
+      });
+    }
   } else if (state.helper.nerve < 9) {
     moves.push({
       id: 'settle_calm_helper',

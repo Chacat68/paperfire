@@ -299,7 +299,7 @@ export function createRun(mode: ScenarioId = 'd1_full', options: CreateRunOption
     streetVisitedToday: [],
     bookstoreVisitsTotal: 0,
     log: [],
-    message: '【系统提示】已接入诡异小镇纸扎铺。白天满足活人需求，晚上满足诡异需求，赚取纸火点兑换生存口粮。'
+    message: '【阿契提示】已接入永安纸扎铺。白天满足活人需求，晚上满足诡异需求，赚取功德兑换生存口粮。'
   };
 
   if (mode === 'd2_story') {
@@ -352,7 +352,7 @@ export function createRun(mode: ScenarioId = 'd1_full', options: CreateRunOption
       rumor: true,
       reliefEligible: true,
       outcomes: { 1: 'success', 2: 'success', 3: 'failed' },
-      message: '昨夜纸人单没封好门，镇群里开始传话。手头空仓，先靠自带料单止损或用纸火点救急。'
+      message: '昨夜纸人单没封好门，镇群里开始传话。手头空仓，先靠自带料单止损或用功德救急。'
     });
     run.log.push('D3 · 第三盏灯未封门，镇群里开始传话。');
   } else if (mode === 'd5_pressure') {
@@ -442,7 +442,7 @@ export function createRun(mode: ScenarioId = 'd1_full', options: CreateRunOption
       helper: { hired: true, name: '伙计小栓', nerve: 6 },
       items: { strip: 0, talisman: 1, wardDoll: 1 },
       favorCards: ['card_liu', 'card_boy'],
-      tokens: [{ id: 'crimson_knot', name: '合卺红绳结', desc: '顶格信物 · 夜履约结算额外多得 6 纸火点' }],
+      tokens: [{ id: 'crimson_knot', name: '合卺红绳结', desc: '顶格信物 · 夜履约结算额外多得 6 功德' }],
       outcomes: {
         1: 'success',
         2: 'success',
@@ -480,7 +480,7 @@ export function createRun(mode: ScenarioId = 'd1_full', options: CreateRunOption
       favorCards: ['card_liu', 'card_boy'],
       tokens: [
         { id: 'bronze_clasp', name: '旧账铜扣', desc: '五日稳局信物 · 夜单履约成功额外多收 10 现金' },
-        { id: 'crimson_knot', name: '合卺红绳结', desc: '顶格信物 · 夜履约结算额外多得 6 纸火点' },
+        { id: 'crimson_knot', name: '合卺红绳结', desc: '顶格信物 · 夜履约结算额外多得 6 功德' },
         { id: 'opera_mask_jade', name: '戏面残玉', desc: '顶格信物 · 终局大账清算时额外压低初始局面 1 点' }
       ],
       outcomes: {
@@ -533,7 +533,7 @@ export function createRun(mode: ScenarioId = 'd1_full', options: CreateRunOption
       favorCards: ['card_liu'],
       tokens: [
         { id: 'bronze_clasp', name: '旧账铜扣', desc: '五日稳局信物 · 夜单履约成功额外多收 10 现金' },
-        { id: 'crimson_knot', name: '合卺红绳结', desc: '顶格信物 · 夜履约结算额外多得 6 纸火点' }
+        { id: 'crimson_knot', name: '合卺红绳结', desc: '顶格信物 · 夜履约结算额外多得 6 功德' }
       ],
       outcomes: {
         1: 'success',
@@ -564,7 +564,7 @@ export function createRun(mode: ScenarioId = 'd1_full', options: CreateRunOption
     run.pts = 16;
     run.ration = 1;
     run.h = 4;
-    run.message = '【加严守铺已开启】初始资粮收紧、时辰缩短 20%、高危夜局面 +1，但夜单纸火点赏金 +30%！';
+    run.message = '【加严守铺已开启】初始资粮收紧、时辰缩短 20%、高危夜局面 +1，但夜单功德赏金 +30%！';
     run.log.push('D1 · 已开启【加严守铺】挑战模式，祝掌柜逢凶化吉。');
   }
 

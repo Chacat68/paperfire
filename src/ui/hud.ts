@@ -185,10 +185,10 @@ export function createHudController(): HudController {
       layer.append(dot);
     }
 
-    // 4. Prominent cinnabar-gold '+X 纸火点' banner pop beneath target
+    // 4. Prominent cinnabar-gold '+X 功德' banner pop beneath target
     const banner = document.createElement('span');
     banner.className = 'pts-gain-banner';
-    banner.textContent = `+${diff} 纸火点`;
+    banner.textContent = `+${diff} 功德`;
     banner.style.left = `${tx}px`;
     banner.style.top = `${rect.bottom + 8}px`;
     layer.append(banner);
@@ -376,32 +376,45 @@ export function createHudController(): HudController {
 
       const rawYi = state.phase === 'end' ? '宜 盘账·休业' : nighttime ? meta.yiNight : meta.yiDay;
       const yiEl = byId('almanac-yi');
-      const cleanedYi = rawYi.replace(/^【[^】]+】\s*/, '').trim();
-      const firstChar = cleanedYi.slice(0, 1);
-      if (firstChar === '宜' || firstChar === '忌') {
-        const rest = cleanedYi.slice(1).trim();
-        yiEl.innerHTML = `<b class="${firstChar === '忌' ? 'ji' : 'yi'}">${firstChar}</b><span>${rest}</span>`;
+      const nightVerified = state.informedDays.includes(state.day) || (state.scannedTrapDays ?? []).includes(state.day);
+      if (nighttime && !nightVerified) {
+        yiEl.hidden = true;
       } else {
-        yiEl.textContent = cleanedYi;
+        yiEl.hidden = false;
+        const cleanedYi = rawYi.replace(/^【[^】]+】\s*/, '').trim();
+        const firstChar = cleanedYi.slice(0, 1);
+        if (firstChar === '宜' || firstChar === '忌') {
+          const rest = cleanedYi.slice(1).trim();
+          yiEl.innerHTML = `<b class="${firstChar === '忌' ? 'ji' : 'yi'}">${firstChar}</b><span>${rest}</span>`;
+        } else {
+          yiEl.textContent = cleanedYi;
+        }
       }
 
       const weatherEl = document.getElementById('almanac-weather');
       if (weatherEl) {
         const weather = getWeatherEffect(state.day);
         const edictSummary = state.endless ? formatEndlessEdictsSummary(state.endlessEdicts) : '';
-        weatherEl.textContent = state.endless
-          ? `${weather.label} · 律:${edictSummary}`
-          : `${weather.label} · ${weather.shortRule}`;
-        weatherEl.title = state.endless ? `${weather.detail}｜本旬冥墟律令：${edictSummary}` : weather.detail;
+        weatherEl.textContent = state.endless ? `${weather.label} · ${edictSummary}` : weather.label;
+        weatherEl.title = weather.detail;
       }
 
-      byId('scene-name').textContent = meta.title;
-      byId('scene-line').textContent =
-        state.day === 4 && !nighttime && state.rumor
-          ? '门一开，镇群里的话已经传到柜台。'
-          : nighttime
-            ? meta.nightLine
-            : meta.dayLine;
+      const phaseHeading =
+        state.phase === 'end' || state.phase === 'bad_end'
+          ? '终局'
+          : state.phase === 'settle'
+            ? '收尾'
+            : inSite
+              ? '履约'
+              : nighttime
+                ? '守夜'
+                : state.dayTab === 'street'
+                  ? '街巷'
+                  : '开铺';
+      byId('scene-name').textContent = phaseHeading;
+      const sceneLineEl = byId('scene-line');
+      sceneLineEl.textContent = '';
+      sceneLineEl.hidden = true;
 
       const shownPts =
         ptsRollRaf && displayedPts !== null
@@ -412,7 +425,7 @@ export function createHudController(): HudController {
 
       const tally: Array<[string, string, string | number]> = [
         [nighttime ? 'f' : 'ap', nighttime ? '人情' : '工时', nighttime ? state.f : `${state.ap}/${state.apMax}`],
-        ['pts', '纸火点', shownPts],
+        ['pts', '功德', shownPts],
         ['ration', '口粮', state.ration],
         ['m', '现金', state.m],
         ['s', '纸料', state.s],
@@ -476,6 +489,29 @@ export function createHudController(): HudController {
       });
 
       renderEncounterHud(state, screen);
+
+      // 主屏顶部中央系统对白条：危急告警优先，其次由 main.ts 注入首日阿契系统指引对白
+      const aqiStrip = document.getElementById('aqi-live-strip');
+      const aqiTag = document.getElementById('aqi-live-tag');
+      const aqiText = document.getElementById('aqi-live-text');
+      const guideDismiss = document.getElementById('guide-dismiss');
+      if (aqiStrip && aqiText) {
+        const encounterHidden = document.getElementById('encounter-hud')?.hidden ?? true;
+        const isUrgent = state.ration === 0 || state.h >= 12;
+        const showUrgent = encounterHidden && isUrgent && state.phase !== 'end' && state.phase !== 'bad_end';
+        if (showUrgent) {
+          aqiStrip.hidden = false;
+          aqiStrip.dataset.tone = 'alert';
+          aqiStrip.dataset.mode = 'alert';
+          if (aqiTag) aqiTag.textContent = '叮';
+          aqiText.textContent =
+            state.ration === 0 ? '「生存口粮已断供，请立即按 S 补给。」' : `「铺内阴气已至 ${state.h}，建议净铺或请符镇煞。」`;
+          if (guideDismiss) guideDismiss.hidden = true;
+        } else if (aqiStrip.dataset.mode !== 'guide') {
+          aqiStrip.hidden = true;
+          delete aqiStrip.dataset.mode;
+        }
+      }
     }
   };
 }

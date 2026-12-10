@@ -28,7 +28,7 @@ export function getDayOneGuideTip(state: GameState): DayOneGuideTip | null {
           step: 1,
           total,
           badge: '开铺指引 1/5',
-          text: '可先点「返回纸扎铺 (G)」接下第 1 笔活人纸扎单赚现钱与纸火点，或先向柳裁缝打听今夜禁忌。',
+          text: '可先点「返回纸扎铺 (G)」接下第 1 笔活人纸扎单赚现钱与功德，或先向柳裁缝打听今夜禁忌。',
           highlightSelector: '[data-action="intel_liu"], [data-action="return_to_shop"]'
         };
       }
@@ -39,7 +39,7 @@ export function getDayOneGuideTip(state: GameState): DayOneGuideTip | null {
               step: 1,
               total,
               badge: '开铺指引 1/5',
-              text: '已听清街坊要求：择一项工艺交付（标准稳妥，精工可额外加洁净与纸火点）。',
+              text: '已听清街坊要求：择一项工艺交付（标准稳妥，精工可额外加洁净与功德）。',
               highlightSelector: '#normal-actions .move.main:not(:disabled)'
             }
           : {
@@ -54,7 +54,7 @@ export function getDayOneGuideTip(state: GameState): DayOneGuideTip | null {
         step: 1,
         total,
         badge: '开铺指引 1/5',
-        text: '先点选左侧任意一张活人委托卡（或按 1），听完来意再接单攒现钱与纸火点。',
+        text: '先点选左侧任意一张活人委托卡（或按 1），听完来意再接单攒现钱与功德。',
         highlightSelector: '.card-hand .order-card:not(:disabled)'
       };
     }
@@ -101,7 +101,7 @@ export function getDayOneGuideTip(state: GameState): DayOneGuideTip | null {
       step: 3,
       total,
       badge: '开铺指引 3/5',
-      text: '门外混有骗你出门的【诱杀诡】！逐张点卡听清来意，识破诱杀拒接奖 +6 纸火点，正规诡客再开门履约。',
+      text: '门外叩门声不止一处，有人或许意不在买纸活——逐张点卡听清来意，听出破绽果断拒接奖 +6 功德，守规来客再开门履约。',
       highlightSelector: state.selectedNightOrderId ? undefined : '.card-hand .order-card:not(:disabled)'
     };
   }
@@ -124,10 +124,10 @@ export function getDayOneGuideTip(state: GameState): DayOneGuideTip | null {
       badge: '开铺指引 5/5',
       text:
         state.ration <= 0
-          ? '【口粮告急】先按 S 打开纸火系统换取生存口粮，再从左侧选定 1 项收尾铺务！'
+          ? '【口粮告急】先按 S 打开阿契换取生存口粮，再从左侧选定 1 项收尾铺务！'
           : '每日收尾：先从左侧选定 1 项「铺务整理」决策，再点「迎接明日天明」（天亮耗 1 份口粮，按 S 可换粮）。',
       highlightSelector:
-        state.ration <= 0 ? 'button[data-open-system]' : '.card-hand .order-card:not(:disabled)'
+        state.ration <= 0 ? '#sys-mascot' : '.card-hand .order-card:not(:disabled)'
     };
   }
 

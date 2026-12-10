@@ -1,5 +1,5 @@
 import type { GameState } from '../../data/types';
-import { CINNABAR, INK, drawComicSfx, drawInkWashBlot, inkLine, inkPoly } from './textures';
+import { CINNABAR, drawInkWashBlot } from './textures';
 
 export type EerieEventKind =
   | 'window_silhouette'
@@ -64,7 +64,13 @@ export interface EerieEventController {
   ): void;
   drawDoorKnockOverlay(ctx: CanvasRenderingContext2D, doorCx: number, doorCy: number, snap: EerieSnapshot): void;
   drawLedgerBleedOverlay(ctx: CanvasRenderingContext2D, lx: number, ly: number, snap: EerieSnapshot): void;
-  drawForegroundPhenomena(ctx: CanvasRenderingContext2D, snap: EerieSnapshot, night: boolean): void;
+  drawForegroundPhenomena(
+    ctx: CanvasRenderingContext2D,
+    snap: EerieSnapshot,
+    night: boolean,
+    viewW?: number,
+    viewH?: number
+  ): void;
 }
 
 export function createEerieEventController(
@@ -133,16 +139,17 @@ export function createEerieEventController(
   }
 
   function spawnJossSlip(night: boolean) {
+    // 使用 0..1 归一化坐标，自动适配任意视口尺寸
     jossSlips.push({
-      x: 260 + rand() * 1080,
-      y: 96 + rand() * 34,
-      vx: (rand() - 0.5) * 14,
-      vy: 26 + rand() * 20,
+      x: 0.14 + rand() * 0.72,
+      y: 0.04 + rand() * 0.08,
+      vx: (rand() - 0.5) * 0.012,
+      vy: 0.026 + rand() * 0.022,
       rot: rand() * Math.PI * 2,
-      rotSpeed: (rand() - 0.5) * 1.4,
+      rotSpeed: (rand() - 0.5) * 1.15,
       phase: rand() * Math.PI * 2,
-      scale: 0.72 + rand() * 0.45,
-      alpha: night ? 0.85 : 0.68
+      scale: 0.65 + rand() * 0.55,
+      alpha: night ? 0.52 : 0.34
     });
   }
 
@@ -229,13 +236,13 @@ export function createEerieEventController(
 
     for (let i = jossSlips.length - 1; i >= 0; i--) {
       const s = jossSlips[i];
-      s.x += (s.vx + Math.sin(seconds * 1.6 + s.phase) * 24 + snap.windGust * 65) * dt;
+      s.x += (s.vx + Math.sin(seconds * 1.4 + s.phase) * 0.016 + snap.windGust * 0.045) * dt;
       s.y += s.vy * dt;
       s.rot += s.rotSpeed * dt;
-      if (s.y > 590) {
-        s.alpha -= dt * 1.4;
+      if (s.y > 0.68) {
+        s.alpha -= dt * 0.65;
       }
-      if (s.alpha <= 0.02 || s.y > 660) {
+      if (s.alpha <= 0.015 || s.y > 0.84) {
         jossSlips.splice(i, 1);
       }
     }
@@ -307,7 +314,13 @@ export function createEerieEventController(
       ctx.beginPath();
       ctx.ellipse(0, 8, 12, 14, 0, 0, Math.PI * 2);
       ctx.fill();
-      // Five splayed ink fingers
+      // Soft blurred shadowy handprint (no thick cartoon stroke)
+      ctx.beginPath();
+      ctx.ellipse(0, 8, 12, 14, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(14, 18, 20, 0.72)';
+      ctx.lineWidth = 3.8;
+      ctx.lineCap = 'round';
       const fingers: Array<[number, number, number, number]> = [
         [-12, 6, -21, -5],
         [-8, -4, -12, -23],
@@ -316,13 +329,16 @@ export function createEerieEventController(
         [10, -2, 14, -18]
       ];
       for (const [fx1, fy1, fx2, fy2] of fingers) {
-        inkLine(ctx, fx1, fy1, fx2, fy2, 4.2, '#111112');
+        ctx.beginPath();
+        ctx.moveTo(fx1, fy1);
+        ctx.lineTo(fx2, fy2);
+        ctx.stroke();
       }
       ctx.restore();
     }
   }
 
-  /** Draws three eerie concentric ink knock-ripples on the wooden door */
+  /** Draws subtle restrained cinnabar-mist sonic ripples on the wooden door (zero comic SFX text) */
   function drawDoorKnockOverlay(
     ctx: CanvasRenderingContext2D,
     doorCx: number,
@@ -331,22 +347,19 @@ export function createEerieEventController(
   ) {
     if (snap.doorKnockProgress === null) return;
     const p = snap.doorKnockProgress;
-    // Three distinct knocks staggered across p = 0..1
     const knocks = [0.0, 0.28, 0.56];
     ctx.save();
     for (const start of knocks) {
       const local = (p - start) / 0.42;
       if (local <= 0 || local >= 1) continue;
-      const r = 14 + local * 88;
-      const alpha = (1 - local) * 0.72;
-      ctx.strokeStyle = `rgba(218, 58, 44, ${alpha})`;
-      ctx.lineWidth = 2.4 * (1 - local * 0.5);
+      const r = 18 + local * 96;
+      const alpha = (1 - local) * 0.44;
+      ctx.strokeStyle = `rgba(198, 52, 40, ${alpha.toFixed(3)})`;
+      ctx.lineWidth = 1.4 * (1 - local * 0.45);
       ctx.beginPath();
       ctx.arc(doorCx, doorCy, r, 0, Math.PI * 2);
       ctx.stroke();
     }
-    const sfxAlpha = Math.sin(p * Math.PI) * 0.85;
-    drawComicSfx(ctx, '叩、叩…', doorCx + 76, doorCy - 64, 20, sfxAlpha, 'crimson', 0.08);
     ctx.restore();
   }
 
@@ -360,68 +373,80 @@ export function createEerieEventController(
     if (snap.ledgerBleed <= 0.03) return;
     const r = 4 + snap.ledgerBleed * 16;
     ctx.save();
-    drawInkWashBlot(ctx, lx + 24, ly - 1, r * 1.25, r * 0.72, snap.ledgerBleed * 0.65, '168, 30, 24');
-    drawInkWashBlot(ctx, lx + 26, ly, r * 0.6, r * 0.42, snap.ledgerBleed * 0.75, '16, 12, 12');
+    drawInkWashBlot(ctx, lx + 24, ly - 1, r * 1.25, r * 0.72, snap.ledgerBleed * 0.55, '156, 31, 24');
+    drawInkWashBlot(ctx, lx + 26, ly, r * 0.6, r * 0.42, snap.ledgerBleed * 0.65, '10, 14, 16');
     ctx.restore();
   }
 
-  /** Draws drifting joss paper slips & cold-draft wind ink streaks */
-  function drawForegroundPhenomena(ctx: CanvasRenderingContext2D, snap: EerieSnapshot, night: boolean) {
-    // 1. Drifting punched spirit-money paper slips (飘落纸钱)
+  /**
+   * 民国阴冷民俗短剧风前景微特效（零粗黑描边漫画贴纸、零漫画拟声字）：
+   * 1. 柔焦飘落旧黄纸钱与暗灰纸屑
+   * 2. 穿堂阴风冷青雾带
+   * 3. 门心极轻朱砂声波暗纹
+   */
+  function drawForegroundPhenomena(
+    ctx: CanvasRenderingContext2D,
+    snap: EerieSnapshot,
+    night: boolean,
+    viewW = 1280,
+    viewH = 800
+  ) {
+    // 1. 柔焦薄宣纸钱（无生硬黑边，模拟电影前景浅景深飘落）
     for (const s of jossSlips) {
+      const px = s.x * viewW;
+      const py = s.y * viewH;
+      const tiltScale = 0.35 + 0.65 * Math.abs(Math.cos(s.rot * 1.4));
       ctx.save();
-      ctx.translate(s.x, s.y);
+      ctx.translate(px, py);
       ctx.rotate(s.rot);
-      ctx.scale(s.scale, s.scale * (0.45 + 0.55 * Math.abs(Math.cos(s.rot * 1.4))));
+      ctx.scale(s.scale, s.scale * tiltScale);
       ctx.globalAlpha = s.alpha;
 
-      const fill = night ? '#ded6be' : '#e6d7b0';
-      inkPoly(ctx, [[-11, -15], [11, -15], [10, 15], [-10, 15]], fill, 1.5, INK);
-      // Traditional square copper-coin hole cut out in the center
-      ctx.fillStyle = night ? '#121517' : '#6a5d48';
-      ctx.fillRect(-3, -3, 6, 6);
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 1;
-      ctx.strokeRect(-3, -3, 6, 6);
-      ctx.restore();
-    }
-
-    // 2. Cold draft ink wind streaks + brush SFX 「呼——」
-    if (snap.windGust > 0.08) {
-      ctx.save();
-      const a = snap.windGust * 0.45;
-      ctx.strokeStyle = night ? `rgba(218, 224, 218, ${a})` : `rgba(28, 24, 20, ${a * 0.7})`;
-      ctx.lineWidth = 1.6;
-      ctx.lineCap = 'round';
-      for (let i = 0; i < 6; i++) {
-        const wy = 190 + i * 68;
-        const wx = 180 + ((i * 230 + snap.windGust * 360) % 1050);
-        ctx.beginPath();
-        ctx.moveTo(wx, wy);
-        ctx.quadraticCurveTo(wx + 95, wy - 10, wx + 185, wy + 4);
-        ctx.stroke();
+      // 极柔微光纸片体，边缘羽化不抢人物主体
+      const grad = ctx.createLinearGradient(-10, -14, 10, 14);
+      if (night) {
+        grad.addColorStop(0, 'rgba(214, 206, 178, 0.72)');
+        grad.addColorStop(1, 'rgba(136, 152, 146, 0.42)');
+      } else {
+        grad.addColorStop(0, 'rgba(222, 204, 166, 0.56)');
+        grad.addColorStop(1, 'rgba(164, 148, 122, 0.3)');
       }
-      drawComicSfx(ctx, '呼——', 392, 268, 20, snap.windGust * 0.72, night ? 'jade' : 'bone', -0.18);
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(-9, -13);
+      ctx.lineTo(9, -13);
+      ctx.lineTo(8, 13);
+      ctx.lineTo(-8, 13);
+      ctx.closePath();
+      ctx.fill();
+
+      // 镂空方孔（用柔和暗青底色表现透光感）
+      ctx.fillStyle = night ? 'rgba(8, 14, 18, 0.72)' : 'rgba(22, 28, 30, 0.38)';
+      ctx.fillRect(-2.5, -2.5, 5, 5);
       ctx.restore();
     }
 
-    // 3. Subtle SFX when window handprint appears
-    if (snap.windowHandAlpha > 0.25) {
-      drawComicSfx(
-        ctx,
-        '贴…',
-        608 + 344 * snap.windowHandX + 38,
-        198 + 232 * snap.windowHandY - 26,
-        17,
-        snap.windowHandAlpha * 0.9,
-        'crimson',
-        0.1
-      );
+    // 2. 穿堂阴风：流动的湿冷青雾丝带（替代旧漫画白线条与「呼——」拟声字）
+    if (snap.windGust > 0.06) {
+      ctx.save();
+      const a = snap.windGust * (night ? 0.22 : 0.14);
+      for (let i = 0; i < 3; i++) {
+        const wy = viewH * (0.34 + i * 0.16);
+        const wx = viewW * (0.2 + ((i * 0.27 + snap.windGust * 0.35) % 0.65));
+        const g = ctx.createRadialGradient(wx, wy, 10, wx, wy, viewW * 0.24);
+        g.addColorStop(0, `rgba(110, 168, 172, ${a.toFixed(3)})`);
+        g.addColorStop(1, 'rgba(110, 168, 172, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.ellipse(wx, wy, viewW * 0.26, 46, -0.08, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
     }
 
-    // 4. Subtle cinnabar drip indicator on ledger bleed
-    if (snap.ledgerBleed > 0.35) {
-      drawComicSfx(ctx, '渗…', 586, 514, 15, snap.ledgerBleed * 0.65, 'crimson', -0.06);
+    // 3. 门心轻叩朱砂涟漪（静默细思极恐，无浮空文字）
+    if (snap.doorKnockProgress !== null) {
+      drawDoorKnockOverlay(ctx, viewW * 0.5, viewH * 0.44, snap);
     }
   }
 

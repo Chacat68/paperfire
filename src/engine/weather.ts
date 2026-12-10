@@ -9,15 +9,15 @@ export interface WeatherEffect {
   category: WeatherCategory;
   shortRule: string;
   detail: string;
-  /** 雾天（D3 起）识破诱杀额外纸火点 */
+  /** 雾天（D3 起）识破诱杀额外功德 */
   trapExposeBonusPts: number;
-  /** 雾天后街老槐巷拾遗额外纸火点 */
+  /** 雾天后街老槐巷拾遗额外功德 */
   alleyBonusPts: number;
   /** 返潮/细雨天收尾净铺额外洁净 */
   cleanShopBonusC: number;
   /** 返潮/细雨天夜履约成功额外现金 */
   nightSuccessBonusCash: number;
-  /** 煞风/血月/阴市/终审夜履约成功额外纸火点 */
+  /** 煞风/血月/阴市/终审夜履约成功额外功德 */
   nightSuccessBonusPts: number;
   /** 煞风/血月天去茶楼或城隍堂额外降阴气 */
   streetCalmBonusYin: number;
@@ -34,8 +34,8 @@ export function getWeatherEffect(day: number): WeatherEffect {
       day,
       label,
       category: 'finale',
-      shortRule: '白单现+5 · 夜胜点+6',
-      detail: '【天象·阴阳交昼】终审大日：白天活人单现钱回款 +5，今夜履约成功纸火点额外 +6。',
+      shortRule: '白单现+5 · 夜胜功德+6',
+      detail: '【天象·阴阳交昼】终审大日：白天活人单现钱回款 +5，今夜履约成功功德额外 +6。',
       trapExposeBonusPts: 0,
       alleyBonusPts: 0,
       cleanShopBonusC: 0,
@@ -69,10 +69,10 @@ export function getWeatherEffect(day: number): WeatherEffect {
       day,
       label,
       category: 'fog',
-      shortRule: trapBonus ? '识破诱杀点+2 · 拾遗点+2' : '老槐巷拾遗点+2',
+      shortRule: trapBonus ? '识破诱杀功德+2 · 拾遗功德+2' : '老槐巷拾遗功德+2',
       detail: trapBonus
-        ? `【天象·${label}】迷雾藏真：入夜识破诱杀诡额外 +2 纸火点，白天后街老槐巷拾遗额外 +2 纸火点。`
-        : `【天象·${label}】初雾笼街：白天去后街老槐巷拾遗可额外收获 +2 纸火点。`,
+        ? `【天象·${label}】迷雾藏真：入夜识破诱杀诡额外 +2 功德，白天后街老槐巷拾遗额外 +2 功德。`
+        : `【天象·${label}】初雾笼街：白天去后街老槐巷拾遗可额外收获 +2 功德。`,
       trapExposeBonusPts: trapBonus,
       alleyBonusPts: 2,
       cleanShopBonusC: 0,
@@ -90,8 +90,8 @@ export function getWeatherEffect(day: number): WeatherEffect {
     day,
     label,
     category: 'omen',
-    shortRule: `夜胜点+${nightPts} · 茶楼/香火堂阴−1`,
-    detail: `【天象·${label}】诡气压境、险中求赏：今夜履约成功额外 +${nightPts} 纸火点；白天去后街茶楼或城隍香火堂额外降阴气 −1。`,
+    shortRule: `夜胜功德+${nightPts} · 茶楼/香火堂阴−1`,
+    detail: `【天象·${label}】诡气压境、险中求赏：今夜履约成功额外 +${nightPts} 功德；白天去后街茶楼或城隍香火堂额外降阴气 −1。`,
     trapExposeBonusPts: 0,
     alleyBonusPts: 0,
     cleanShopBonusC: 0,

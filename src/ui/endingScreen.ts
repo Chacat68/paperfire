@@ -47,7 +47,7 @@ function buildPresentationMeta(kind: EpilogueKind, state: GameState): EndingPres
       badge: `无尽守铺 · 第 ${wave} 旬挂印结业`,
       title: `长夜永安 · ${rank}`,
       subtitle: '十里冥雾退潮，永安双灯百年常明',
-      story: `你在重重冥墟律令与大煞潮汐中安稳守铺至第 ${state.day} 日（闯过 ${wave} 旬），累计无尽功德 ${score} 分。今朝朱砂落印、功成身退，全镇阴阳两界皆铭记永安纸扎铺掌柜之名。`,
+      story: `你在重重冥墟律令与大煞潮汐中安稳守铺至第 ${state.day} 日（闯过 ${wave} 旬），累计无尽功绩 ${score} 分。今朝朱砂落印、功成身退，全镇阴阳两界皆铭记永安纸扎铺掌柜之名。`,
       theme: 'retreat'
     };
   }
@@ -119,7 +119,7 @@ function buildPresentationMeta(kind: EpilogueKind, state: GameState): EndingPres
 }
 
 export function createEndingScreenController(
-  onQuickDialog: (kind: 'ledger' | 'roster' | 'system' | 'settings') => void
+  onQuickDialog: (kind: 'ledger' | 'system' | 'settings') => void
 ): EndingScreenController {
   const root = document.getElementById('ending-screen') as HTMLElement | null;
   const bgImg = document.getElementById('ending-bg-img') as HTMLImageElement | null;
@@ -138,7 +138,7 @@ export function createEndingScreenController(
 
   root?.querySelectorAll<HTMLButtonElement>('[data-ending-dialog]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const target = btn.dataset.endingDialog as 'ledger' | 'roster' | 'system' | 'settings' | undefined;
+      const target = btn.dataset.endingDialog as 'ledger' | 'system' | 'settings' | undefined;
       if (target) onQuickDialog(target);
     });
   });
@@ -284,8 +284,8 @@ export function createEndingScreenController(
           ? [
               { label: '无尽守铺', value: `第 ${state.day} 日`, accent: true },
               { label: '闯过潮汐', value: `第 ${state.endlessWave ?? getEndlessWave(state.day)} 旬`, accent: true },
-              { label: '无尽功德', value: `${state.endlessScore ?? 0} 分`, accent: true },
-              { label: '纸火点', value: `${state.pts}` },
+              { label: '无尽功绩', value: `${state.endlessScore ?? 0} 分`, accent: true },
+              { label: '功德', value: `${state.pts}` },
               { label: '结余现金', value: `${state.m} 块` },
               { label: '阳信 / 夜誉', value: `${state.ty} / ${state.tn}` },
               { label: '阴气 / 洁净', value: `${state.h} / ${state.c}` },
@@ -293,12 +293,12 @@ export function createEndingScreenController(
             ]
           : [
               { label: '守铺进度', value: `D${state.day} / D${state.maxDay}`, accent: true },
-              { label: '系统纸火点', value: `${state.pts} 点`, accent: true },
+              { label: '功德', value: `${state.pts}`, accent: true },
               { label: '结余现金', value: `${state.m} 块` },
               { label: '阳间信任', value: `${state.ty}` },
               { label: '夜里口碑', value: `${state.tn}` },
               { label: '前任日记', value: `${diaryCount} / ${DIARY_PAGES.length} 篇`, accent: diaryCount >= DIARY_PAGES.length },
-              { label: '系统承认度', value: `${rec.pct}%` },
+              { label: '阿契承认度', value: `${rec.pct}%` },
               { label: '账上把柄', value: state.handle > 0 ? `${state.handle} 笔` : '全数清零' }
             ];
         statsEl.replaceChildren();

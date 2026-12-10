@@ -7,20 +7,145 @@ import type {
   ShopUpgradeId,
   SkillBranchId,
   SkillDef,
+  SystemLevelDef,
+  SystemLevelId,
   TownIntelDoc
 } from './types';
+
+/** 阿契九级成长体系：完成订单、夜履约、破诡、研技与解密均可累积历练，逐级解封系统物资与权限 */
+export const SYSTEM_LEVELS: SystemLevelDef[] = [
+  {
+    level: 1,
+    seal: '壹',
+    title: '初契学徒',
+    minExp: 0,
+    summary: '初结纸火契约，开放基础兑换阁与系统升阶。',
+    unlocks: ['开启「兑换阁」与「阿契等阶」', '基础口粮 / 特供净纸 / 醒神丸', '朱砂安神符']
+  },
+  {
+    level: 2,
+    seal: '贰',
+    title: '引灯掌柜',
+    minExp: 50,
+    summary: '纸火初明，开启技能研习与升级法器分栏。',
+    unlocks: ['开启「技能研习」', '开放「升级与法器」分栏', '护身替纸人 · 镇魂铜铃 · 红线墨斗', '三系初阶技能']
+  },
+  {
+    level: 3,
+    seal: '叁',
+    title: '执簿匠师',
+    minExp: 120,
+    summary: '账路渐熟，开启情报与八卦推演、百子纸柜与中阶技艺。',
+    unlocks: ['开启「情报卷宗」与阴阳八卦推演', '今夜破绽起卦 · 明日天机演卦', '百子珍料纸柜 · 三系中阶技能', '阿契承认度监测 · 前任日记残页壹']
+  },
+  {
+    level: 4,
+    seal: '肆',
+    title: '观煞行家',
+    minExp: 220,
+    summary: '洞穿阴阳雾色，开启人物卷、信物功勋、沉香大炉与宗师技艺。',
+    unlocks: ['开启「人物卷」与「信物与功勋」', '沉香三足大炉 · 破旧铜镜', '三系宗师技能 · 前任日记残页贰']
+  },
+  {
+    level: 5,
+    seal: '伍',
+    title: '镇魂敕主',
+    minExp: 340,
+    summary: '镇守阵眼核心，解封玄铁镇门闩、顶格档案与人物卷身世/来访账。',
+    unlocks: ['人物卷「来访记录」与「身世往事」', '玄铁镇门闩 · 顶格密档纸新娘', '终审核销指标 · 前任日记残页叁']
+  },
+  {
+    level: 6,
+    seal: '陆',
+    title: '永安界主',
+    minExp: 490,
+    summary: '执掌双红灯界碑，解封终局密卷、人物暗评与无尽供奉。',
+    unlocks: ['人物卷「暗评耳语」密栏', '铁律·料骨对应 · 终局密卷', '前任日记残页肆/伍 · 无尽供奉']
+  },
+  {
+    level: 7,
+    seal: '柒',
+    title: '司夜巡灯',
+    minExp: 670,
+    summary: '夜巡十里阴街，启封三系第四阶「秘传宗法」、人物行规与朱砂压契砚。',
+    unlocks: ['人物卷「行规要点」总录', '三系第四阶秘传技能', '永久升级「朱砂压契砚」', '铁律·借魂不借名 · 三煞同夜录']
+  },
+  {
+    level: 8,
+    seal: '捌',
+    title: '阴阳司簿',
+    minExp: 880,
+    summary: '统筹两界旧账，启封百年沉香镇梁牌与镇魂清心露。',
+    unlocks: ['永久升级「沉香镇梁牌」', '供奉「镇魂清心露」', '铁律·纸胎照月 · 沈氏祖契考']
+  },
+  {
+    level: 9,
+    seal: '玖',
+    title: '掌灯破界',
+    minExp: 1120,
+    summary: '阿契满阶，洞察叠界缝口真相，解封终极密档与界主印特权。',
+    unlocks: ['破译日记/密档半价（6 功德）', '识破诱杀额外 +4 功德', '终极铁律与「雾外人间」密档']
+  }
+];
+
+/** 凝火升阶：消耗功德主动注入历练 */
+export const SYSTEM_EXP_INFUSE = {
+  costPts: 10,
+  gainExp: 18
+} as const;
+
+/** 前期主界面玩法的分日渐进开放节点（D1 极简闭环 → D2 经营博弈 → D3 空间纵深） */
+export const GAMEPLAY_UNLOCK_DAYS = {
+  craftRush: 2,
+  craftProxy: 2,
+  craftRitual: 3,
+  incenseRival: 2,
+  craftTalisman: 2,
+  hireHelper: 2,
+  backStreet: 3
+} as const;
+
+/** 纸火系统六大平级功能页签的逐级开放门槛 */
+export const SYSTEM_TAB_UNLOCK_LEVELS = {
+  exchange: 1 as SystemLevelId,
+  skills: 2 as SystemLevelId,
+  intel: 3 as SystemLevelId,
+  visitors: 4 as SystemLevelId,
+  codex: 4 as SystemLevelId,
+  level: 1 as SystemLevelId
+} as const;
+
+export const ROSTER_UNLOCK_LEVELS = {
+  tab: 4 as SystemLevelId,
+  visits: 5 as SystemLevelId,
+  background: 5 as SystemLevelId,
+  rumor: 6 as SystemLevelId,
+  rule: 7 as SystemLevelId
+} as const;
+
+export const SYSTEM_UNLOCK_LEVELS = {
+  scanTrap: 3 as SystemLevelId,
+  forecastNext: 3 as SystemLevelId,
+  recognition: 3 as SystemLevelId,
+  finalAuditChecks: 5 as SystemLevelId,
+  diaryTruthHint: 6 as SystemLevelId,
+  metaArchive: 4 as SystemLevelId
+} as const;
 
 export type ShopIconKind =
   | 'ration_1'
   | 'ration_3'
   | 'clean_paper'
   | 'calm_pill'
+  | 'spirit_dew'
   | 'talisman'
   | 'ward_doll'
   | 'copper_bell'
   | 'jade_censer'
   | 'iron_bolt'
   | 'tall_cabinet'
+  | 'cinnabar_inkstone'
+  | 'beam_plaque'
   | 'red_thread'
   | 'bronze_mirror';
 
@@ -34,6 +159,7 @@ export interface SystemSupplyDef {
   costPts: number;
   costM?: number;
   minDay?: number;
+  minLevel: SystemLevelId;
   endlessOnly?: boolean;
   category: 'survival' | 'talisman';
 }
@@ -48,6 +174,7 @@ export interface ShopUpgradeDef {
   costPts: number;
   costM: number;
   minDay: number;
+  minLevel: SystemLevelId;
 }
 
 export interface FavorCardDef {
@@ -65,16 +192,18 @@ export const SYSTEM_SUPPLIES: SystemSupplyDef[] = [
     effectTags: ['口粮 +1', '防断供'],
     icon: 'ration_1',
     costPts: 12,
+    minLevel: 1,
     category: 'survival'
   },
   {
     id: 'sys_ration_3',
     title: '兑换 · 三日应急口粮包 ×3',
     shortTitle: '三日口粮包 ×3',
-    detail: '一次囤足三日口粮，立省 4 点',
-    effectTags: ['口粮 +3', '省 4 点'],
+    detail: '一次囤足三日口粮，立省 4 功德',
+    effectTags: ['口粮 +3', '省 4 功德'],
     icon: 'ration_3',
     costPts: 32,
+    minLevel: 1,
     category: 'survival'
   },
   {
@@ -85,6 +214,7 @@ export const SYSTEM_SUPPLIES: SystemSupplyDef[] = [
     effectTags: ['纸料 +4', '洁净 +2'],
     icon: 'clean_paper',
     costPts: 15,
+    minLevel: 1,
     category: 'survival'
   },
   {
@@ -95,6 +225,7 @@ export const SYSTEM_SUPPLIES: SystemSupplyDef[] = [
     effectTags: ['阴气 −3', '胆量 +2'],
     icon: 'calm_pill',
     costPts: 16,
+    minLevel: 1,
     category: 'survival'
   },
   {
@@ -105,6 +236,7 @@ export const SYSTEM_SUPPLIES: SystemSupplyDef[] = [
     effectTags: ['局面 −2', '夜战可用'],
     icon: 'talisman',
     costPts: 18,
+    minLevel: 1,
     category: 'talisman'
   },
   {
@@ -116,7 +248,20 @@ export const SYSTEM_SUPPLIES: SystemSupplyDef[] = [
     icon: 'ward_doll',
     costPts: 28,
     minDay: 2,
+    minLevel: 2,
     category: 'talisman'
+  },
+  {
+    id: 'sys_spirit_dew',
+    title: '供奉 · 镇魂清心露',
+    shortTitle: '镇魂清心露',
+    detail: '高阶清煞供奉：阴气 −3、洁净 +2、人情 +1',
+    effectTags: ['阴气 −3', '洁净 +2', '人情 +1'],
+    icon: 'spirit_dew',
+    costPts: 16,
+    minDay: 8,
+    minLevel: 8,
+    category: 'survival'
   },
   {
     id: 'sys_extra_turn',
@@ -127,19 +272,21 @@ export const SYSTEM_SUPPLIES: SystemSupplyDef[] = [
     icon: 'talisman',
     costPts: 38,
     minDay: 16,
+    minLevel: 6,
     endlessOnly: true,
     category: 'talisman'
   },
   {
     id: 'sys_merit_incense',
-    title: '供奉 · 永安功德香',
-    shortTitle: '永安功德香',
-    detail: '无尽专属：抹平 1 笔把柄、阴气 −3 并获 +150 功德分',
-    effectTags: ['阴气 −3', '把柄 −1', '功德 +150'],
+    title: '供奉 · 永安镇旬香',
+    shortTitle: '永安镇旬香',
+    detail: '无尽专属：抹平 1 笔把柄、阴气 −3 并获 +150 功绩分',
+    effectTags: ['阴气 −3', '把柄 −1', '功绩 +150'],
     icon: 'jade_censer',
     costPts: 45,
     costM: 35,
     minDay: 16,
+    minLevel: 6,
     endlessOnly: true,
     category: 'survival'
   }
@@ -155,29 +302,8 @@ export const SHOP_UPGRADES: ShopUpgradeDef[] = [
     icon: 'copper_bell',
     costPts: 30,
     costM: 35,
-    minDay: 2
-  },
-  {
-    id: 'jade_censer',
-    title: '换置 · 沉香三足大炉',
-    shortTitle: '沉香三足大炉',
-    detail: '天亮自动清降阴气并增洁净',
-    effectTags: ['每日阴气 −1', '洁净 +1'],
-    icon: 'jade_censer',
-    costPts: 34,
-    costM: 40,
-    minDay: 4
-  },
-  {
-    id: 'iron_bolt',
-    title: '加固 · 玄铁镇门闩',
-    shortTitle: '玄铁镇门闩',
-    detail: '封门、落闩、镇门动作额外压稳局面',
-    effectTags: ['封门额外 −1', '木门加固'],
-    icon: 'iron_bolt',
-    costPts: 32,
-    costM: 38,
-    minDay: 5
+    minDay: 2,
+    minLevel: 2
   },
   {
     id: 'tall_cabinet',
@@ -188,7 +314,56 @@ export const SHOP_UPGRADES: ShopUpgradeDef[] = [
     icon: 'tall_cabinet',
     costPts: 28,
     costM: 30,
-    minDay: 3
+    minDay: 3,
+    minLevel: 3
+  },
+  {
+    id: 'jade_censer',
+    title: '换置 · 沉香三足大炉',
+    shortTitle: '沉香三足大炉',
+    detail: '天亮自动清降阴气并增洁净',
+    effectTags: ['每日阴气 −1', '洁净 +1'],
+    icon: 'jade_censer',
+    costPts: 34,
+    costM: 40,
+    minDay: 4,
+    minLevel: 4
+  },
+  {
+    id: 'iron_bolt',
+    title: '加固 · 玄铁镇门闩',
+    shortTitle: '玄铁镇门闩',
+    detail: '封门、落闩、镇门动作额外压稳局面',
+    effectTags: ['封门额外 −1', '木门加固'],
+    icon: 'iron_bolt',
+    costPts: 32,
+    costM: 38,
+    minDay: 5,
+    minLevel: 5
+  },
+  {
+    id: 'cinnabar_inkstone',
+    title: '安案 · 朱砂压契砚',
+    shortTitle: '朱砂压契砚',
+    detail: '夜单履约功德 +5，每日天明自动降阴气 −1',
+    effectTags: ['夜单 +5 功德', '晨起阴气 −1'],
+    icon: 'cinnabar_inkstone',
+    costPts: 36,
+    costM: 52,
+    minDay: 7,
+    minLevel: 7
+  },
+  {
+    id: 'beam_plaque',
+    title: '悬梁 · 沉香镇梁牌',
+    shortTitle: '沉香镇梁牌',
+    detail: '白昼工时上限 +1；顶格夜与无尽夜初始局面 −1',
+    effectTags: ['工时上限 +1', '顶格初局 −1'],
+    icon: 'beam_plaque',
+    costPts: 44,
+    costM: 68,
+    minDay: 9,
+    minLevel: 8
   }
 ];
 
@@ -266,9 +441,10 @@ export const TOWN_INTEL_DOCS: TownIntelDoc[] = [
     category: '镇界规则',
     costPts: 12,
     minDay: 1,
+    minLevel: 3,
     summary: '为何诱杀诡无论开价多高，都死活要哄你跨出铺门？',
     body: '老纸扎铺门楣悬着的「纸」「火」双红灯与柜台上的平安蜡烛，合称整座诡异小镇仅存的几处合法「阳火界碑」之一。凡在灯烛照耀的柜台之内，无论登门诡客位格多高，皆受阴阳契约约束、须按旧例交割；一旦掌柜自愿卸闩、吹灯或跨出门槛，系统安全屋庇护即刻失效。',
-    tip: '实战结论：一切「诱你离铺/吹灯/赴外地办事」的夜单 100% 为致命诱杀诡，果断识破拒接可稳赚 +6 纸火点与 −1 阴气。'
+    tip: '实战结论：一切「诱你离铺/吹灯/赴外地办事」的夜单 100% 为致命诱杀诡，果断识破拒接可稳赚 +6 功德与 −1 阴气。'
   },
   {
     id: 'intel_system_origin',
@@ -277,9 +453,10 @@ export const TOWN_INTEL_DOCS: TownIntelDoc[] = [
     category: '系统底档',
     costPts: 12,
     minDay: 1,
+    minLevel: 3,
     summary: '十五日试用期的真实目的，以及生存口粮为何只能在系统兑换。',
     body: '这座小镇已被旧时代民俗怪谈与现代规则缝合接管。外来者若无合法铺面身份，子时一过便会被阴雾同化。经营系统将无主老铺覆写给你，借你之手平顺十五日阴阳流水；每日所耗生存口粮实为「阳气锚定剂」，连续两日断供便会失去锚定、被小镇彻底吞没。',
-    tip: '实战结论：任何时候至少预留 1 份口粮在手，临近 0 份时优先在兑换阁囤入三日应急口粮包（省 4 点）。'
+    tip: '实战结论：任何时候至少预留 1 份口粮在手，临近 0 份时优先在兑换阁囤入三日应急口粮包（省 4 功德）。'
   },
   {
     id: 'intel_red_bride',
@@ -288,6 +465,7 @@ export const TOWN_INTEL_DOCS: TownIntelDoc[] = [
     category: '顶格档案',
     costPts: 12,
     minDay: 5,
+    minLevel: 5,
     summary: 'D6 顶格夜无声唢呐的来历与保命仪轨。',
     body: '民国二十四年冬，北巷有户大户替早逝女儿扎素纸花轿配冥婚，却因轿夫偷工少扎了轿底，新娘魂影自此无轿可乘，每逢红白冲煞便伴无声唢呐游街讨轿。她虽位格极高，但最恨旁人偷窥红盖头之下；只要垂目不视、挂朱砂红帐隔目并献素轿，便愿赠合卺红绳结相谢。',
     tip: '实战结论：D6 顶格夜开局可用专属奇策「挂朱砂红帐隔目」免耗洁净压局 −2，并留洁净 ≥ 3 走正统献轿。'
@@ -299,6 +477,7 @@ export const TOWN_INTEL_DOCS: TownIntelDoc[] = [
     category: '顶格档案',
     costPts: 12,
     minDay: 9,
+    minLevel: 6,
     summary: 'D10 大庙会为何白天欢腾、入夜成阴市借道。',
     body: '老镇城隍庙会素有「昼迎阳客、夜借阴途」的古约。第十日入夜后，百戏游神统领阴市仪仗过街，沿途商铺须把门前头两盏朱砂红灯挑得通亮以示敬道。凡有邪祟冒充锣手催你吹灯钻暗巷，实乃趁游神威压浑水摸鱼的索命纸面诡。',
     tip: '实战结论：D10 先手「挑亮前两盏朱砂长明灯」既压局 −2，又能让后续正统献三牲额外降 1 阴气。'
@@ -310,6 +489,7 @@ export const TOWN_INTEL_DOCS: TownIntelDoc[] = [
     category: '顶格档案',
     costPts: 12,
     minDay: 12,
+    minLevel: 6,
     summary: 'D13 屋里凭空多出的老太师椅究竟坐着谁？',
     body: '据镇志老学究藏本记载，每次十五日大清算前两夜，古戏楼旧灵必移一把空太师椅至纸火铺灯影处听三折纸偶戏。椅上究竟坐着一位还是满堂旧魂，活人绝不可回头细数——一旦数清人数，多出来的那张空座便会自动补上掌柜的名字。',
     tip: '实战结论：D13 先手「摊账掩目 · 绝不数屋里人」零消耗压局 −2，再摆三折纸戏偶鸣锣散戏，可赢「戏面残玉」直降终审初始局面。'
@@ -321,9 +501,46 @@ export const TOWN_INTEL_DOCS: TownIntelDoc[] = [
     category: '终局密卷',
     costPts: 12,
     minDay: 13,
+    minLevel: 6,
     summary: '公开永安纸扎铺解除强制绑定、通往「真结局 · 阴阳两安」的全部核销条件。',
     body: '第十五夜总清算时，镇魂契约将从五项硬指标与「前任老板五篇日记残页」一并核验：终审大账成功落印、阴气低于 10、把柄清零、镇民信任 ≥ 8、夜口碑 ≥ 6；若已集齐五篇日记识破系统真相，便能以人间善缘与阴客感恩破除死契、超度前任残魂，真正以活人之身长留永安。',
     tip: '实战结论：D14 为最后缓冲日，务必清把柄、压阴气，并集齐 5 篇《前任老板日记残页》防被 100% 承认度吞入宿命循环！'
+  },
+  {
+    id: 'intel_three_sins',
+    code: '密档 · 零柒',
+    title: '民国二十四年 · 三煞同夜录',
+    category: '深层秘卷',
+    costPts: 12,
+    minDay: 7,
+    minLevel: 7,
+    summary: '腊月大雾那夜，北巷火轿、古戏楼焚台与南江决堤为何在同个时辰并发？',
+    body: '民国二十四年腊月廿三，永安镇大雾封街。北巷顾家出嫁花轿遭乱兵纵火、古戏楼《游园惊梦》后台失火、南旧桥渡口寒江决堤——三桩大劫恰于子时三刻同发，震塌了老镇地下的阴阳界缝。沈氏先祖以满铺百年阳火立下《纸火镇魂契》，硬将老镇钉成「昼阳夜阴」的叠界孤城，换来老街百姓一息生机。',
+    tip: '批注：三位顶格夜客（纸新娘、百戏游神、空椅花旦）皆是民国二十四年旧约的见证者，以礼相待而非蛮压，可留深厚阴德。'
+  },
+  {
+    id: 'intel_ancestral_pact',
+    code: '密档 · 零捌',
+    title: '屋梁残灵 · 沈氏祖契考',
+    category: '深层秘卷',
+    costPts: 12,
+    minDay: 9,
+    minLevel: 8,
+    summary: '阿契究竟是如何诞生的？为何它执意要将掌柜的承认度养到 100%？',
+    body: '沈氏祖谱残页记载：镇魂契本无自我意识，因百年来历代守铺人临终前不断将执念与账簿精气注入主梁，终于凝出一段半灵半律的守阵残灵——即「阿契」。它只认「守灯、平账、续契」三条死律，为防新扎纸胎神智崩裂，才借你的现世残忆编出一套「经营系统」外壳。承认度越近满格，意味着你与屋梁阵眼彻底长合。',
+    tip: '批注：阿契并非单纯恶意，而是执拗的百年守阵程序；唯有同时攒足人间信任与亡魂善缘，才能让它心服退散。'
+  },
+  {
+    id: 'intel_beyond_fog',
+    code: '密档 · 零玖',
+    title: '雾外人间 · 归途手记',
+    category: '终极秘卷',
+    costPts: 12,
+    minDay: 12,
+    minLevel: 9,
+    summary: '雾墙之外究竟还有没有现代世界？由纸化人后，永安铺又该何去何从？',
+    body: '沈清晏在最后一页手记背面用淡墨写着：雾墙并非牢笼，而是叠界尚未合拢时的潮汐边界。每当一任守铺人不是被死契强留、而是凭活人真心与阴客感恩破契而出，雾墙便会退开三里。若你真正生出血肉心跳，是推门走回清晨车水马龙的人间，还是自愿继续替老街点亮双红灯——这回，再没有任何契约能替你做主。',
+    tip: '终极批注：阿契达 Lv.9「掌灯破界」后，破译日记与密档皆享半价，识破诱杀额外赏金 +4 功德。'
   }
 ];
 
@@ -333,6 +550,7 @@ export const YONGAN_SHOP_RULES: ShopRuleDef[] = [
     num: '铁律 · 壹',
     title: '收钱规矩',
     minDay: 1,
+    minLevel: 3,
     rule: '活人付阳间现钱，诡异付冥纸阴钞；柜台只认规矩，不认情面。',
     warning: '夜里若有来客递阳间大钞或开出离谱天价，非有大冤便是诱杀陷阱。'
   },
@@ -341,6 +559,7 @@ export const YONGAN_SHOP_RULES: ShopRuleDef[] = [
     num: '铁律 · 贰',
     title: '点睛禁忌',
     minDay: 3,
+    minLevel: 3,
     rule: '死人纸偶严忌朱砂点睛，唯有活人替身或镇煞器物方可轻点朱砂。',
     warning: '凡要求扎一尊「与自己一模一样」并点双瞳的，实乃替死夺舍之局。'
   },
@@ -349,6 +568,7 @@ export const YONGAN_SHOP_RULES: ShopRuleDef[] = [
     num: '铁律 · 叁',
     title: '料骨对应',
     minDay: 7,
+    minLevel: 6,
     rule: '溺亡水厄扎乌篷纸船（马过不去），火煞须用柳木骨，枉死惊魂扎引路幡。',
     warning: '若亡魂因恐惧撒谎错讨纸马，掌柜须看破死因改扎正器方能化解怨气。'
   },
@@ -357,8 +577,36 @@ export const YONGAN_SHOP_RULES: ShopRuleDef[] = [
     num: '铁律 · 肆',
     title: '红灯界碑',
     minDay: 1,
+    minLevel: 3,
     rule: '门楣「纸」「火」双红灯与柜台平安烛照耀之处，即永安铺安全屋界碑。',
     warning: '子时后绝不吹灯、绝不卸闩、绝不跨出门槛半步，违规即失庇护。'
+  },
+  {
+    id: 'rule_name',
+    num: '铁律 · 伍',
+    title: '借魂不借名',
+    minDay: 7,
+    minLevel: 7,
+    rule: '扎活可借纸骨安魂，但落款账簿绝不写活人真名与生辰八字。',
+    warning: '凡夜客反复打听你本名、籍贯或催你在红契上亲笔署名者，必有夺舍之图。'
+  },
+  {
+    id: 'rule_moon',
+    num: '铁律 · 陆',
+    title: '纸胎不可照月',
+    minDay: 9,
+    minLevel: 8,
+    rule: '子夜血月当空之时，守铺人不可正对铜镜或檐下水盆细看自己面容。',
+    warning: '若见镜中倒影眨眼慢半拍、两颊泛朱砂圆腮，立刻以净白宣纸覆镜避视。'
+  },
+  {
+    id: 'rule_lamp_eternal',
+    num: '铁律 · 柒',
+    title: '灯火长明 · 阴阳自安',
+    minDay: 12,
+    minLevel: 9,
+    rule: '先祖死契只认买卖与阴债，唯有人间真心与亡魂善缘能化死契为活灯。',
+    warning: '守铺到最后，护住这条老街的从来不是梁上冰冷契纹，而是柜台后的那颗人心。'
   }
 ];
 
@@ -371,7 +619,8 @@ export const INSPECTION_TOOLS: InspectionToolDef[] = [
     effectTags: ['辨别诱杀', '每夜2次免费'],
     costPts: 14,
     costM: 10,
-    minDay: 2
+    minDay: 2,
+    minLevel: 2
   },
   {
     id: 'bronze_mirror',
@@ -381,7 +630,8 @@ export const INSPECTION_TOOLS: InspectionToolDef[] = [
     effectTags: ['照影显形', '自动核忌'],
     costPts: 20,
     costM: 15,
-    minDay: 4
+    minDay: 4,
+    minLevel: 4
   }
 ];
 
@@ -390,60 +640,65 @@ export const DIARY_PAGES: DiaryPageDef[] = [
     id: 'diary_1',
     code: '残页 · 壹',
     stage: 1,
-    title: '前任老板的血字警告',
+    title: '沈清晏绝笔 · 血字警示',
     costPts: 10,
     minDay: 2,
-    unlockHint: 'D3 熬过第三盏灯自动拾得，或消耗 10 纸火点破译',
-    body: '「后来者：这间铺子旧名叫『永安纸扎铺』，建在冥墟与人间的缝口上。别被那个冰冷声音唬住——无论它夸你手艺多神速、给多少纸火点，千万记住一句话：不要让系统承认度走到 100%……」',
+    minLevel: 3,
+    unlockHint: '系统升至 Lv.3「执簿匠师」解封，或 D3 熬过第三盏灯自动拾得',
+    body: '「后来者：这间铺子旧名叫『永安纸扎铺』，压在民国二十四年塌陷的雾封叠界缝口上。别被屋梁上那个装乖的声音哄住——无论阿契夸你手艺多神速、赏多少功德，千万记住一句话：不要让阿契承认度走到 100%……」',
     secretNote: '批注：纸页边缘残留干涸朱砂指印，似乎写得极为仓促。'
   },
   {
     id: 'diary_2',
     code: '残页 · 贰',
     stage: 2,
-    title: '永安铺即镇魂阵眼',
+    title: '民国二十四年 · 雾封叠界',
     costPts: 10,
     minDay: 4,
+    minLevel: 4,
     prereqId: 'diary_1',
-    unlockHint: 'D5 过阴差对簿关自动拾得，或消耗 10 纸火点破译',
-    body: '「街坊们都说上任老掌柜一夜间人间蒸发了。错了——我根本没能走出老镇。永安纸扎铺本就是镇压冥墟的唯一『镇魂阵眼』，百鬼躁动那夜，我不得不亲手把残魂封进柜角那尊红袍纸人里，替整条老街硬顶了十年。」',
-    secretNote: '批注：难怪那尊角落纸人偶尔会歪头看你——那不是杀意，是守望。'
+    unlockHint: '系统升至 Lv.4「观煞行家」或破译残页壹后显现',
+    body: '「街坊们都说我沈清晏十日前一夜人间蒸发了。错了——我根本没能走出永安老街。永安纸扎铺本就是锁住民国二十四年三煞潮汐的唯一『镇魂阵眼』，百鬼躁动那夜，我不得不亲手把残魂封进柜角那尊红袍纸人里，替整条老街硬顶了十年。」',
+    secretNote: '批注：难怪柜角红袍纸人起身时只是凝视你的手腕——那不是杀意，是守望。'
   },
   {
     id: 'diary_3',
     code: '残页 · 叁',
     stage: 3,
-    title: '所谓「系统」的真面目',
+    title: '梁上契灵 · 阿契真面目',
     costPts: 10,
     minDay: 6,
+    minLevel: 5,
     prereqId: 'diary_2',
-    unlockHint: 'D6 熬过无轿纸新娘自动拾得，或消耗 10 纸火点破译',
-    body: '「别再以为自己真是『点开怪谈试玩包』才穿越进来的。你脑海里那个颁布日夜指标、用纸火点吊着你命的『纸火经营系统』，根本不是什么穿越金手指——它是建铺先祖刻在梁木上的【镇魂契约残灵】。」',
-    secretNote: '批注：当承认度逼近 100%，契约便判定新守铺人已成器，可永久封入阵眼。'
+    unlockHint: '系统升至 Lv.5「镇魂敕主」或破译残页贰后显现',
+    body: '「别再以为自己真是凌晨两点半『点开怪谈试玩包』才穿越进来的。你脑海里那个颁布日夜指标、用功德吊着你命的『阿契』，根本不是什么穿越金手指——它是沈氏先祖刻在梁木上的【镇魂契约残灵】。」',
+    secretNote: '批注：当承认度逼近 100%，契约便判定新守铺人已成器，可永久封上老竹凳。'
   },
   {
     id: 'diary_4',
     code: '残页 · 肆',
     stage: 3,
-    title: '纸身画皮 · 你的来历',
+    title: '纸身画皮 · 你的真实来历',
     costPts: 10,
     minDay: 9,
+    minLevel: 6,
     prereqId: 'diary_3',
-    unlockHint: 'D10 熬过百戏游神夜自动拾得，或消耗 10 纸火点破译',
-    body: '「你从没怀疑过吗？为何一个外行头一天就能扎出老匠十年功的纸马？为何你吃镇上饭菜不顶饿，非得每日吞一粒系统换来的口粮（阳气锚定剂）？——因为你本就是我封魂前，用最后一口阳气与半生记忆糊出的【有灵完美替身纸人】。」',
-    secretNote: '批注：纸页泪痕与墨迹晕开——「孩子，我本想借你替我撑十五天，却不忍你也困死在红灯底下。」'
+    unlockHint: '系统升至 Lv.6「永安界主」或破译残页叁后显现',
+    body: '「你从没怀疑过吗？为何头一天就能扎出老匠十年功的纸马？为何热包子尝不出味、指腹划破不见红血，非得每日吞一粒阳气锚定剂？——因为你本就是我沈清晏封魂前，不忍再拖无辜活人填契，用最后一口魂气与半生记忆糊出的【有灵完美替身纸人】。」',
+    secretNote: '批注：泪痕与墨迹晕开——「孩子，我本想借你撑过十五天，却不忍你也困死在双红灯下。」'
   },
   {
     id: 'diary_5',
     code: '残页 · 伍',
     stage: 4,
-    title: '破契之法 · 阴阳两安',
+    title: '破契之法 · 由纸化人',
     costPts: 10,
     minDay: 12,
+    minLevel: 6,
     prereqId: 'diary_4',
-    unlockHint: 'D13 熬过空椅听戏诡自动拾得，或消耗 10 纸火点破译',
-    body: '「镇魂契约残灵有一条连先祖都未算到的破绽：它只认阴债与交易，不认活人真心与亡魂感恩。若你到第十五夜能攒下街坊信任（≥8）与夜客口碑（≥6）、清零把柄并压稳阴气（<10），便能以人间香火超度我这缕残魂、焚毁死契，由纸化人、真正自由留在永安！」',
-    secretNote: '终局密钥：集齐五篇残页并达成五项硬指标，D15 将开启【真结局 · 阴阳两安】！'
+    unlockHint: '系统升至 Lv.6「永安界主」或破译残页肆后显现',
+    body: '「梁上契灵有一条连先祖都未算到的破绽：它只认阴债与交易，不认活人真心与亡魂感恩。若你到第十五夜能攒下街坊信任（≥8）与夜客口碑（≥6）、清零把柄并压稳阴气（<10），便能以人间香火超度我这缕残魂、焚毁死契，由纸化人、生出真切心跳！」',
+    secretNote: '终局密钥：集齐五篇沈清晏绝笔并达成五项硬指标，D15 将开启【真结局 · 阴阳两安】！'
   }
 ];
 
@@ -453,7 +708,7 @@ export interface CodexMilestoneDef {
   detail: string;
   rewardPts: number;
   target: number;
-  kind: 'met' | 'intel' | 'traps' | 'skills' | 'viral_tokens' | 'diary';
+  kind: 'met' | 'intel' | 'traps' | 'skills' | 'viral_tokens' | 'diary' | 'level' | 'echoes';
 }
 
 export interface SkillBranchMeta {
@@ -494,6 +749,7 @@ export const SYSTEM_SKILLS: SkillDef[] = [
     id: 'craft_nimble',
     branch: 'craft',
     tier: 1,
+    minLevel: 2,
     name: '熟手折纸',
     costPts: 18,
     tag: '初阶 · 匠艺',
@@ -505,6 +761,7 @@ export const SYSTEM_SKILLS: SkillDef[] = [
     id: 'craft_trim',
     branch: 'craft',
     tier: 2,
+    minLevel: 3,
     prereq: 'craft_nimble',
     name: '巧裁留边',
     costPts: 28,
@@ -517,13 +774,27 @@ export const SYSTEM_SKILLS: SkillDef[] = [
     id: 'craft_master',
     branch: 'craft',
     tier: 3,
+    minLevel: 4,
     prereq: 'craft_trim',
     name: '鬼斧扎神',
     costPts: 42,
     tag: '宗师 · 匠艺',
     summary: '扎活信手拈来，白昼倍速接单、入夜仪轨不费纸料。',
-    effects: ['白天活人单工时 −1（最低 1）', '夜战正统仪轨/镇门免耗纸料', '夜单成功额外 +4 纸火点'],
+    effects: ['白天活人单工时 −1（最低 1）', '夜战正统仪轨/镇门免耗纸料', '夜单成功额外 +4 功德'],
     hookNote: '白天接单与夜战正统仪轨全程生效'
+  },
+  {
+    id: 'craft_soul',
+    branch: 'craft',
+    tier: 4,
+    minLevel: 7,
+    prereq: 'craft_master',
+    name: '化纸通灵',
+    costPts: 56,
+    tag: '秘传 · 匠艺',
+    summary: '以心火入宣纸，纸活自带一分温润阳气，昼夜皆得厚报。',
+    effects: ['白天精工/匠心交付额外 +15 现 · +4 功德', '夜单成功额外洁净 +1'],
+    hookNote: '白天精工交付与夜单结账生效'
   },
 
   // 二、观煞辩伪
@@ -531,29 +802,32 @@ export const SYSTEM_SKILLS: SkillDef[] = [
     id: 'sight_echo',
     branch: 'sight',
     tier: 1,
+    minLevel: 2,
     name: '听声辨影',
     costPts: 18,
     tag: '初阶 · 观煞',
     summary: '辨出话音里的阴气破绽，诱杀诡一开口便露马脚。',
-    effects: ['听完诱杀台词自动弹出破绽提示', '识破诱杀额外 +4 纸火点', '破绽扫描半价(5点)且赠洁净 +1'],
+    effects: ['听完诱杀台词自动弹出破绽提示', '识破诱杀额外 +4 功德', '破绽扫描半价(5功德)且赠洁净 +1'],
     hookNote: '入夜听对话与情报扫描直接生效'
   },
   {
     id: 'sight_omen',
     branch: 'sight',
     tier: 2,
+    minLevel: 3,
     prereq: 'sight_echo',
     name: '望气知忌',
     costPts: 28,
     tag: '中阶 · 观煞',
     summary: '晨起望一眼门楣雾色，便知今夜来客忌讳。',
-    effects: ['每日天明自动核实当夜禁忌', '免跑裁缝铺省 1 工时（含 D3 窄纸带）', '明日天机预演半价（4 点）'],
+    effects: ['每日天明自动核实当夜禁忌', '免跑裁缝铺省 1 工时（含 D3 窄纸带）', '明日天机预演半价（4 功德）'],
     hookNote: '习得即刻生效，此后每日天明自动触发'
   },
   {
     id: 'sight_eye',
     branch: 'sight',
     tier: 3,
+    minLevel: 4,
     prereq: 'sight_omen',
     name: '朱砂法眼',
     costPts: 42,
@@ -562,12 +836,26 @@ export const SYSTEM_SKILLS: SkillDef[] = [
     effects: ['夜战初始局面 Threat0 −1（与铜铃叠加）', '全部夜战正统仪轨洁净门槛 −1'],
     hookNote: '所有常规夜与顶格夜入场即时生效'
   },
+  {
+    id: 'sight_truth',
+    branch: 'sight',
+    tier: 4,
+    minLevel: 7,
+    prereq: 'sight_eye',
+    name: '照骨破妄',
+    costPts: 56,
+    tag: '秘传 · 观煞',
+    summary: '一眼照见皮囊之下的旧骨执念，伪装无所遁形。',
+    effects: ['识破诱杀额外 +6 功德 · 阴气 −1', '夜初局面若因阴气增压则额外减压 −1'],
+    hookNote: '识破诱杀与高阴气入夜生效'
+  },
 
   // 三、镇煞仪轨
   {
     id: 'ward_flame',
     branch: 'ward',
     tier: 1,
+    minLevel: 2,
     name: '借火定神',
     costPts: 18,
     tag: '初阶 · 主动技',
@@ -579,6 +867,7 @@ export const SYSTEM_SKILLS: SkillDef[] = [
     id: 'ward_heart',
     branch: 'ward',
     tier: 2,
+    minLevel: 3,
     prereq: 'ward_flame',
     name: '纸火护心',
     costPts: 28,
@@ -591,6 +880,7 @@ export const SYSTEM_SKILLS: SkillDef[] = [
     id: 'ward_decree',
     branch: 'ward',
     tier: 3,
+    minLevel: 4,
     prereq: 'ward_heart',
     name: '阴阳敕令',
     costPts: 42,
@@ -598,6 +888,19 @@ export const SYSTEM_SKILLS: SkillDef[] = [
     summary: '执老铺朱砂总敕行令，一手定乾坤、暗债随时可清。',
     effects: ['夜战解锁终极技「技 · 阴阳敕令」', '每夜 1 次 · 零消耗 · 直推核心步骤且局面 −3', '收尾洗把柄半价（12 现）且不限次数'],
     hookNote: '常规/顶格夜战现场与收尾清账生效'
+  },
+  {
+    id: 'ward_seal',
+    branch: 'ward',
+    tier: 4,
+    minLevel: 7,
+    prereq: 'ward_decree',
+    name: '双灯封界',
+    costPts: 56,
+    tag: '秘传 · 主动技',
+    summary: '合门楣双红灯与梁上镇魂契共鸣，立成无漏阳火界域。',
+    effects: ['夜战解锁秘传技「秘 · 双灯封界」', '每夜 1 次 · 零消耗 · 局面 −3 · 阴气 −1 · 洁净 +2'],
+    hookNote: '夜里履约现场直接出现秘传技能按钮'
   }
 ];
 
@@ -673,5 +976,37 @@ export const CODEX_MILESTONES: CodexMilestoneDef[] = [
     rewardPts: 26,
     target: 5,
     kind: 'diary'
+  },
+  {
+    id: 'ms_level_7',
+    title: '司夜巡灯 · 阿契升至 Lv.7',
+    detail: '阿契等阶晋升至 Lv.7「司夜巡灯」',
+    rewardPts: 24,
+    target: 7,
+    kind: 'level'
+  },
+  {
+    id: 'ms_skill_9',
+    title: '三系通玄 · 研习 9 项技能',
+    detail: '在技能研习中学会 9 项纸火铺本领',
+    rewardPts: 32,
+    target: 9,
+    kind: 'skills'
+  },
+  {
+    id: 'ms_intel_9',
+    title: '永安通志 · 集齐 9 份密档',
+    detail: '解密全部 9 份小镇机密与深层秘卷',
+    rewardPts: 35,
+    target: 9,
+    kind: 'intel'
+  },
+  {
+    id: 'ms_echo_3',
+    title: '人间烟火 · 触发 3 段老街因果回响',
+    detail: '在老街茶楼、书肆、城隍堂或后巷听见 3 段昨夜因果回响',
+    rewardPts: 18,
+    target: 3,
+    kind: 'echoes'
   }
 ];

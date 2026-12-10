@@ -9,7 +9,7 @@ export type EndlessEdictId =
   | 'sealed_tongue';
 export type DayTab = 'orders' | 'street';
 export type StreetZone = 'front' | 'back';
-export type CraftMode = 'standard' | 'rush' | 'fine' | 'proxy';
+export type CraftMode = 'standard' | 'rush' | 'fine' | 'proxy' | 'ritual';
 export type NightOutcome = 'success' | 'failed' | 'refused' | 'pressed' | 'fled' | 'rested';
 export type ScenarioId =
   | 'd1_full'
@@ -24,7 +24,13 @@ export type ScenarioId =
   | 'd15_final'
   | 'd16_endless';
 
-export type ShopUpgradeId = 'copper_bell' | 'jade_censer' | 'iron_bolt' | 'tall_cabinet';
+export type ShopUpgradeId =
+  | 'copper_bell'
+  | 'jade_censer'
+  | 'iron_bolt'
+  | 'tall_cabinet'
+  | 'cinnabar_inkstone'
+  | 'beam_plaque';
 export type InspectionToolId = 'red_thread' | 'bronze_mirror';
 export type FavorCardId = 'card_liu' | 'card_chen' | 'card_boy';
 export type SkillBranchId = 'craft' | 'sight' | 'ward';
@@ -32,17 +38,32 @@ export type SkillId =
   | 'craft_nimble'
   | 'craft_trim'
   | 'craft_master'
+  | 'craft_soul'
   | 'sight_echo'
   | 'sight_omen'
   | 'sight_eye'
+  | 'sight_truth'
   | 'ward_flame'
   | 'ward_heart'
-  | 'ward_decree';
+  | 'ward_decree'
+  | 'ward_seal';
+
+export type SystemLevelId = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+
+export interface SystemLevelDef {
+  level: SystemLevelId;
+  seal: string;
+  title: string;
+  minExp: number;
+  summary: string;
+  unlocks: string[];
+}
 
 export interface SkillDef {
   id: SkillId;
   branch: SkillBranchId;
-  tier: 1 | 2 | 3;
+  tier: 1 | 2 | 3 | 4;
+  minLevel: SystemLevelId;
   name: string;
   costPts: number;
   prereq?: SkillId;
@@ -274,6 +295,7 @@ export type VisitResultKind =
   | 'completed_standard'
   | 'completed_rush'
   | 'completed_fine'
+  | 'completed_ritual'
   | 'completed_proxy'
   | 'night_success'
   | 'night_pressed'
@@ -306,6 +328,7 @@ export interface TownIntelDoc {
   category: string;
   costPts: number;
   minDay: number;
+  minLevel: SystemLevelId;
   summary: string;
   body: string;
   tip: string;
@@ -318,6 +341,7 @@ export interface DiaryPageDef {
   title: string;
   costPts: number;
   minDay: number;
+  minLevel: SystemLevelId;
   prereqId?: string;
   unlockHint: string;
   body: string;
@@ -329,6 +353,7 @@ export interface ShopRuleDef {
   num: string;
   title: string;
   minDay: number;
+  minLevel: SystemLevelId;
   rule: string;
   warning: string;
 }
@@ -342,6 +367,7 @@ export interface InspectionToolDef {
   costPts: number;
   costM: number;
   minDay: number;
+  minLevel: SystemLevelId;
 }
 
 export interface GameState {
@@ -374,7 +400,8 @@ export interface GameState {
   tn: number; // 夜口碑
 
   // 穿越系统与生存物资（P0）
-  pts: number; // 系统奖励「纸火点」
+  pts: number; // 阿契奖励「功德」
+  sysExpBonus?: number; // 通过凝火升阶注入的额外系统历练
   ration: number; // 生存口粮（每日过夜消耗 1）
   starveStreak: number; // 连续断供天数
   introSeen: boolean;
@@ -453,6 +480,7 @@ export interface GameState {
   streetZone?: StreetZone;
   streetVisitedToday?: string[];
   bookstoreVisitsTotal?: number;
+  triggeredEchoIds?: string[];
   log: string[];
   message: string;
 }

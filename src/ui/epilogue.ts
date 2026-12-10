@@ -192,7 +192,7 @@ function buildEpilogueBeats(kind: EpilogueKind, state: GameState): EpilogueBeat[
         speakerKind: 'boy',
         lines: [
           `第 ${wave} 旬大煞夜散去，冥墟雾墙缓缓退回十里之外。你亲手将朱砂大印合上总账，稳守老铺至第 ${state.day} 日。`,
-          `「掌柜好本事——无尽功德 ${score} 分，获评【${rank}】，这长街上下阴阳两界，再无谁敢轻慢永安双灯。」`
+          `「掌柜好本事——无尽功绩 ${score} 分，获评【${rank}】，这长街上下阴阳两界，再无谁敢轻慢永安双灯。」`
         ],
         sfx: 'reward',
         buttonText: '推门眺望破晓长街',
@@ -217,7 +217,7 @@ function buildEpilogueBeats(kind: EpilogueKind, state: GameState): EpilogueBeat[
             width: 420,
             style: 'boy',
             speaker: '纸马童 · 拱手拜别',
-            text: `「掌柜好本事——无尽功德 ${score} 分，获评【${rank}】，这长街上下阴阳两界，再无谁敢轻慢永安双灯。」`,
+            text: `「掌柜好本事——无尽功绩 ${score} 分，获评【${rank}】，这长街上下阴阳两界，再无谁敢轻慢永安双灯。」`,
             delay: 0.3
           }
         ],
@@ -231,7 +231,7 @@ function buildEpilogueBeats(kind: EpilogueKind, state: GameState): EpilogueBeat[
         speakerKind: 'narrator',
         lines: [
           '檐下「纸」「火」双红灯在晨雾中静静长明，老镇青石街恢复安宁，你带着满囊信物与口碑功成身退。',
-          `本次无尽守铺最高纪录（第 ${state.day} 日 · 第 ${wave} 旬 · 功德 ${score} 分）已永久刻入跨周目总卷！`
+          `本次无尽守铺最高纪录（第 ${state.day} 日 · 第 ${wave} 旬 · 功绩 ${score} 分）已永久刻入跨周目总卷！`
         ],
         sfx: 'stamp',
         buttonText: '展开终卷 · 查阅无尽总账',
@@ -257,7 +257,7 @@ function buildEpilogueBeats(kind: EpilogueKind, state: GameState): EpilogueBeat[
             style: 'system',
             speaker: '永安总卷 · 永载',
             sealChar: '长',
-            text: `本次无尽守铺纪录（第 ${state.day} 日 · 过 ${wave} 旬 · 功德 ${score} 分）已永久刻入跨周目总卷！`,
+            text: `本次无尽守铺纪录（第 ${state.day} 日 · 过 ${wave} 旬 · 功绩 ${score} 分）已永久刻入跨周目总卷！`,
             delay: 0.28
           }
         ],
@@ -315,7 +315,7 @@ function buildEpilogueBeats(kind: EpilogueKind, state: GameState): EpilogueBeat[
         speakerKind: 'narrator',
         lines: [
           '卯时朝阳漫过青石骑楼，檐下「纸」「火」双红灯与平安蜡烛安稳长明，不再是困人的阵眼，而成了镇子阴阳两界真正的界碑。',
-          `你终于以血肉活人之身真正执掌了永安纸扎铺（日记 ${diaryCount}/${DIARY_PAGES.length} · 纸火点 ${state.pts} · 信物 ${state.tokens.length} 件）。`
+          `你终于以血肉活人之身真正执掌了永安纸扎铺（日记 ${diaryCount}/${DIARY_PAGES.length} · 功德 ${state.pts} · 信物 ${state.tokens.length} 件）。`
         ],
         sfx: 'stamp',
         buttonText: '展开终卷 · 查阅真结局总账',
@@ -341,7 +341,7 @@ function buildEpilogueBeats(kind: EpilogueKind, state: GameState): EpilogueBeat[
             style: 'system',
             speaker: '纸火解契 · 阴阳两安',
             sealChar: '真',
-            text: `你终于以血肉活人之身真正执掌了永安纸扎铺（日记 ${diaryCount}/${DIARY_PAGES.length} · 纸火点 ${state.pts} · 信物 ${state.tokens.length} 件）。`,
+            text: `你终于以血肉活人之身真正执掌了永安纸扎铺（日记 ${diaryCount}/${DIARY_PAGES.length} · 功德 ${state.pts} · 信物 ${state.tokens.length} 件）。`,
             delay: 0.28
           }
         ],
@@ -356,7 +356,7 @@ function buildEpilogueBeats(kind: EpilogueKind, state: GameState): EpilogueBeat[
         seal: '镇',
         chapter: '终局 · 其一 · 宿命结局',
         title: '承认百成 · 百年镇魂',
-        speaker: '纸火经营系统',
+        speaker: '阿契',
         speakerKind: 'system',
         lines: [
           `「十五日大账顺利结清，但宿主仅解开 ${diaryCount}/${DIARY_PAGES.length} 篇前任残页，未能识破镇魂契约之真意。」`,
@@ -376,7 +376,7 @@ function buildEpilogueBeats(kind: EpilogueKind, state: GameState): EpilogueBeat[
             y: 66,
             width: 392,
             style: 'system',
-            speaker: '纸火经营系统 · 100%',
+            speaker: '阿契 · 100%',
             sealChar: '契',
             text: `「十五日大账顺利结清，但宿主仅解开 ${diaryCount}/${DIARY_PAGES.length} 篇前任残页，未能识破镇魂契约之真意。」`,
             delay: 0.08
@@ -520,7 +520,7 @@ function buildEpilogueBeats(kind: EpilogueKind, state: GameState): EpilogueBeat[
         seal: '冥',
         chapter: '终局 · 其一 · 沉沦结局',
         title: '双灯转青 · 阴气漫铺',
-        speaker: '纸火经营系统',
+        speaker: '阿契',
         speakerKind: 'system',
         lines: [
           '「终审失衡，阴气压过阳火——永安纸扎铺活人锚定失效。」',
@@ -540,7 +540,7 @@ function buildEpilogueBeats(kind: EpilogueKind, state: GameState): EpilogueBeat[
             y: 66,
             width: 396,
             style: 'system',
-            speaker: '纸火经营系统 · 失衡',
+            speaker: '阿契 · 失衡',
             sealChar: '熄',
             text: '「终审失衡，阴气压过阳火——永安纸扎铺活人锚定失效。」',
             delay: 0.08
@@ -607,7 +607,7 @@ function buildEpilogueBeats(kind: EpilogueKind, state: GameState): EpilogueBeat[
         speakerKind: 'narrator',
         lines: [
           state.badEndReason || '你轻信了门外诡客的托词，一步跨出了双红灯庇护的门槛。',
-          '老木门在身后猛然合拢，手里的红灯笼跌碎在湿冷青石巷口——还好纸火系统尚存一线余烬，容你回溯至今日清晨重新审辨。'
+          '老木门在身后猛然合拢，手里的红灯笼跌碎在湿冷青石巷口——还好阿契尚存一线余烬，容你回溯至今日清晨重新审辨。'
         ],
         sfx: 'badEnd',
         buttonText: '展开残卷 · 选择回溯或重开',
@@ -633,7 +633,7 @@ function buildEpilogueBeats(kind: EpilogueKind, state: GameState): EpilogueBeat[
             style: 'system',
             speaker: '纸火余烬 · 尚可回溯',
             sealChar: '凶',
-            text: '老木门在身后猛然合拢，手里的红灯笼跌碎在湿冷青石巷口——还好纸火系统尚存一线余烬，容你回溯至今日清晨重新审辨。',
+            text: '老木门在身后猛然合拢，手里的红灯笼跌碎在湿冷青石巷口——还好阿契尚存一线余烬，容你回溯至今日清晨重新审辨。',
             delay: 0.32
           }
         ],
@@ -647,7 +647,7 @@ function buildEpilogueBeats(kind: EpilogueKind, state: GameState): EpilogueBeat[
       seal: '灭',
       chapter: '终焉 · 规则清算',
       title: '平安烛灭 · 灯火俱熄',
-      speaker: '纸火经营系统',
+      speaker: '阿契',
       speakerKind: 'system',
       lines: [
         state.badEndReason || '生存口粮断供或铺面阳火耗尽，永安纸扎铺没能撑过这一晚。',
@@ -667,7 +667,7 @@ function buildEpilogueBeats(kind: EpilogueKind, state: GameState): EpilogueBeat[
           y: 66,
           width: 416,
           style: 'system',
-          speaker: '纸火经营系统 · 清算',
+          speaker: '阿契 · 清算',
           sealChar: '灭',
           text: state.badEndReason || '生存口粮断供或铺面阳火耗尽，永安纸扎铺没能撑过这一晚。',
           delay: 0.08
@@ -1011,8 +1011,8 @@ export function createEpilogueController(sfx: SfxEngine): EpilogueController {
         ? [
             ['无尽守铺日数', `第 ${state.day} 日${state.difficulty === 'strict' ? '（加严铁人）' : ''}`],
             ['闯过冥墟潮汐', `第 ${wave} 旬`],
-            ['累计无尽功德', `${score} 分`],
-            ['结余现金 / 纸火点', `${state.m} 现 / ${state.pts} 点`],
+            ['累计无尽功绩', `${score} 分`],
+            ['结余现金 / 功德', `${state.m} 现 / ${state.pts} 功德`],
             ['阳间信任 / 夜口碑', `${state.ty} / ${state.tn}`],
             ['阴气 / 洁净', `${state.h} / ${state.c}`],
             ['账上把柄', state.handle > 0 ? `留有 ${state.handle} 笔` : '全数清零'],
@@ -1021,7 +1021,7 @@ export function createEpilogueController(sfx: SfxEngine): EpilogueController {
         : [
             ['守铺周期', `第 ${state.day} / ${state.maxDay} 日${state.difficulty === 'strict' ? '（加严）' : ''}`],
             ['结余现金', `${state.m} 块`],
-            ['系统纸火点', `${state.pts} 点`],
+            ['功德', `${state.pts}`],
             ['阳间信任 / 夜口碑', `${state.ty} / ${state.tn}`],
             ['阴气 / 洁净', `${state.h} / ${state.c}`],
             ['前任日记残页', `${diaryCount} / ${DIARY_PAGES.length} 篇`],
@@ -1085,7 +1085,7 @@ export function createEpilogueController(sfx: SfxEngine): EpilogueController {
       c.fillText('三 · 阴阳合账判词', 76, quoteY + 34);
 
       const verdict = isEndlessEnd
-        ? `终审之后再守长夜，于重重冥墟律令与大煞潮汐中安稳熬过第 ${wave} 旬（第 ${state.day} 日），功德累计 ${score} 分。今朝功成挂印、体面合账，永安双灯百年常明。`
+        ? `终审之后再守长夜，于重重冥墟律令与大煞潮汐中安稳熬过第 ${wave} 旬（第 ${state.day} 日），功绩累计 ${score} 分。今朝功成挂印、体面合账，永安双灯百年常明。`
         : endingId === 'true_ending'
           ? '五页残笺焚断百年死契，活人信任与亡魂善缘共护灯火。自此永安纸扎铺门楣双红灯温润长明，掌柜以活人之身立于阴阳缝口。'
           : endingId === 'steady_foot'

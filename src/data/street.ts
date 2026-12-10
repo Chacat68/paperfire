@@ -86,6 +86,103 @@ export const ALLEY_FINDS: AlleyFindDef[] = [
     title: '巷壁发现诡异旧刻痕',
     rewardKind: 'pts',
     amount: 8,
-    narrative: '你在深巷青砖壁上拓下一段罕见民俗诡纹，纸火系统自动收录结算（纸火点 +8）。'
+    narrative: '你在深巷青砖壁上拓下一段罕见民俗诡纹，阿契自动收录结算（功德 +8）。'
+  }
+];
+
+export type StreetEchoSpot = 'teahouse' | 'bookstore' | 'shrine' | 'alley' | 'tailor';
+
+export interface StreetCausalEchoDef {
+  id: string;
+  spot: StreetEchoSpot;
+  minDay: number;
+  requiredSuccessDay?: number;
+  requiredTokenId?: string;
+  title: string;
+  narrative: string;
+  delta: {
+    m?: number;
+    s?: number;
+    c?: number;
+    h?: number;
+    f?: number;
+    ty?: number;
+    pts?: number;
+  };
+}
+
+/** 老街跨日因果回响：昨夜履约与善缘在次日老街茶楼、书肆、城隍堂、后巷与裁缝铺留下真实回声 */
+export const STREET_CAUSAL_ECHOES: StreetCausalEchoDef[] = [
+  {
+    id: 'echo_d2_wu',
+    spot: 'teahouse',
+    minDay: 3,
+    requiredSuccessDay: 2,
+    title: '抽查告示被撕',
+    narrative: '茶楼熟客压低嗓音聊起：镇府贴在街口的移风易俗抽查告示，今早不知被谁悄悄撕了半截（信任 +1 · 阴气 −1）。',
+    delta: { ty: 1, h: -1 }
+  },
+  {
+    id: 'echo_d3_ajie',
+    spot: 'bookstore',
+    minDay: 4,
+    requiredSuccessDay: 3,
+    title: '阿杰改剪致敬短片',
+    narrative: '书肆老学究举着手机笑：阿杰连夜把探店片改成《永安老手艺》，引来几个慕名逛街的外乡客（现金 +18 · 功德 +6）。',
+    delta: { m: 18, pts: 6 }
+  },
+  {
+    id: 'echo_d5_account',
+    spot: 'shrine',
+    minDay: 6,
+    requiredSuccessDay: 5,
+    title: '香案旧铜钱',
+    narrative: '五日旧账清白落印后，城隍香案边莫名多出两枚沾着微温朱砂的古铜钱（功德 +8 · 人情 +1）。',
+    delta: { pts: 8, f: 1 }
+  },
+  {
+    id: 'echo_d6_bride',
+    spot: 'teahouse',
+    minDay: 7,
+    requiredSuccessDay: 6,
+    title: '茉莉压惊茶',
+    narrative: '茶馆老板娘神色复杂地多斟了一盏滚热茉莉茶：“昨夜北巷那声唢呐……全街就你铺子的红灯没抖。”（阴气 −2 · 洁净 +1）',
+    delta: { h: -2, c: 1 }
+  },
+  {
+    id: 'echo_d8_tailor',
+    spot: 'tailor',
+    minDay: 9,
+    requiredSuccessDay: 8,
+    title: '柳裁缝的半卷净宣',
+    narrative: '柳裁缝指尖掠过你手背，停顿半秒轻声问：“这双手裁起纸来，是不是一点不疼？”临走塞给你两卷上好净宣（纸料 +2 · 洁净 +1）。',
+    delta: { s: 2, c: 1 }
+  },
+  {
+    id: 'echo_d10_temple',
+    spot: 'shrine',
+    minDay: 11,
+    requiredSuccessDay: 10,
+    title: '城隍长明灯自行挑亮',
+    narrative: '十里阴市安然过境次日，城隍案前长明灯无风自明，香灰凝作一线青烟（阴气 −2 · 功德 +10）。',
+    delta: { h: -2, pts: 10 }
+  },
+  {
+    id: 'echo_d11_boatman',
+    spot: 'alley',
+    minDay: 12,
+    requiredTokenId: 'bridge_lantern_oar',
+    title: '渡口空船不再下沉',
+    narrative: '老船工红着眼眶托人捎来湿漉漉的竹篾与净纸：“渡口拴着那艘空乌篷船……三十年来头一回，昨夜没自己往下沉两寸。”（纸料 +2 · 信任 +2 · 阴气 −1）',
+    delta: { s: 2, ty: 2, h: -1 }
+  },
+  {
+    id: 'echo_d13_opera',
+    spot: 'alley',
+    minDay: 14,
+    requiredSuccessDay: 13,
+    title: '后台半张朱砂戏单',
+    narrative: '古戏楼后巷石阶上压着半张《游园惊梦》朱砂旧戏单，折痕里封着一缕安神沉香（功德 +12 · 洁净 +2）。',
+    delta: { pts: 12, c: 2 }
   }
 ];

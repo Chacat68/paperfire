@@ -26,7 +26,7 @@ import {
   rollEndlessEdicts
 } from './endless';
 import { syncMetaFromState } from './meta';
-import { snapshotDayStart, syncAndClaimDailyQuests } from './systemEngine';
+import { computeSystemLevel, snapshotDayStart, syncAndClaimDailyQuests } from './systemEngine';
 import { getWeatherEffect } from './weather';
 
 function pickNightOrderIcon(order: NightOrderDef): CardIconKind {
@@ -88,7 +88,10 @@ export function computeThreatBreakdown(state: GameState, order: NightOrderDef): 
   const edictOmenBonus = hasEndlessEdict(state, 'heavy_omen') ? 1 : 0;
   const handleBonus = (order.id === 'n5_old_account' || order.id === 'n15_final_ledger') && state.handle > 0 ? 1 : 0;
   const bellBonus = state.upgrades.includes('copper_bell') ? 1 : 0;
+  const plaqueBonus =
+    state.upgrades.includes('beam_plaque') && (order.peak || Boolean(state.endless)) ? 1 : 0;
   const eyeBonus = hasSkill(state, 'sight_eye') ? 1 : 0;
+  const truthBonus = hasSkill(state, 'sight_truth') && yinBonus > 0 ? 1 : 0;
   const maskBonus =
     order.id === 'n15_final_ledger' && state.tokens.some((t) => t.id === 'opera_mask_jade') ? 1 : 0;
   const oarBonus =
@@ -107,7 +110,9 @@ export function computeThreatBreakdown(state: GameState, order: NightOrderDef): 
         edictOmenBonus +
         handleBonus -
         bellBonus -
+        plaqueBonus -
         eyeBonus -
+        truthBonus -
         maskBonus -
         oarBonus
     )
@@ -120,7 +125,9 @@ export function computeThreatBreakdown(state: GameState, order: NightOrderDef): 
   if (edictOmenBonus > 0) parts.push(`重煞律令 +${edictOmenBonus}`);
   if (handleBonus > 0) parts.push(`把柄 +${handleBonus}`);
   if (bellBonus > 0) parts.push(`铜铃 −${bellBonus}`);
+  if (plaqueBonus > 0) parts.push(`镇梁牌 −${plaqueBonus}`);
   if (eyeBonus > 0) parts.push(`法眼 −${eyeBonus}`);
+  if (truthBonus > 0) parts.push(`照骨破妄 −${truthBonus}`);
   if (maskBonus > 0) parts.push(`残玉 −${maskBonus}`);
   if (oarBonus > 0) parts.push(`船桨 −${oarBonus}`);
 
@@ -158,8 +165,9 @@ export function settleNight(state: GameState, result: NightOutcome): void {
     const due = Math.max(0, order.pay - deposit) + bronzeCashBonus + weatherCashBonus;
     const knotBonus = hasToken(state, 'crimson_knot') ? 6 : 0;
     const masterBonus = hasSkill(state, 'craft_master') ? 4 : 0;
+    const inkstoneBonus = state.upgrades.includes('cinnabar_inkstone') ? 5 : 0;
     const weatherPtsBonus = weather.nightSuccessBonusPts;
-    const basePts = order.ptsReward + knotBonus + masterBonus + weatherPtsBonus;
+    const basePts = order.ptsReward + knotBonus + masterBonus + inkstoneBonus + weatherPtsBonus;
     const strictPtsBonus = state.difficulty === 'strict' ? Math.ceil(order.ptsReward * 0.3) : 0;
     const waveNum = state.endless ? Math.max(1, state.endlessWave ?? getEndlessWave(state.day)) : 0;
     const endlessPtsBonus = state.endless ? Math.min(18, waveNum * 2) : 0;
@@ -168,6 +176,8 @@ export function settleNight(state: GameState, result: NightOutcome): void {
     state.pts += ptsGain;
     state.h = Math.max(0, state.h - (order.peak ? 2 : 1));
     state.tn += order.peak ? 2 : 1;
+    const soulCleanBonus = hasSkill(state, 'craft_soul') ? 1 : 0;
+    if (soulCleanBonus) state.c += soulCleanBonus;
 
     if (state.endless) {
       const scoreGain = (order.peak || isEndlessPeakDay(state.day) ? 200 : 80) + waveNum * 25;
@@ -180,10 +190,12 @@ export function settleNight(state: GameState, result: NightOutcome): void {
 
     const bonusHints: string[] = [];
     if (bronzeCashBonus) bonusHints.push('旧账铜扣 +10 现');
+    if (inkstoneBonus) bonusHints.push(`朱砂压契砚 +${inkstoneBonus} 功德`);
+    if (soulCleanBonus) bonusHints.push('化纸通灵 洁净 +1');
     if (weatherCashBonus) bonusHints.push(`天象·${weather.label} +${weatherCashBonus} 现`);
-    if (weatherPtsBonus) bonusHints.push(`天象·${weather.label} +${weatherPtsBonus} 点`);
-    if (strictPtsBonus) bonusHints.push(`加严厚赏 +${strictPtsBonus} 点`);
-    if (endlessPtsBonus) bonusHints.push(`第 ${waveNum} 旬守铺 +${endlessPtsBonus} 点`);
+    if (weatherPtsBonus) bonusHints.push(`天象·${weather.label} +${weatherPtsBonus} 功德`);
+    if (strictPtsBonus) bonusHints.push(`加严厚赏 +${strictPtsBonus} 功德`);
+    if (endlessPtsBonus) bonusHints.push(`第 ${waveNum} 旬守铺 +${endlessPtsBonus} 功德`);
     let extraText = bonusHints.length ? `（${bonusHints.join(' · ')}）` : '';
     if (order.tokenReward && !state.tokens.some((t) => t.id === order.tokenReward!.id)) {
       state.tokens.push(order.tokenReward);
@@ -225,7 +237,7 @@ export function settleNight(state: GameState, result: NightOutcome): void {
       ptsDelta: ptsGain,
       note: order.peak ? '顶格诡夜履约成功' : '按禁忌履约交付'
     });
-    state.lastSettleSummary = `${order.client}满意离去：结清 ${due} 现金，系统奖励 +${ptsGain} 纸火点，阴气 −${order.peak ? 2 : 1}，夜口碑 +${order.peak ? 2 : 1}。${extraText}`;
+    state.lastSettleSummary = `${order.client}满意离去：结清 ${due} 现金，阿契赏赐 +${ptsGain} 功德，阴气 −${order.peak ? 2 : 1}，夜口碑 +${order.peak ? 2 : 1}。${extraText}`;
     note(state, state.lastSettleSummary);
   } else if (result === 'pressed') {
     const due = Math.max(0, Math.floor(order.pay / 2) - deposit);
@@ -247,7 +259,7 @@ export function settleNight(state: GameState, result: NightOutcome): void {
       ptsDelta: halfPts,
       note: '消耗 2 人情压下，留 1 笔把柄'
     });
-    state.lastSettleSummary = `${order.client}暂被按下：收 ${due} 现金、+${halfPts} 纸火点，消耗 2 人情，账上留下一笔把柄。`;
+    state.lastSettleSummary = `${order.client}暂被按下：收 ${due} 现金、+${halfPts} 功德，消耗 2 人情，账上留下一笔把柄。`;
     note(state, state.lastSettleSummary);
   } else if (result === 'failed' || result === 'fled') {
     // 若持有系统兑换的「护身替纸人」且非主动逃跑，自动替劫保底一次！
@@ -414,17 +426,22 @@ export function exposeNightTrap(state: GameState, trapOrder: NightOrderDef): voi
   markCharacterMet(state, profile.id);
   const weather = getWeatherEffect(state.day);
   const echoBonus = hasSkill(state, 'sight_echo') ? 4 : 0;
+  const truthBonus = hasSkill(state, 'sight_truth') ? 6 : 0;
+  const lv9Bonus = computeSystemLevel(state).level >= 9 ? 4 : 0;
   const zodiacBonus = hasToken(state, 'zodiac_chip') ? 4 : 0;
   const weatherTrapBonus = weather.trapExposeBonusPts;
-  const trapPts = 6 + echoBonus + zodiacBonus + weatherTrapBonus;
+  const trapPts = 6 + echoBonus + truthBonus + lv9Bonus + zodiacBonus + weatherTrapBonus;
+  const trapYinDrop = 1 + (truthBonus > 0 ? 1 : 0);
   const bonusTags: string[] = [];
-  if (echoBonus) bonusTags.push(`听声辨影 +${echoBonus} 点`);
-  if (zodiacBonus) bonusTags.push(`生肖铜筹 +${zodiacBonus} 点`);
-  if (weatherTrapBonus) bonusTags.push(`天象·${weather.label} +${weatherTrapBonus} 点`);
+  if (echoBonus) bonusTags.push(`听声辨影 +${echoBonus} 功德`);
+  if (truthBonus) bonusTags.push(`照骨破妄 +${truthBonus} 功德/阴气额外−1`);
+  if (lv9Bonus) bonusTags.push(`掌灯破界 +${lv9Bonus} 功德`);
+  if (zodiacBonus) bonusTags.push(`生肖铜筹 +${zodiacBonus} 功德`);
+  if (weatherTrapBonus) bonusTags.push(`天象·${weather.label} +${weatherTrapBonus} 功德`);
   if (!state.rejectedNightOrderIds.includes(trapOrder.id)) {
     state.rejectedNightOrderIds.push(trapOrder.id);
     state.pts += trapPts;
-    state.h = Math.max(0, state.h - 1);
+    state.h = Math.max(0, state.h - trapYinDrop);
     recordVisit(state, {
       day: state.day,
       period: 'night',
@@ -436,13 +453,15 @@ export function exposeNightTrap(state: GameState, trapOrder: NightOrderDef): voi
       result: 'trap_exposed',
       cashDelta: 0,
       ptsDelta: trapPts,
-      note: bonusTags.length ? `识破诱杀（${bonusTags.join(' · ')}）· 阴气 −1` : '识破诱杀骗局 · 阴气 −1'
+      note: bonusTags.length
+        ? `识破诱杀（${bonusTags.join(' · ')}）· 阴气 −${trapYinDrop}`
+        : `识破诱杀骗局 · 阴气 −${trapYinDrop}`
     });
   }
   state.selectedNightOrderId = null;
   state.dialogueStep = 0;
   const baseText =
-    trapOrder.trapExposeText ?? '你识破门外诡异的诱杀骗局，死守门闩绝不跨出铺门（纸火点 +6，阴气 −1）。';
+    trapOrder.trapExposeText ?? '你识破门外诡异的诱杀骗局，死守门闩绝不跨出铺门（功德 +6，阴气 −1）。';
   note(state, bonusTags.length ? `${baseText}（额外加成：${bonusTags.join('、')}！）` : baseText);
   syncAndClaimDailyQuests(state);
 }
@@ -553,6 +572,11 @@ export function dawn(state: GameState): void {
     state.c += 1;
   }
 
+  // 朱砂压契砚被动：天亮自动镇压阴气 −1
+  if (state.upgrades.includes('cinnabar_inkstone')) {
+    state.h = Math.max(0, state.h - 1);
+  }
+
   // 断弦红丝谱（血红衣学姐信物）被动：高阴气时晨前琴音自动涤荡阴气 −1
   const elegyTriggered = hasToken(state, 'elegy_score') && state.h >= 8;
   if (elegyTriggered) {
@@ -616,7 +640,7 @@ export function dawn(state: GameState): void {
     state.endlessScore = (state.endlessScore ?? 0) + bonus.score;
     state.endlessWave = newWave;
     state.endlessEdicts = rollEndlessEdicts(newWave);
-    waveBonusNote = `【守旬大赏】闯过无尽第 ${prevWave} 旬（纸火点 +${bonus.pts}、现金 +${bonus.cash}、功德 +${bonus.score}）！第 ${newWave} 旬新律令：${formatEndlessEdictsSummary(state.endlessEdicts)}。`;
+    waveBonusNote = `【守旬大赏】闯过无尽第 ${prevWave} 旬（功德 +${bonus.pts}、现金 +${bonus.cash}、功绩 +${bonus.score}）！第 ${newWave} 旬新律令：${formatEndlessEdictsSummary(state.endlessEdicts)}。`;
   }
 
   state.phase = 'day';
@@ -668,10 +692,15 @@ export function dawn(state: GameState): void {
     note(state, '镇里一早来抽查，你亮出「支书盖章卡」挡了回去，今日照常营业。');
   }
 
-  if (state.day === 4) {
+  if (state.day === 2) {
+    note(
+      state,
+      `【阿契启封】第 2 日开铺：柜台新开赶工与替代料，对门香火店已开门，柳记可预折安神符，收尾可雇小栓；按 S 查看新解封的技能研习与法器。${state.ration === 0 ? '（注意：生存口粮已耗尽，请尽快用功德兑换！）' : ''}`
+    );
+  } else if (state.day === 4) {
     state.reliefEligible = state.m < 10 || state.s === 0;
     if (state.rumor) {
-      note(state, '镇群传闻发酵，今日普通活人单少 1 张；可去街巷找阿杰圆场，或先保现金流。');
+      note(state, '镇群传闻发酵，今日普通活人单少 1 张；可去深街老槐巷找阿杰圆场，或先保现金流。');
     } else {
       note(state, '天亮开铺。昨夜安稳，活人街坊照常登门。');
     }
@@ -679,16 +708,16 @@ export function dawn(state: GameState): void {
     note(
       state,
       state.audit
-        ? '昨夜失约引来镇里抽查，今日普通白单回款减少。阿杰今早来取纸活，提到了第三盏灯。'
-        : '天亮开铺。阿杰清早来取纸活，说视频拍到第三盏灯就断了。'
+        ? '【阿契启封】昨夜失约引来镇里抽查，今日普通白单回款减少。阿杰清早提到了第三盏灯；前街尽头往深街旧坊的路已通，匠心守规与八卦推演亦已启封。'
+        : '【阿契启封】第 3 日开铺：阿杰清早来取纸活，提到了第三盏灯。前街尽头往深街旧坊的路已通，柜台新开匠心守规，按 S 可用阴阳八卦起卦推演。'
     );
   } else if (state.day === 5) {
     state.d6Previewed = true;
-    note(state, '系统提示：明晚起将迎首次顶格诡异夜，今晚须先过阴差对簿关。');
+    note(state, '阿契提示：明晚起将迎首次顶格诡异夜，今晚须先过阴差对簿关。');
   } else if (state.day === 6 || state.day === 10 || state.day === 13) {
-    note(state, `【系统警报】第 ${state.day} 日今夜将迎 3 回合顶格诡异登门，白天务必备齐纸符、替纸人与生存口粮！`);
+    note(state, `【阿契警报】第 ${state.day} 日今夜将迎 3 回合顶格诡异登门，白天务必备齐纸符、替纸人与生存口粮！`);
   } else {
-    note(state, `第 ${state.day} 日天亮开铺，迎接活人订单。${state.ration === 0 ? '（注意：生存口粮已耗尽，请尽快用纸火点兑换！）' : ''}`);
+    note(state, `第 ${state.day} 日天亮开铺，迎接活人订单。${state.ration === 0 ? '（注意：生存口粮已耗尽，请尽快用功德兑换！）' : ''}`);
   }
 
   if (elegyTriggered) {
@@ -790,7 +819,7 @@ export function buildNightBoardMoves(state: GameState): ActionOption[] {
         return [
           {
             id: 'advance_night_dialogue',
-            title: `继续听下去（${stepIdx + 2}/${totalBeats}）`,
+            title: '继续听下去',
             detail: '细听来意与破绽，讲完再定',
             primary: true,
             run: () => {
@@ -835,10 +864,10 @@ export function buildNightBoardMoves(state: GameState): ActionOption[] {
           ? '今夜铺门已被盯上。转接此单而不应门封敕，会在结账时额外阴气 +1 并留下一笔把柄。确定转接？'
           : undefined;
       const acceptDetail = promised
-        ? `尾款+${order.pay - state.deposit} · 点+${order.ptsReward} · 局面 ${computeInitialThreat(state, order)}`
+        ? `尾款+${order.pay - state.deposit} · 功德+${order.ptsReward} · 局面 ${computeInitialThreat(state, order)}`
         : order.isTrap
-          ? `现+${order.pay} · 点+${order.ptsReward} · 照对方要求办`
-          : `现+${order.pay} · 点+${order.ptsReward} · 局面 ${computeInitialThreat(state, order)}${order.peak ? ' · 3回合' : ''}`;
+          ? `现+${order.pay} · 功德+${order.ptsReward} · 照对方要求办`
+          : `现+${order.pay} · 功德+${order.ptsReward} · 局面 ${computeInitialThreat(state, order)}${order.peak ? ' · 3回合' : ''}`;
 
       const rejectDanger = promised
         ? '这笔单白天已收吴支书订金。若现在拒接会记为失约失败，且次日镇里要来抽查。'
@@ -972,7 +1001,7 @@ export function buildNightBoardMoves(state: GameState): ActionOption[] {
     moves.push({
       id: `pick_night_${order.id}`,
       title: order.title,
-      detail: `${order.client} · 现+${order.pay} · 点+${order.ptsReward}`,
+      detail: `${order.client} · 现+${order.pay} · 功德+${order.ptsReward}`,
       primary: !rejected && !heard,
       reason: rejected ? (order.isTrap ? '已识破驱离' : '已婉拒离去') : '',
       presentation: 'card',
@@ -983,7 +1012,7 @@ export function buildNightBoardMoves(state: GameState): ActionOption[] {
         icon: pickNightOrderIcon(order),
         stats: [
           { label: '现金', value: `+${order.pay}`, tone: 'gain' },
-          { label: '纸火点', value: `+${order.ptsReward}`, tone: 'pts' },
+          { label: '功德', value: `+${order.ptsReward}`, tone: 'pts' },
           ...(!order.isTrap && order.peak ? [{ label: '时限', value: '3回合', tone: 'warn' as const }] : [])
         ],
         statusStamp: rejected ? (order.isTrap ? '已破' : '已婉拒') : heard ? '已听' : undefined

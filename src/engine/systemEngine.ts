@@ -5,12 +5,16 @@ import {
   DIARY_PAGES,
   INSPECTION_TOOLS,
   SHOP_UPGRADES,
+  SYSTEM_EXP_INFUSE,
   SYSTEM_INTEL_COSTS,
+  SYSTEM_LEVELS,
   SYSTEM_SKILLS,
   SYSTEM_SUPPLIES,
-  SYSTEM_UNLOCK_DAYS,
+  SYSTEM_UNLOCK_LEVELS,
   TOWN_INTEL_DOCS,
-  YONGAN_SHOP_RULES
+  YONGAN_SHOP_RULES,
+  type ShopUpgradeDef,
+  type SystemSupplyDef
 } from '../data/systemShop';
 import type {
   DiaryPageDef,
@@ -19,7 +23,10 @@ import type {
   InspectionToolId,
   ShopRuleDef,
   ShopUpgradeId,
+  SkillDef,
   SkillId,
+  SystemLevelDef,
+  SystemLevelId,
   TownIntelDoc
 } from '../data/types';
 import { getWardDollCost, hasEndlessEdict } from './endless';
@@ -27,8 +34,112 @@ import { VIRAL_TOKEN_IDS, evaluateEnding } from './meta';
 import { computeThreatBreakdown } from './nightLoop';
 import { getPhaseDurationSec, hasSkill, note } from './state';
 
-/** Progressive reveal helpers — keep future lore, rules, tools & spoilers hidden until earned by progress. */
+export interface SystemLevelState {
+  level: SystemLevelId;
+  seal: string;
+  title: string;
+  summary: string;
+  unlocks: string[];
+  exp: number;
+  currentMinExp: number;
+  nextDef: SystemLevelDef | null;
+  expToNext: number;
+  progressPct: number;
+  isMax: boolean;
+}
+
+/** 计算阿契当前等级与历练进度（Lv.1 初契学徒 → Lv.9 掌灯破界） */
+export function computeSystemLevel(state: GameState): SystemLevelState {
+  const dayExp = Math.max(0, state.day - 1) * 18;
+  const livingDone = (state.visitRecords ?? []).filter((r) => r.kind === 'living').length;
+  const nightSuccess = Object.values(state.outcomes).filter((o) => o === 'success').length;
+  const trapsExposed = (state.visitRecords ?? []).filter((r) => r.result === 'trap_exposed').length;
+  const skillExp = (state.learnedSkills ?? []).reduce((sum, id) => {
+    const def = SYSTEM_SKILLS.find((s) => s.id === id);
+    return sum + (def?.tier === 4 ? 36 : def?.tier === 3 ? 28 : def?.tier === 2 ? 22 : 16);
+  }, 0);
+  const assetExp = (state.upgrades.length + (state.unlockedTools?.length ?? 0)) * 12;
+  const loreExp = ((state.unlockedIntelIds?.length ?? 0) + (state.diaryPageIds?.length ?? 0)) * 8;
+  const milestoneExp = (state.claimedCodexMilestones?.length ?? 0) * 10;
+  const echoExp = (state.triggeredEchoIds?.length ?? 0) * 8;
+  const bonusExp = Math.max(0, state.sysExpBonus ?? 0);
+
+  const exp =
+    dayExp +
+    livingDone * 7 +
+    nightSuccess * 14 +
+    trapsExposed * 10 +
+    skillExp +
+    assetExp +
+    loreExp +
+    milestoneExp +
+    echoExp +
+    bonusExp;
+
+  let currentDef = SYSTEM_LEVELS[0];
+  for (const def of SYSTEM_LEVELS) {
+    if (exp >= def.minExp) {
+      currentDef = def;
+    }
+  }
+  if (state.endless && currentDef.level < 6) {
+    currentDef = SYSTEM_LEVELS.find((d) => d.level === 6) ?? currentDef;
+  }
+
+  const nextDef = SYSTEM_LEVELS.find((d) => d.level === currentDef.level + 1) ?? null;
+  const isMax = !nextDef;
+  const span = nextDef ? Math.max(1, nextDef.minExp - currentDef.minExp) : 1;
+  const progressPct = isMax ? 100 : Math.max(0, Math.min(100, Math.round(((exp - currentDef.minExp) / span) * 100)));
+  const expToNext = nextDef ? Math.max(0, nextDef.minExp - exp) : 0;
+
+  return {
+    level: currentDef.level,
+    seal: currentDef.seal,
+    title: currentDef.title,
+    summary: currentDef.summary,
+    unlocks: currentDef.unlocks,
+    exp,
+    currentMinExp: currentDef.minExp,
+    nextDef,
+    expToNext,
+    progressPct,
+    isMax
+  };
+}
+
+/** 凝火升阶：消耗功德主动注入历练，提前晋升阿契等阶以解封高阶物资与权限 */
+export function infuseSystemExp(
+  state: GameState
+): { ok: boolean; leveledUp: boolean; level: SystemLevelId; title: string } {
+  const before = computeSystemLevel(state);
+  if (state.phase === 'site' || state.phase === 'end' || state.phase === 'bad_end') {
+    return { ok: false, leveledUp: false, level: before.level, title: before.title };
+  }
+  if (before.isMax || state.pts < SYSTEM_EXP_INFUSE.costPts) {
+    return { ok: false, leveledUp: false, level: before.level, title: before.title };
+  }
+  state.pts -= SYSTEM_EXP_INFUSE.costPts;
+  state.sysExpBonus = (state.sysExpBonus ?? 0) + SYSTEM_EXP_INFUSE.gainExp;
+  const after = computeSystemLevel(state);
+  const leveledUp = after.level > before.level;
+  if (leveledUp) {
+    note(
+      state,
+      `【阿契晋阶】消耗 ${SYSTEM_EXP_INFUSE.costPts} 功德凝火升阶，阿契晋升至 Lv.${after.level}「${after.title}」！已解封：${after.unlocks.join('、')}。`
+    );
+  } else {
+    note(
+      state,
+      `【凝火蓄力】消耗 ${SYSTEM_EXP_INFUSE.costPts} 功德注入历练 +${SYSTEM_EXP_INFUSE.gainExp}（距 Lv.${after.nextDef?.level ?? after.level} 还差 ${after.expToNext}）。`
+    );
+  }
+  return { ok: true, leveledUp, level: after.level, title: after.title };
+}
+
+/** Progressive reveal helpers — unlock supplies, upgrades, tools, skills, rules & lore by System Level. */
 export interface SystemProgressUnlocks {
+  level: SystemLevelId;
+  levelState: SystemLevelState;
   canScanTrap: boolean;
   canForecastNext: boolean;
   recognitionRevealed: boolean;
@@ -41,36 +152,56 @@ export interface SystemProgressUnlocks {
   revealedTools: InspectionToolDef[];
 }
 
+export function isSupplyUnlocked(state: GameState, def: SystemSupplyDef): boolean {
+  if (def.endlessOnly && !state.endless) return false;
+  return computeSystemLevel(state).level >= def.minLevel;
+}
+
+export function isUpgradeUnlocked(state: GameState, def: ShopUpgradeDef): boolean {
+  if (state.upgrades.includes(def.id)) return true;
+  return computeSystemLevel(state).level >= def.minLevel;
+}
+
+export function isSkillLevelUnlocked(state: GameState, def: SkillDef): boolean {
+  if (state.learnedSkills?.includes(def.id)) return true;
+  return computeSystemLevel(state).level >= def.minLevel;
+}
+
 export function isIntelDocRevealed(state: GameState, doc: TownIntelDoc): boolean {
   if (state.unlockedIntelIds?.includes(doc.id)) return true;
-  return state.day >= doc.minDay;
+  return state.day >= doc.minDay && computeSystemLevel(state).level >= doc.minLevel;
 }
 
 export function isDiaryPageRevealed(state: GameState, page: DiaryPageDef): boolean {
   if (state.diaryPageIds?.includes(page.id)) return true;
-  if (state.day >= page.minDay) return true;
+  if (state.day < page.minDay) return false;
+  if (computeSystemLevel(state).level >= page.minLevel) return true;
   if (page.prereqId && state.diaryPageIds?.includes(page.prereqId)) return true;
   return false;
 }
 
 export function isRuleRevealed(state: GameState, rule: ShopRuleDef): boolean {
-  return state.day >= rule.minDay;
+  return state.day >= rule.minDay && computeSystemLevel(state).level >= rule.minLevel;
 }
 
 export function isToolRevealed(state: GameState, tool: InspectionToolDef): boolean {
   if (state.unlockedTools?.includes(tool.id)) return true;
-  return state.day >= tool.minDay;
+  return computeSystemLevel(state).level >= tool.minLevel;
 }
 
 export function getSystemProgressUnlocks(state: GameState): SystemProgressUnlocks {
+  const levelState = computeSystemLevel(state);
+  const lv = levelState.level;
   const diaryCount = state.diaryPageIds?.length ?? 0;
   return {
-    canScanTrap: state.day >= SYSTEM_UNLOCK_DAYS.scanTrap || (state.scannedTrapDays?.length ?? 0) > 0,
-    canForecastNext: state.day >= SYSTEM_UNLOCK_DAYS.forecastNext || (state.forecastDays?.length ?? 0) > 0,
-    recognitionRevealed: state.day >= SYSTEM_UNLOCK_DAYS.recognition || diaryCount > 0 || state.phase === 'end',
-    finalAuditRevealed: state.day >= SYSTEM_UNLOCK_DAYS.finalAuditChecks || state.phase === 'end',
-    diaryTruthRevealed: state.day >= SYSTEM_UNLOCK_DAYS.diaryTruthHint || diaryCount > 0 || state.phase === 'end',
-    metaArchiveRevealed: state.day >= SYSTEM_UNLOCK_DAYS.metaArchive || state.phase === 'end',
+    level: lv,
+    levelState,
+    canScanTrap: lv >= SYSTEM_UNLOCK_LEVELS.scanTrap || (state.scannedTrapDays?.length ?? 0) > 0,
+    canForecastNext: lv >= SYSTEM_UNLOCK_LEVELS.forecastNext || (state.forecastDays?.length ?? 0) > 0,
+    recognitionRevealed: lv >= SYSTEM_UNLOCK_LEVELS.recognition || diaryCount > 0 || state.phase === 'end',
+    finalAuditRevealed: lv >= SYSTEM_UNLOCK_LEVELS.finalAuditChecks || state.phase === 'end',
+    diaryTruthRevealed: lv >= SYSTEM_UNLOCK_LEVELS.diaryTruthHint || diaryCount > 0 || state.phase === 'end',
+    metaArchiveRevealed: lv >= SYSTEM_UNLOCK_LEVELS.metaArchive || state.phase === 'end',
     revealedRules: YONGAN_SHOP_RULES.filter((r) => isRuleRevealed(state, r)),
     revealedIntelDocs: TOWN_INTEL_DOCS.filter((d) => isIntelDocRevealed(state, d)),
     revealedDiaryPages: DIARY_PAGES.filter((p) => isDiaryPageRevealed(state, p)),
@@ -99,7 +230,7 @@ export function syncAndClaimDailyQuests(state: GameState): number {
       q.claimed = true;
       state.pts += q.rewardPts;
       gained += q.rewardPts;
-      note(state, `【系统结算】达成「${q.title}」，发放奖励 +${q.rewardPts} 纸火点。`);
+      note(state, `【阿契结算】达成「${q.title}」，发放奖励 +${q.rewardPts} 功德。`);
     }
   }
   gained += syncCodexMilestones(state);
@@ -117,6 +248,8 @@ export function syncCodexMilestones(state: GameState): number {
   const viralTokenCount = state.tokens.filter((t) =>
     (VIRAL_TOKEN_IDS as readonly string[]).includes(t.id)
   ).length;
+  const sysLv = computeSystemLevel(state).level;
+  const echoCount = state.triggeredEchoIds?.length ?? 0;
 
   let gained = 0;
   for (const ms of CODEX_MILESTONES) {
@@ -132,12 +265,16 @@ export function syncCodexMilestones(state: GameState): number {
               ? viralTokenCount
               : ms.kind === 'diary'
                 ? diaryCount
-                : trapCount;
+                : ms.kind === 'level'
+                  ? sysLv
+                  : ms.kind === 'echoes'
+                    ? echoCount
+                    : trapCount;
     if (current >= ms.target) {
       state.claimedCodexMilestones.push(ms.id);
       state.pts += ms.rewardPts;
       gained += ms.rewardPts;
-      note(state, `【信息收集里程碑】达成「${ms.title}」，奖励 +${ms.rewardPts} 纸火点！`);
+      note(state, `【功勋里程碑】达成「${ms.title}」，奖励 +${ms.rewardPts} 功德！`);
     }
   }
   return gained;
@@ -150,6 +287,7 @@ export function learnSystemSkill(state: GameState, skillId: SkillId): boolean {
   if (!def) return false;
   state.learnedSkills ??= [];
   if (state.learnedSkills.includes(skillId)) return false;
+  if (computeSystemLevel(state).level < def.minLevel) return false;
   if (def.prereq && !state.learnedSkills.includes(def.prereq)) return false;
   if (state.pts < def.costPts) return false;
 
@@ -168,7 +306,7 @@ export function learnSystemSkill(state: GameState, skillId: SkillId): boolean {
 
   note(
     state,
-    `【技能研习】消耗 ${def.costPts} 纸火点，习得「${def.name}」（${def.effects.join('；')}）。${immediateNote}`
+    `【技能研习】消耗 ${def.costPts} 功德，习得「${def.name}」（${def.effects.join('；')}）。${immediateNote}`
   );
   syncCodexMilestones(state);
   return true;
@@ -187,7 +325,7 @@ export function getIntelForecastCost(state: GameState): number {
 /** System Intel Action 1: Scan tonight's lure trap flaw & verify tonight's taboo. */
 export function scanTonightTrapIntel(state: GameState): boolean {
   if (state.phase === 'site' || state.phase === 'end' || state.phase === 'bad_end') return false;
-  if (state.day < SYSTEM_UNLOCK_DAYS.scanTrap) return false;
+  if (computeSystemLevel(state).level < SYSTEM_UNLOCK_LEVELS.scanTrap) return false;
   state.scannedTrapDays ??= [];
   if (state.scannedTrapDays.includes(state.day)) return false;
   const cost = getIntelScanCost(state);
@@ -208,7 +346,7 @@ export function scanTonightTrapIntel(state: GameState): boolean {
   const trap = getScheduledTrapOrder(state.day);
   note(
     state,
-    `【系统破绽扫描】消耗 ${cost} 纸火点${echoBonus ? '（听声辨影半价 · 附赠洁净 +1）' : ''}，已核实今夜禁忌并截取诱杀线索：${trap.trapClueHint ?? trap.intelHintVerified}`
+    `【破绽扫描】消耗 ${cost} 功德${echoBonus ? '（听声辨影半价 · 附赠洁净 +1）' : ''}，已核实今夜禁忌并截取诱杀线索：${trap.trapClueHint ?? trap.intelHintVerified}`
   );
   syncCodexMilestones(state);
   return true;
@@ -217,7 +355,7 @@ export function scanTonightTrapIntel(state: GameState): boolean {
 /** System Intel Action 2: Forecast tomorrow's scheduled night guest & taboo. */
 export function forecastTomorrowIntel(state: GameState): boolean {
   if (state.phase === 'site' || state.phase === 'end' || state.phase === 'bad_end') return false;
-  if (state.day < SYSTEM_UNLOCK_DAYS.forecastNext) return false;
+  if (computeSystemLevel(state).level < SYSTEM_UNLOCK_LEVELS.forecastNext) return false;
   if (!state.endless && state.day >= state.maxDay) return false;
   const nextDay = state.day + 1;
   state.forecastDays ??= [];
@@ -231,10 +369,15 @@ export function forecastTomorrowIntel(state: GameState): boolean {
   const nextMeta = getDayMeta(nextDay);
   note(
     state,
-    `【天机预演】消耗 ${cost} 纸火点${hasSkill(state, 'sight_omen') ? '（望气知忌半价）' : ''}，提前探明第 ${nextDay} 日「${nextMeta?.title ?? ''}」来客：${nextNight.client}（${nextNight.peak ? '3回合顶格高压 · ' : ''}忌：${nextNight.taboo}）。`
+    `【天机预演】消耗 ${cost} 功德${hasSkill(state, 'sight_omen') ? '（望气知忌半价）' : ''}，提前探明第 ${nextDay} 日「${nextMeta?.title ?? ''}」来客：${nextNight.client}（${nextNight.peak ? '3回合顶格高压 · ' : ''}忌：${nextNight.taboo}）。`
   );
   syncCodexMilestones(state);
   return true;
+}
+
+/** 阿契 Lv.9「掌灯破界」特权：破译日记与密档享半价 */
+export function getLoreDecryptCost(state: GameState, baseCost: number): number {
+  return computeSystemLevel(state).level >= 9 ? Math.max(1, Math.floor(baseCost / 2)) : baseCost;
 }
 
 /** System Intel Action 3: Decrypt a secret town dossier (also lowers H by 1 and counts toward codex milestones). */
@@ -245,14 +388,15 @@ export function decryptTownIntel(state: GameState, docId: string): boolean {
   if (!isIntelDocRevealed(state, doc)) return false;
   state.unlockedIntelIds ??= [];
   if (state.unlockedIntelIds.includes(doc.id)) return false;
-  if (state.pts < doc.costPts) return false;
+  const cost = getLoreDecryptCost(state, doc.costPts);
+  if (state.pts < cost) return false;
 
-  state.pts -= doc.costPts;
+  state.pts -= cost;
   state.unlockedIntelIds.push(doc.id);
   state.h = Math.max(0, state.h - 1);
   note(
     state,
-    `【机密解密】消耗 ${doc.costPts} 纸火点，已解密《${doc.title}》（阴气 −1，已归档至信息收集）。`
+    `【机密解密】消耗 ${cost} 功德，已解密《${doc.title}》（阴气 −1）。`
   );
   syncCodexMilestones(state);
   return true;
@@ -339,14 +483,15 @@ export function decryptDiaryPage(state: GameState, pageId: string): boolean {
   if (!isDiaryPageRevealed(state, page)) return false;
   state.diaryPageIds ??= [];
   if (state.diaryPageIds.includes(page.id)) return false;
-  if (state.pts < page.costPts) return false;
+  const cost = getLoreDecryptCost(state, page.costPts);
+  if (state.pts < cost) return false;
 
-  state.pts -= page.costPts;
+  state.pts -= cost;
   state.diaryPageIds.push(page.id);
   state.h = Math.max(0, state.h - 1);
   note(
     state,
-    `【日记残页】消耗 ${page.costPts} 纸火点，破译前任老板《${page.title}》（阴气 −1，已收录 ${state.diaryPageIds.length}/${DIARY_PAGES.length}）。`
+    `【日记残页】消耗 ${cost} 功德，破译前任老板《${page.title}》（阴气 −1，已收录 ${state.diaryPageIds.length}/${DIARY_PAGES.length}）。`
   );
   syncCodexMilestones(state);
   return true;
@@ -376,6 +521,7 @@ export interface SystemDiagnostics {
   tonightWatched: boolean;
   threatFormulaParts: string[];
   estimatedThreat0: number;
+  systemLevel: SystemLevelState;
   recognition: RecognitionState;
   diaryProgress: {
     unlocked: number;
@@ -407,6 +553,7 @@ export interface SystemDiagnostics {
     upgradesCount: number;
     toolsCount: number;
     toolsTotal: number;
+    echoesCount: number;
   };
   trueEndingChecks: Array<{ label: string; current: string; met: boolean }>;
 }
@@ -414,6 +561,7 @@ export interface SystemDiagnostics {
 export function getSystemDiagnostics(state: GameState): SystemDiagnostics {
   const order = getScheduledNightOrder(state.day, state.h);
   const { threat: estimatedThreat0, parts } = computeThreatBreakdown(state, order);
+  const systemLevel = computeSystemLevel(state);
   const recognition = computeRecognitionState(state);
   const diaryCount = state.diaryPageIds?.length ?? 0;
 
@@ -431,6 +579,7 @@ export function getSystemDiagnostics(state: GameState): SystemDiagnostics {
     tonightWatched: Boolean(order.watched),
     threatFormulaParts: parts,
     estimatedThreat0,
+    systemLevel,
     recognition,
     diaryProgress: {
       unlocked: diaryCount,
@@ -463,7 +612,8 @@ export function getSystemDiagnostics(state: GameState): SystemDiagnostics {
       viralTokensTotal: VIRAL_TOKEN_IDS.length,
       upgradesCount: state.upgrades.length,
       toolsCount: state.unlockedTools?.length ?? 0,
-      toolsTotal: INSPECTION_TOOLS.length
+      toolsTotal: INSPECTION_TOOLS.length,
+      echoesCount: state.triggeredEchoIds?.length ?? 0
     },
     trueEndingChecks: [
       { label: '阴气 < 10', current: `现 ${state.h}`, met: state.h < 10 },
@@ -484,8 +634,7 @@ export function redeemSystemSupply(state: GameState, supplyId: string): boolean 
   if (state.phase === 'site' || state.phase === 'end' || state.phase === 'bad_end') return false;
   const def = SYSTEM_SUPPLIES.find((s) => s.id === supplyId);
   if (!def) return false;
-  if (def.endlessOnly && !state.endless) return false;
-  if (def.minDay && state.day < def.minDay) return false;
+  if (!isSupplyUnlocked(state, def)) return false;
 
   const actualCostPts = def.id === 'sys_ward_doll' ? getWardDollCost(state) : def.costPts;
   const actualCostM = def.costM ?? 0;
@@ -497,16 +646,16 @@ export function redeemSystemSupply(state: GameState, supplyId: string): boolean 
   switch (def.id) {
     case 'sys_ration_1':
       state.ration += 1;
-      note(state, `【系统兑换】消耗 ${actualCostPts} 纸火点，领取生存口粮与净水 ×1（现有 ${state.ration} 份）。`);
+      note(state, `【阿契兑换】消耗 ${actualCostPts} 功德，领取生存口粮与净水 ×1（现有 ${state.ration} 份）。`);
       break;
     case 'sys_ration_3':
       state.ration += 3;
-      note(state, `【系统兑换】消耗 ${actualCostPts} 纸火点，领取三日应急口粮包 ×3（现有 ${state.ration} 份）。`);
+      note(state, `【阿契兑换】消耗 ${actualCostPts} 功德，领取三日应急口粮包 ×3（现有 ${state.ration} 份）。`);
       break;
     case 'sys_clean_paper':
       state.s += 4;
       state.c += 2;
-      note(state, `【系统兑换】消耗 ${actualCostPts} 纸火点，补入系统特供净纸（纸料 +4，洁净 +2）。`);
+      note(state, `【阿契兑换】消耗 ${actualCostPts} 功德，补入特供净纸（纸料 +4，洁净 +2）。`);
       break;
     case 'sys_calm_pill':
       state.h = Math.max(0, state.h - 3);
@@ -520,17 +669,29 @@ export function redeemSystemSupply(state: GameState, supplyId: string): boolean 
       break;
     case 'sys_talisman':
       state.items.talisman += 1;
-      note(state, `【系统兑换】消耗 ${actualCostPts} 纸火点，兑换朱砂安神纸符 ×1。`);
+      note(state, `【阿契兑换】消耗 ${actualCostPts} 功德，兑换朱砂安神纸符 ×1。`);
       break;
     case 'sys_ward_doll':
       state.items.wardDoll += 1;
-      note(state, `【系统兑换】消耗 ${actualCostPts} 纸火点，兑换护身替纸人 ×1（高危夜可压局 −3 或替劫保底）。`);
+      note(state, `【阿契兑换】消耗 ${actualCostPts} 功德，兑换护身替纸人 ×1（高危夜可压局 −3 或替劫保底）。`);
+      break;
+    case 'sys_spirit_dew':
+      state.h = Math.max(0, state.h - 3);
+      state.c += 2;
+      state.f += 1;
+      if (state.helper.hired) {
+        state.helper.nerve = Math.min(10, state.helper.nerve + 2);
+      }
+      note(
+        state,
+        `【镇魂清心露】饮罢甘冽清凉（阴气 −3，洁净 +2，人情 +1${state.helper.hired ? '，小栓胆量 +2' : ''}）。`
+      );
       break;
     case 'sys_extra_turn':
       state.items.extraTurnCharm = (state.items.extraTurnCharm ?? 0) + 1;
       note(
         state,
-        `【无尽兑换】消耗 ${actualCostPts} 纸火点，求得「镇煞延更符」×1（现有 ${state.items.extraTurnCharm}/2 张）。`
+        `【无尽兑换】消耗 ${actualCostPts} 功德，求得「镇煞延更符」×1（现有 ${state.items.extraTurnCharm}/2 张）。`
       );
       break;
     case 'sys_merit_incense':
@@ -539,7 +700,7 @@ export function redeemSystemSupply(state: GameState, supplyId: string): boolean 
       state.endlessScore = (state.endlessScore ?? 0) + 150;
       note(
         state,
-        `【永安功德香】燃香供奉（点 −${actualCostPts}、现 −${actualCostM}）：把柄 −1、阴气 −3，无尽功德 +150！`
+        `【永安镇旬香】燃香供奉（功德 −${actualCostPts}、现 −${actualCostM}）：把柄 −1、阴气 −3，无尽功绩 +150！`
       );
       break;
     default:
@@ -553,7 +714,7 @@ export function buyShopUpgrade(state: GameState, upgradeId: ShopUpgradeId): bool
   if (state.phase === 'site' || state.phase === 'end' || state.phase === 'bad_end') return false;
   const def = SHOP_UPGRADES.find((u) => u.id === upgradeId);
   if (!def) return false;
-  if (state.day < def.minDay) return false;
+  if (!isUpgradeUnlocked(state, def)) return false;
   if (state.upgrades.includes(upgradeId)) return false;
   if (state.pts < def.costPts || state.m < def.costM) return false;
 
@@ -561,7 +722,7 @@ export function buyShopUpgrade(state: GameState, upgradeId: ShopUpgradeId): bool
   state.m -= def.costM;
   state.upgrades.push(upgradeId);
 
-  if (upgradeId === 'tall_cabinet') {
+  if (upgradeId === 'tall_cabinet' || upgradeId === 'beam_plaque') {
     state.apMax += 1;
     state.ap += 1;
   }

@@ -2,7 +2,9 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { CHARACTER_LIST, CHARACTER_PROFILES, getCharacterForDayOrder, getCharacterForNightOrder } from '../data/characters';
 import { ALL_NIGHT_ORDERS, DAY_META, NIGHT_ORDERS, getScheduledNightOrder, getScheduledTrapOrder } from '../data/night';
 import { DAY_ORDERS, ORDER_BY_ID } from '../data/orders';
-import { DIARY_PAGES, INSPECTION_TOOLS, YONGAN_SHOP_RULES } from '../data/systemShop';
+import { getPortraitForCharacter } from '../data/portraits';
+import { STREET_CAUSAL_ECHOES } from '../data/street';
+import { DIARY_PAGES, INSPECTION_TOOLS, SYSTEM_LEVELS, SYSTEM_SKILLS, TOWN_INTEL_DOCS, YONGAN_SHOP_RULES } from '../data/systemShop';
 import {
   computeGuestEntrancePose,
   getGuestEntranceDuration,
@@ -23,6 +25,7 @@ import {
   clearSavedRun,
   computeInitialThreat,
   computeRecognitionState,
+  computeSystemLevel,
   createRun,
   dawn,
   decryptDiaryPage,
@@ -30,6 +33,8 @@ import {
   dismissTutorial,
   evaluateEnding,
   exportBackupCode,
+  exposeNightTrap,
+  findPendingStreetEcho,
   flipToNight,
   forecastTomorrowIntel,
   fulfillDayOrder,
@@ -37,6 +42,7 @@ import {
   getDayOneGuideTip,
   getEndlessWave,
   getInheritableTokens,
+  getLoreDecryptCost,
   getPhaseDurationSec,
   getStageView,
   getSystemDiagnostics,
@@ -45,6 +51,7 @@ import {
   getWardDollCost,
   getWeatherEffect,
   importBackupCode,
+  infuseSystemExp,
   learnSystemSkill,
   listSaveSlots,
   loadMetaArchive,
@@ -128,9 +135,10 @@ describe('Paperfire D1–D15 Engine (P0/P1/P2 Full Suite)', () => {
     expect(state.ration).toBe(3);
     expect(state.pts).toBe(48);
 
-    // Ward doll is gated until Day 2
+    // Ward doll is gated until Lv.2 (50 EXP)
     expect(redeemSystemSupply(state, 'sys_ward_doll')).toBe(false);
     state.day = 2;
+    state.sysExpBonus = 36; // 18 + 36 = 54 >= 50 (Lv.2)
     expect(redeemSystemSupply(state, 'sys_ward_doll')).toBe(true);
     expect(state.items.wardDoll).toBe(1);
     expect(state.pts).toBe(20);
@@ -140,7 +148,8 @@ describe('Paperfire D1–D15 Engine (P0/P1/P2 Full Suite)', () => {
 
   it('purchases permanent shop upgrades and applies passive effects', () => {
     const state = createRun('d1_full');
-    state.day = 5; // all 4 shop upgrades unlocked by D5
+    state.day = 5;
+    state.sysExpBonus = 270; // Lv.5 unlocks tall_cabinet, copper_bell, jade_censer, iron_bolt
     state.pts = 150;
     state.m = 200;
 
@@ -283,6 +292,7 @@ describe('Paperfire D1–D15 Engine (P0/P1/P2 Full Suite)', () => {
 
   it('supports hiring helper in settle, nerve refusal <= 2, calming helper, and named favor cards', () => {
     const state = createRun('d1_full');
+    state.day = 2; // Helper hiring opens from Day 2
     flipToNight(state);
     settleNight(state, 'success');
     getStageView(state, () => {}).moves.find((m) => m.id === 'settle_hire_helper')!.run();
@@ -758,7 +768,8 @@ describe('Paperfire D1–D15 Engine (P0/P1/P2 Full Suite)', () => {
 
   it('supports system intel scanning, tomorrow forecasting, town dossier decryption, codex milestones, and diagnostics', () => {
     const st = createRun('d1_full');
-    st.day = 5; // scan (D2), forecast (D3), and intel_red_bride (D5) unlocked
+    st.day = 5; // D5 + Lv.5 unlocks scan (Lv.3), forecast (Lv.3), and intel_red_bride (Lv.5 & D5)
+    st.sysExpBonus = 270;
     st.pts = 80;
     st.h = 6;
 
@@ -805,6 +816,8 @@ describe('Paperfire D1–D15 Engine (P0/P1/P2 Full Suite)', () => {
 
   it('enforces skill prerequisites, applies all 3 skill branches across day/night/site/settle, and claims skill milestones', () => {
     const st = createRun('d1_full');
+    st.day = 2; // craft_talisman unlocked from D2
+    st.sysExpBonus = 210; // Lv.4 unlocks Tier 1–3 skills for testing full branch synergies
     st.pts = 300;
     st.h = 6;
 
@@ -860,6 +873,7 @@ describe('Paperfire D1–D15 Engine (P0/P1/P2 Full Suite)', () => {
 
     // sight_echo triggers warning on night board even without scanning (test on fresh state)
     const stEcho = createRun('d1_full');
+    stEcho.sysExpBonus = 50; // Lv.2 unlocks 技能研习
     stEcho.pts = 30;
     expect(learnSystemSkill(stEcho, 'sight_echo')).toBe(true);
     flipToNight(stEcho);
@@ -872,6 +886,7 @@ describe('Paperfire D1–D15 Engine (P0/P1/P2 Full Suite)', () => {
 
     // 3. Ward branch effects: active site skills (ward_flame & ward_decree), ward_heart free nerve & double clean & no yin on improvise, half-price unlimited handle wash
     const stWard = createRun('d6_peak');
+    stWard.sysExpBonus = 150; // Lv.4 unlocks Tier 1–3 ward skills
     stWard.pts = 150;
     stWard.favorCards = [];
     stWard.items.talisman = 0;
@@ -913,6 +928,7 @@ describe('Paperfire D1–D15 Engine (P0/P1/P2 Full Suite)', () => {
 
   it('supports strolling between front and back Qilou street blocks and exploring teahouse, bookstore, shrine, and alley', () => {
     const st = createRun('d1_full');
+    st.day = 3; // Back street opens on Day 3
     st.dayTab = 'street';
     st.h = 6;
     st.helper = { hired: true, name: '伙计小栓', nerve: 5 };
@@ -948,10 +964,10 @@ describe('Paperfire D1–D15 Engine (P0/P1/P2 Full Suite)', () => {
     expect(st.h).toBe(Math.max(0, hBeforeShrine - 3));
     expect(st.helper.nerve).toBe(nerveBeforeShrine + 2);
 
-    // 4. Old Locust Alley daily discovery (Day 1 -> paper +2)
-    const sBeforeAlley = st.s;
+    // 4. Old Locust Alley daily discovery (Day 3 -> talisman +1)
+    const talismanBeforeAlley = st.items.talisman;
     getStageView(st, () => {}).moves.find((m) => m.id === 'explore_alley')!.run();
-    expect(st.s).toBe(sBeforeAlley + 2);
+    expect(st.items.talisman).toBe(talismanBeforeAlley + 1);
 
     // Next day resets streetVisitedToday and 2nd bookstore visit unlocks a free intel doc
     flipToNight(st);
@@ -1126,11 +1142,13 @@ describe('Paperfire D1–D15 Engine (P0/P1/P2 Full Suite)', () => {
     getStageView(st, () => {}).moves.find((m) => m.id === 'supply_small')!.run();
     expect(st.m).toBe(mBeforeSupply - 7);
 
-    // 2. ward_badge gives +2 C (instead of +1) at City God Shrine
+    // 2. ward_badge gives +2 C (instead of +1) at City God Shrine (back street opens on Day 3)
+    st.day = 3;
     st.streetZone = 'back';
     const cBeforeShrine = st.c;
     getStageView(st, () => {}).moves.find((m) => m.id === 'explore_shrine')!.run();
     expect(st.c).toBe(cBeforeShrine + 2);
+    st.day = 1;
 
     // 3. red_zhong_die adds +4 cash to daytime standard/fine fulfillment + auto-claims ms_viral_3 milestone (+22 pts)
     st.dayTab = 'orders';
@@ -1208,8 +1226,8 @@ describe('Paperfire D1–D15 Engine (P0/P1/P2 Full Suite)', () => {
     Object.defineProperty(globalThis, 'localStorage', { value: mem, configurable: true, writable: true });
     clearMetaArchive();
 
-    // 1. 4 Iron Shop Rules & daily weather tags for all 15 days
-    expect(YONGAN_SHOP_RULES).toHaveLength(4);
+    // 1. 7 Iron Shop Rules & daily weather tags for all 15 days
+    expect(YONGAN_SHOP_RULES).toHaveLength(7);
     expect(DIARY_PAGES).toHaveLength(5);
     expect(INSPECTION_TOOLS).toHaveLength(2);
     for (let d = 1; d <= 15; d++) {
@@ -1238,8 +1256,8 @@ describe('Paperfire D1–D15 Engine (P0/P1/P2 Full Suite)', () => {
     expect(d1Unlocks.canScanTrap).toBe(false);
     expect(d1Unlocks.canForecastNext).toBe(false);
     expect(d1Unlocks.finalAuditRevealed).toBe(false);
-    expect(d1Unlocks.revealedRules).toHaveLength(2);
-    expect(d1Unlocks.revealedIntelDocs).toHaveLength(2);
+    expect(d1Unlocks.revealedRules).toHaveLength(0);
+    expect(d1Unlocks.revealedIntelDocs).toHaveLength(0);
     expect(d1Unlocks.revealedDiaryPages).toHaveLength(0);
     expect(d1Unlocks.revealedTools).toHaveLength(0);
     expect(decryptDiaryPage(d1, 'diary_1')).toBe(false);
@@ -1248,9 +1266,10 @@ describe('Paperfire D1–D15 Engine (P0/P1/P2 Full Suite)', () => {
     expect(buyShopUpgrade(d1, 'copper_bell')).toBe(false);
     expect(scanTonightTrapIntel(d1)).toBe(false);
 
-    // Day 2 unlocks diary_1 & sequential chain reveals next page as each is decrypted!
+    // Day 12 (Lv.6+) unlocks all 5 former-owner diary pages (with dual-gate day >= minDay protection)
     const st = createRun('d1_full');
-    st.day = 2;
+    st.day = 12;
+    st.sysExpBonus = 300; // Lv.6 (198 + 300 = 498 >= 490)
     st.pts = 100;
     st.h = 7;
     for (const page of DIARY_PAGES) {
@@ -1299,6 +1318,7 @@ describe('Paperfire D1–D15 Engine (P0/P1/P2 Full Suite)', () => {
   it('supports Red Thread / Bronze Mirror nighttime inspection and D11 Lying Drowned Student Girl twist + oar passives', () => {
     const st = createRun('d1_full');
     st.day = 11;
+    st.sysExpBonus = 60; // Lv.4 (180 + 60 = 240 >= 220) unlocks Bronze Mirror
     st.pts = 80;
     st.m = 80;
     st.s = 8;
@@ -1503,6 +1523,7 @@ describe('Paperfire D1–D15 Engine (P0/P1/P2 Full Suite)', () => {
     // 3. D6 omen/peak: night success gains +6 extra pts, teahouse lowers yin by 2
     const d6 = createRun('d6_peak');
     d6.h = 6;
+    d6.triggeredEchoIds = ['echo_d2_wu']; // isolate weather effect from D2 causal echo
     d6.dayTab = 'street';
     d6.streetZone = 'back';
     getStageView(d6, () => {}).moves.find((m) => m.id === 'explore_teahouse')!.run();
@@ -1951,5 +1972,386 @@ describe('Paperfire D1–D15 Engine (P0/P1/P2 Full Suite)', () => {
       expect(endPose.scaleX).toBe(1);
       expect(endPose.scaleY).toBe(1);
     }
+  });
+
+  it('unlocks Aqi system supplies, upgrades, tools, skills, and lore progressively across Lv.1-Lv.9', () => {
+    const st = createRun('d1_full');
+    st.pts = 900;
+    st.m = 600;
+
+    expect(SYSTEM_LEVELS).toHaveLength(9);
+    expect(SYSTEM_SKILLS).toHaveLength(12);
+    expect(TOWN_INTEL_DOCS).toHaveLength(9);
+
+    // Fresh Day 1 starts at Lv.1 初契学徒
+    expect(computeSystemLevel(st).level).toBe(1);
+    expect(redeemSystemSupply(st, 'sys_ward_doll')).toBe(false);
+    expect(buyShopUpgrade(st, 'copper_bell')).toBe(false);
+    expect(buyInspectionTool(st, 'red_thread')).toBe(false);
+    expect(learnSystemSkill(st, 'craft_nimble')).toBe(false);
+    expect(scanTonightTrapIntel(st)).toBe(false);
+    expect(decryptDiaryPage(st, 'diary_1')).toBe(false);
+
+    // Infusing system EXP three times on Day 1 pushes Lv.1 -> Lv.2 引灯掌柜 (54 >= 50)
+    const r1 = infuseSystemExp(st);
+    expect(r1.ok).toBe(true);
+    expect(r1.leveledUp).toBe(false);
+    const r2 = infuseSystemExp(st);
+    expect(r2.ok).toBe(true);
+    expect(r2.leveledUp).toBe(false);
+    const r3 = infuseSystemExp(st);
+    expect(r3.ok).toBe(true);
+    expect(r3.leveledUp).toBe(true);
+    expect(r3.level).toBe(2);
+
+    // Lv.2 unlocks ward doll, copper bell & red thread
+    expect(redeemSystemSupply(st, 'sys_ward_doll')).toBe(true);
+    expect(buyShopUpgrade(st, 'copper_bell')).toBe(true);
+    expect(buyInspectionTool(st, 'red_thread')).toBe(true);
+    // Still Lv.2 until reaching 120 EXP
+    expect(computeSystemLevel(st).level).toBe(2);
+
+    // Advance to D3 + Lv.3 (120): unlocks scan, forecast, diary_1 & tall_cabinet
+    st.day = 3;
+    st.sysExpBonus = 70; // 36 + 24 + 70 = 130 >= 120 (Lv.3)
+    expect(computeSystemLevel(st).level).toBe(3);
+    expect(scanTonightTrapIntel(st)).toBe(true);
+    expect(decryptDiaryPage(st, 'diary_1')).toBe(true);
+    expect(buyShopUpgrade(st, 'tall_cabinet')).toBe(true);
+    expect(forecastTomorrowIntel(st)).toBe(true);
+
+    // Advance to D4 + Lv.4 观煞行家 (220): unlocks bronze_mirror & jade_censer
+    st.day = 4;
+    st.sysExpBonus = 150;
+    expect(computeSystemLevel(st).level).toBe(4);
+    expect(buyInspectionTool(st, 'bronze_mirror')).toBe(true);
+    expect(buyShopUpgrade(st, 'jade_censer')).toBe(true);
+
+    // Advance to D5 + Lv.5 镇魂敕主 (340): unlocks iron_bolt & intel_red_bride
+    st.day = 5;
+    st.sysExpBonus = 230;
+    expect(computeSystemLevel(st).level).toBe(5);
+    expect(buyShopUpgrade(st, 'iron_bolt')).toBe(true);
+    expect(decryptTownIntel(st, 'intel_red_bride')).toBe(true);
+
+    // Advance to D13 + Lv.6 永安界主 (490 <= exp < 670): Lv.7+ upgrades & dossiers stay gated
+    st.day = 13;
+    st.sysExpBonus = 230;
+    expect(computeSystemLevel(st).level).toBe(6);
+    expect(computeSystemLevel(st).isMax).toBe(false);
+    expect(buyShopUpgrade(st, 'cinnabar_inkstone')).toBe(false);
+    expect(decryptTownIntel(st, 'intel_three_sins')).toBe(false);
+    expect(decryptTownIntel(st, 'intel_true_ending')).toBe(true);
+
+    // Lv.7 司夜巡灯 (670): unlocks cinnabar_inkstone, intel_three_sins & rule_name
+    st.sysExpBonus = 400;
+    expect(computeSystemLevel(st).level).toBe(7);
+    expect(buyShopUpgrade(st, 'cinnabar_inkstone')).toBe(true);
+    expect(decryptTownIntel(st, 'intel_three_sins')).toBe(true);
+    expect(buyShopUpgrade(st, 'beam_plaque')).toBe(false);
+    expect(redeemSystemSupply(st, 'sys_spirit_dew')).toBe(false);
+
+    // Lv.8 阴阳司簿 (880): unlocks beam_plaque (+1 apMax), sys_spirit_dew & intel_ancestral_pact
+    st.sysExpBonus = 600;
+    expect(computeSystemLevel(st).level).toBe(8);
+    const apMaxBefore = st.apMax;
+    expect(buyShopUpgrade(st, 'beam_plaque')).toBe(true);
+    expect(st.apMax).toBe(apMaxBefore + 1);
+    expect(redeemSystemSupply(st, 'sys_spirit_dew')).toBe(true);
+    expect(decryptTownIntel(st, 'intel_ancestral_pact')).toBe(true);
+
+    // Lv.9 掌灯破界 (1120, max): reveals all 7 iron rules, unlocks intel_beyond_fog at half cost, blocks infusion
+    st.sysExpBonus = 860;
+    const maxLv = computeSystemLevel(st);
+    expect(maxLv.level).toBe(9);
+    expect(maxLv.isMax).toBe(true);
+    expect(getSystemProgressUnlocks(st).revealedRules).toHaveLength(YONGAN_SHOP_RULES.length);
+    const beyondDoc = TOWN_INTEL_DOCS.find((d) => d.id === 'intel_beyond_fog')!;
+    expect(getLoreDecryptCost(st, beyondDoc.costPts)).toBe(Math.max(4, Math.ceil(beyondDoc.costPts * 0.5)));
+    const ptsBeforeDecrypt = st.pts;
+    expect(decryptTownIntel(st, 'intel_beyond_fog')).toBe(true);
+    expect(st.pts).toBe(ptsBeforeDecrypt - getLoreDecryptCost(st, beyondDoc.costPts));
+    expect(infuseSystemExp(st).ok).toBe(false);
+  });
+
+  it('supports Tier-4 secret skills, Lv.7-9 shop/supply/passive synergies, and active site move 双灯封界', () => {
+    const st = createRun('d6_peak');
+    st.pts = 900;
+    st.m = 600;
+    st.h = 12; // yinBonus = 2
+    st.c = 4;
+    st.learnedSkills = [];
+    st.upgrades = [];
+    st.sysExpBonus = 1100; // Lv.9 (1120+)
+
+    // Learn all 3 branches up through Tier-4 秘传
+    expect(learnSystemSkill(st, 'craft_nimble')).toBe(true);
+    expect(learnSystemSkill(st, 'craft_trim')).toBe(true);
+    expect(learnSystemSkill(st, 'craft_master')).toBe(true);
+    expect(learnSystemSkill(st, 'craft_soul')).toBe(true);
+
+    expect(learnSystemSkill(st, 'sight_echo')).toBe(true);
+    expect(learnSystemSkill(st, 'sight_omen')).toBe(true);
+    expect(learnSystemSkill(st, 'sight_eye')).toBe(true);
+    expect(learnSystemSkill(st, 'sight_truth')).toBe(true);
+
+    expect(learnSystemSkill(st, 'ward_flame')).toBe(true);
+    expect(learnSystemSkill(st, 'ward_heart')).toBe(true);
+    expect(learnSystemSkill(st, 'ward_decree')).toBe(true);
+    expect(learnSystemSkill(st, 'ward_seal')).toBe(true);
+    expect(st.claimedCodexMilestones).toContain('ms_skill_9');
+    expect(st.claimedCodexMilestones).toContain('ms_level_7');
+
+    // Buy Lv.7 cinnabar_inkstone & Lv.8 beam_plaque
+    expect(buyShopUpgrade(st, 'cinnabar_inkstone')).toBe(true);
+    expect(buyShopUpgrade(st, 'beam_plaque')).toBe(true);
+
+    // Threat reduction stacks beam_plaque (peak -1) + sight_truth (yinBonus > 0 -> -1) + sight_eye (-1)
+    const bride = NIGHT_ORDERS.n6_peak_bride;
+    const baseThreatWithoutNew = computeInitialThreat(
+      { ...st, upgrades: [], learnedSkills: ['sight_eye'] },
+      bride
+    );
+    const reducedThreat = computeInitialThreat(st, bride);
+    expect(reducedThreat).toBe(Math.max(1, baseThreatWithoutNew - 2));
+
+    // Spirit dew supply: H -3, C +2, F +1
+    const hBeforeDew = st.h;
+    const cBeforeDew = st.c;
+    const fBeforeDew = st.f;
+    expect(redeemSystemSupply(st, 'sys_spirit_dew')).toBe(true);
+    expect(st.h).toBe(Math.max(0, hBeforeDew - 3));
+    expect(st.c).toBe(cBeforeDew + 2);
+    expect(st.f).toBe(fBeforeDew + 1);
+
+    // Trap expose gets sight_echo (+4) + sight_truth (+6, extra H -1) + Lv.9 (+4)
+    flipToNight(st);
+    const trapOrder = getScheduledTrapOrder(6);
+    st.h = 6;
+    const ptsBeforeTrap = st.pts;
+    exposeNightTrap(st, trapOrder);
+    expect(st.pts).toBe(ptsBeforeTrap + 6 + 4 + 6 + 4);
+    expect(st.h).toBe(4); // base -1 + sight_truth -1
+
+    // Active Tier-4 site move: 秘 · 双灯封界 (threat -3, H -1, C +2, once per night)
+    st.activeNightOrderId = bride.id;
+    startSite(st);
+    st.threat = 5;
+    st.h = 5;
+    const cSiteBefore = st.c;
+    const sealMove = getStageView(st, () => {}).moves.find((m) => m.id === 'skill-ward-seal');
+    expect(sealMove).toBeTruthy();
+    expect(sealMove!.reason).toBe('');
+    sealMove!.run();
+    expect(st.threat).toBe(2);
+    expect(st.h).toBe(4);
+    expect(st.c).toBe(cSiteBefore + 2);
+    // Cannot reuse in the same night
+    const sealMoveAgain = getStageView(st, () => {}).moves.find((m) => m.id === 'skill-ward-seal');
+    expect(sealMoveAgain?.reason).toContain('双灯封界');
+
+    // Night success grants cinnabar_inkstone (+5 pts) & craft_soul (C +1), and dawn lowers H -1
+    const cBeforeSettle = st.c;
+    settleNight(st, 'success');
+    expect(st.c).toBe(cBeforeSettle + 1);
+    expect(st.lastSettleSummary).toContain('朱砂压契砚 +5 功德');
+    expect(st.lastSettleSummary).toContain('化纸通灵 洁净 +1');
+    st.h = 5;
+    st.ration = 3;
+    dawn(st);
+    expect(st.h).toBe(4); // cinnabar_inkstone dawn -1
+  });
+
+  it('triggers cross-day Old Street causal echoes once per run and tracks echo milestone & EXP', () => {
+    expect(STREET_CAUSAL_ECHOES).toHaveLength(8);
+    const st = createRun('d6_peak');
+    st.day = 9;
+    st.ap = 6;
+    st.m = 120;
+    st.h = 8;
+    st.outcomes[2] = 'success';
+    st.outcomes[3] = 'success';
+    st.outcomes[5] = 'success';
+    st.outcomes[8] = 'success';
+
+    expect(findPendingStreetEcho(st, 'teahouse')?.id).toBe('echo_d2_wu');
+    expect(findPendingStreetEcho(st, 'bookstore')?.id).toBe('echo_d3_ajie');
+    expect(findPendingStreetEcho(st, 'shrine')?.id).toBe('echo_d5_account');
+    expect(findPendingStreetEcho(st, 'tailor')?.id).toBe('echo_d8_tailor');
+
+    const expBefore = computeSystemLevel(st).exp;
+    st.dayTab = 'street';
+    st.streetZone = 'back';
+
+    // 1. Teahouse triggers echo_d2_wu (ty +1, h -1)
+    const tyBefore = st.ty;
+    getStageView(st, () => {}).moves.find((m) => m.id === 'explore_teahouse')!.run();
+    expect(st.triggeredEchoIds).toContain('echo_d2_wu');
+    expect(st.ty).toBe(tyBefore + 2); // base +1 + echo +1
+
+    // 2. Bookstore triggers echo_d3_ajie (m +18, pts +6)
+    const mBeforeBook = st.m;
+    getStageView(st, () => {}).moves.find((m) => m.id === 'explore_bookstore')!.run();
+    expect(st.triggeredEchoIds).toContain('echo_d3_ajie');
+    expect(st.m).toBe(mBeforeBook - 8 + 18);
+
+    // 3. Shrine triggers echo_d5_account (pts +8, f +1) -> 3 echoes unlocks ms_echo_3 (+20 pts)
+    const fBeforeShrine = st.f;
+    getStageView(st, () => {}).moves.find((m) => m.id === 'explore_shrine')!.run();
+    expect(st.triggeredEchoIds).toContain('echo_d5_account');
+    expect(st.f).toBe(fBeforeShrine + 1);
+    expect(st.claimedCodexMilestones).toContain('ms_echo_3');
+    expect(computeSystemLevel(st).exp).toBeGreaterThanOrEqual(expBefore + 24); // 3 * 8 EXP
+  });
+
+  it('offers 匠心守规 (ritual) craftsmanship choice on key folklore daytime orders and stacks with 化纸通灵', () => {
+    const st = createRun('d6_peak');
+    st.day = 7;
+    const order = ORDER_BY_ID.d7_opera_crown;
+    st.todayOrders = [order.id];
+    st.selectedOrderId = order.id;
+    st.dialogueStep = 99; // finished listening
+    st.ap = 4;
+    st.s = 6;
+    st.c = 1; // below ritualMinC = 2
+    st.h = 5;
+
+    const movesLowC = getStageView(st, () => {}).moves;
+    const ritualLocked = movesLowC.find((m) => m.id === `craft_ritual_${order.id}`);
+    expect(ritualLocked).toBeTruthy();
+    expect(ritualLocked!.reason).toBe('洁净≥2');
+
+    // Raise cleanliness & learn craft_soul (化纸通灵)
+    st.c = 3;
+    st.learnedSkills = ['craft_nimble', 'craft_trim', 'craft_master', 'craft_soul'];
+    const mBefore = st.m;
+    const ptsBefore = st.pts;
+    const tyBefore = st.ty;
+    const hBefore = st.h;
+    const cBefore = st.c;
+
+    const ritualReady = getStageView(st, () => {}).moves.find((m) => m.id === `craft_ritual_${order.id}`);
+    expect(ritualReady!.reason).toBe('');
+    ritualReady!.run();
+
+    expect(st.h).toBe(hBefore - 1);
+    expect(st.c).toBe(cBefore + 2);
+    expect(st.ty).toBe(tyBefore + order.tyReward + 2);
+    expect(st.m).toBe(mBefore + order.payBase + 8 + 15);
+    expect(st.pts).toBeGreaterThanOrEqual(ptsBefore + (order.ptsReward ?? 4) + 6 + 4);
+    expect(st.visitRecords?.[0].result).toBe('completed_ritual');
+  });
+
+  it('assigns a unique portrait asset to every single character in CHARACTER_LIST (58/58 zero duplicates)', () => {
+    const seen = new Map<string, string>();
+    for (const c of CHARACTER_LIST) {
+      const asset = getPortraitForCharacter(c.id, c.art, c.camp);
+      expect(asset, `missing portrait for ${c.id}`).toBeTruthy();
+      const src = asset!.src;
+      expect(src).toMatch(/^\.\/portraits\/\d{2}-.+\.jpg$/);
+      expect(seen.has(src), `duplicate portrait ${src} shared by ${seen.get(src)} and ${c.id}`).toBe(false);
+      seen.set(src, c.id);
+    }
+    expect(seen.size).toBe(CHARACTER_LIST.length);
+  });
+
+  it('enforces D1-D3 staged feature unlocks, balanced EXP cadence, and anti-spoiler dual gates', () => {
+    const st = createRun('d1_full');
+    st.m = 120;
+    st.s = 12;
+    st.c = 6;
+    st.ration = 5;
+
+    // --- Day 1: Minimal Core Loop ---
+    // Daytime counter shows ONLY standard & fine (hides rush, proxy, ritual)
+    const d1Order = ORDER_BY_ID.d1_chen_white;
+    st.selectedOrderId = d1Order.id;
+    st.dialogueStep = 99;
+    const d1CraftIds = getStageView(st, () => {}).moves.map((m) => m.id);
+    expect(d1CraftIds).toContain(`craft_std_${d1Order.id}`);
+    expect(d1CraftIds).toContain(`craft_fine_${d1Order.id}`);
+    expect(d1CraftIds).not.toContain(`craft_rush_${d1Order.id}`);
+    expect(d1CraftIds).not.toContain(`craft_proxy_${d1Order.id}`);
+    expect(d1CraftIds).not.toContain(`craft_ritual_${d1Order.id}`);
+    st.selectedOrderId = null;
+
+    // Street on D1: only front street core (hides incense rival, craft_talisman, street_go_back)
+    st.dayTab = 'street';
+    const d1StreetIds = getStageView(st, () => {}).moves.map((m) => m.id);
+    expect(d1StreetIds).toContain('supply_small');
+    expect(d1StreetIds).toContain('inquire_liu');
+    expect(d1StreetIds).not.toContain('incense_dirty_supply');
+    expect(d1StreetIds).not.toContain('craft_talisman');
+    expect(d1StreetIds).not.toContain('street_go_back');
+    st.dayTab = 'orders';
+
+    // Complete full Day 1 (2 living + 1 trap exposed + 1 night success = 38 EXP) -> STILL Lv.1 on D1!
+    fulfillDayOrder(st, d1Order, 'standard');
+    const secondD1 = ORDER_BY_ID[st.todayOrders.find((id) => id !== d1Order.id)!];
+    fulfillDayOrder(st, secondD1, 'standard');
+    flipToNight(st);
+    const d1Trap = getScheduledTrapOrder(1);
+    exposeNightTrap(st, d1Trap);
+    settleNight(st, 'success');
+    expect(computeSystemLevel(st).exp).toBe(38);
+    expect(computeSystemLevel(st).level).toBe(1);
+
+    // D1 settle hides helper hire
+    const d1SettleIds = getStageView(st, () => {}).moves.map((m) => m.id);
+    expect(d1SettleIds).not.toContain('settle_hire_helper');
+
+    // --- Day 2 Dawn: Crosses to Lv.2 (56 >= 50) & unlocks risk/reward mechanics ---
+    dawn(st);
+    expect(st.day).toBe(2);
+    expect(computeSystemLevel(st).level).toBe(2);
+    expect(st.message).toContain('阿契启封');
+
+    // D2 counter opens rush & proxy, still hides ritual
+    const d2Order = ORDER_BY_ID.d2_wu_cleanse;
+    st.selectedOrderId = d2Order.id;
+    st.dialogueStep = 99;
+    const d2CraftIds = getStageView(st, () => {}).moves.map((m) => m.id);
+    expect(d2CraftIds).toContain(`craft_rush_${d2Order.id}`);
+    expect(d2CraftIds).toContain(`craft_proxy_${d2Order.id}`);
+    expect(d2CraftIds).not.toContain(`craft_ritual_${d2Order.id}`);
+    st.selectedOrderId = null;
+
+    // D2 street opens incense rival & craft_talisman, still hides back street
+    st.dayTab = 'street';
+    const d2StreetIds = getStageView(st, () => {}).moves.map((m) => m.id);
+    expect(d2StreetIds).toContain('incense_dirty_supply');
+    expect(d2StreetIds).toContain('craft_talisman');
+    expect(d2StreetIds).not.toContain('street_go_back');
+    st.dayTab = 'orders';
+
+    // D2 settle opens helper hire
+    flipToNight(st);
+    settleNight(st, 'success');
+    expect(getStageView(st, () => {}).moves.some((m) => m.id === 'settle_hire_helper')).toBe(true);
+
+    // --- Day 3 Dawn: Back street & ritual craftsmanship unlock, Bookstore respects anti-spoiler minDay ---
+    dawn(st);
+    expect(st.day).toBe(3);
+    expect(st.message).toContain('深街旧坊');
+    st.dayTab = 'street';
+    expect(getStageView(st, () => {}).moves.some((m) => m.id === 'street_go_back')).toBe(true);
+
+    // Even if player rushes high EXP on D3, future chapter dossiers/diaries/rules stay sealed by minDay!
+    st.sysExpBonus = 1200; // Lv.9 on Day 3
+    expect(computeSystemLevel(st).level).toBe(9);
+    expect(decryptTownIntel(st, 'intel_red_bride')).toBe(false); // minDay 5
+    expect(decryptTownIntel(st, 'intel_true_ending')).toBe(false); // minDay 13
+    expect(decryptDiaryPage(st, 'diary_5')).toBe(false); // minDay 12
+    expect(getSystemProgressUnlocks(st).revealedRules.some((r) => r.id === 'rule_lamp_eternal')).toBe(false);
+
+    // Bookstore free dossier drop on D3 only pulls from D1–D3 dossiers (never leaks D5+ spoilers)
+    st.unlockedIntelIds = ['intel_three_lamps', 'intel_system_origin']; // all minDay <= 3 already unlocked
+    st.streetZone = 'back';
+    st.bookstoreVisitsTotal = 1; // next visit is #2
+    const ptsBeforeBook = st.pts;
+    getStageView(st, () => {}).moves.find((m) => m.id === 'explore_bookstore')!.run();
+    expect(st.unlockedIntelIds).toHaveLength(2); // did NOT leak intel_red_bride!
+    expect(st.pts).toBeGreaterThanOrEqual(ptsBeforeBook + 14); // awarded fallback research bonus (+ milestones)
+    expect(st.log.some((entry) => entry.includes('考据赏金'))).toBe(true);
   });
 });

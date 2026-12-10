@@ -1,10 +1,13 @@
 import './styles/game.css';
-import { getDayMeta, getScheduledNightOrder } from './data/night';
+import { getBodyAnomalyForDay } from './data/immersion';
+import { getDayMeta, getScheduledNightOrder, getScheduledTrapOrder } from './data/night';
+import { GAMEPLAY_UNLOCK_DAYS } from './data/systemShop';
 import type { ActionOption, GameState } from './data/types';
 import {
   buyInspectionTool,
   buyShopUpgrade,
   clearSavedRun,
+  computeRecognitionState,
   createRun,
   decryptDiaryPage,
   decryptTownIntel,
@@ -16,6 +19,7 @@ import {
   getStageView,
   hasEndlessEdict,
   importBackupCode,
+  infuseSystemExp,
   learnSystemSkill,
   loadRun,
   redeemSystemSupply,
@@ -34,6 +38,7 @@ import { createHudController, type ClockView } from './ui/hud';
 import { createPrologueController } from './ui/prologue';
 import { createRosterController } from './ui/roster';
 import { renderStage } from './ui/stage';
+import { createSystemMascotController } from './ui/systemMascot';
 
 const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -43,7 +48,6 @@ const prologue = createPrologueController(sfx);
 const epilogue = createEpilogueController(sfx);
 const endingScreen = createEndingScreenController((kind) => {
   if (kind === 'ledger') byId('open-ledger').click();
-  else if (kind === 'roster') byId('open-roster').click();
   else if (kind === 'settings') byId('open-settings').click();
   else {
     sfx.paper();
@@ -52,6 +56,19 @@ const endingScreen = createEndingScreenController((kind) => {
   }
 });
 const roster = createRosterController(() => sfx.paper());
+const systemMascot = createSystemMascotController(() => {
+  sfx.paper();
+  dialogs.openSystemShop(state);
+  syncClockHud();
+});
+document.getElementById('aqi-live-strip')?.addEventListener('click', (event) => {
+  if ((event.target as HTMLElement).closest('#guide-dismiss')) return;
+  const strip = event.currentTarget as HTMLElement;
+  if (strip.dataset.mode === 'guide') return;
+  sfx.paper();
+  dialogs.openSystemShop(state);
+  syncClockHud();
+});
 document.body.classList.add('style-comic2d');
 const sceneCtrl = createComic2DScene(
   byId('game-world'),
@@ -188,6 +205,7 @@ function syncClockHud() {
   const modalPaused = isModalPaused();
   const reading = !modalPaused && isReadingDialogue();
   sceneCtrl?.setPaused(modalPaused || endingScreen.isActive());
+  systemMascot.setPaused(modalPaused || endingScreen.isActive());
   endingScreen.setFxPaused(modalPaused);
   hud.renderClock(buildClockView(modalPaused || reading, reading ? '听客暂停' : '暂停'));
 }
@@ -295,10 +313,25 @@ const dialogs = createDialogsController(
       }
       return false;
     },
+    onInfuseExp: () => {
+      const res = infuseSystemExp(state);
+      if (res.ok) {
+        if (res.leveledUp) {
+          sfx.stamp();
+          sfx.reward();
+        } else {
+          sfx.paper();
+        }
+        render();
+      }
+      return res;
+    },
     onInspectCharacter: (characterId) => {
       sfx.paper();
-      roster.open(state, characterId);
-      syncClockHud();
+      roster.selectCharacter(state, characterId);
+    },
+    onSyncRoster: (st) => {
+      roster.sync(st);
     },
     onStartConfiguredRun: (options) => {
       startFreshRun(options, false);
@@ -353,9 +386,92 @@ const dialogs = createDialogsController(
       render();
       byId('stage').scrollTop = 0;
       return { ok: true, message: '备份码已成功恢复！' };
-    }
+    },
+    onTearSound: () => sfx.paperTear()
   }
 );
+
+  const anomalyBannerEl = document.getElementById('body-anomaly-banner') as HTMLElement | null;
+  const anomalyTagEl = document.getElementById('ba-tag') as HTMLElement | null;
+  const anomalyTextEl = document.getElementById('ba-text') as HTMLElement | null;
+  const anomalyCloseEl = document.getElementById('ba-close') as HTMLButtonElement | null;
+  const craftToastEl = document.getElementById('craft-ritual-toast') as HTMLElement | null;
+  const stageFxLayerEl = document.getElementById('stage-fx-layer') as HTMLElement | null;
+  const seenAnomalyDays = new Set<number>();
+  let anomalyTimer = 0;
+  let craftTimers: number[] = [];
+
+  function triggerStageFx(kind: 'seal' | 'banish' | 'omen', sealChar = '镇') {
+    if (!stageFxLayerEl || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const node = document.createElement('div');
+    node.className = `stage-fx-pulse fx-${kind}`;
+    if (kind === 'seal') {
+      node.innerHTML = `<span class="sfx-ring"></span><span class="sfx-ring delay"></span><span class="sfx-seal">${sealChar}</span>`;
+    } else if (kind === 'banish') {
+      node.innerHTML = `<span class="sfx-banish-wave"></span><span class="sfx-seal banish">${sealChar}</span>`;
+    } else {
+      node.innerHTML = `<span class="sfx-omen-wash"></span>`;
+    }
+    stageFxLayerEl.append(node);
+    window.setTimeout(() => node.remove(), 1150);
+  }
+
+  anomalyCloseEl?.addEventListener('click', () => {
+    if (anomalyBannerEl) anomalyBannerEl.hidden = true;
+    window.clearTimeout(anomalyTimer);
+  });
+
+  function syncRecognitionImmersion() {
+    const recog = computeRecognitionState(state);
+    const diaryCount = (state.diaryPageIds ?? []).length;
+    const tier =
+      diaryCount >= 5
+        ? 'normal'
+        : recog.pct >= 85
+          ? 'critical'
+          : recog.pct >= 60
+            ? 'uneasy'
+            : 'normal';
+    document.body.dataset.recogTier = tier;
+  }
+
+  function maybeShowBodyAnomaly() {
+    if (!anomalyBannerEl || !anomalyTagEl || !anomalyTextEl) return;
+    if (prologue.isOpen() || epilogue.isOpen() || endingScreen.isActive()) return;
+    if (state.phase === 'site' || state.phase === 'end' || state.phase === 'bad_end') return;
+    if (seenAnomalyDays.has(state.day)) return;
+    const beat = getBodyAnomalyForDay(state.day);
+    if (!beat) return;
+    seenAnomalyDays.add(state.day);
+    anomalyTagEl.textContent = `纸身异感 · ${beat.title}`;
+    anomalyTextEl.textContent = beat.whisper;
+    anomalyBannerEl.hidden = false;
+    window.clearTimeout(anomalyTimer);
+    anomalyTimer = window.setTimeout(() => {
+      if (anomalyBannerEl) anomalyBannerEl.hidden = true;
+    }, 9000);
+  }
+
+  function playCraftRitualToast() {
+    if (!craftToastEl) return;
+    for (const t of craftTimers) window.clearTimeout(t);
+    craftTimers = [];
+    const steps = Array.from(craftToastEl.querySelectorAll<HTMLElement>('.cr-step'));
+    steps.forEach((s) => s.classList.remove('lit'));
+    craftToastEl.hidden = false;
+    steps.forEach((step, idx) => {
+      craftTimers.push(
+        window.setTimeout(() => {
+          step.classList.add('lit');
+        }, idx * 240)
+      );
+    });
+    craftTimers.push(
+      window.setTimeout(() => {
+        craftToastEl.hidden = true;
+      }, 1150)
+    );
+  }
 
 function syncAmbientAudio() {
   const spec = resolveAmbientScene(state, document.hidden);
@@ -364,20 +480,32 @@ function syncAmbientAudio() {
 }
 
 function syncGuideRibbon() {
-  const ribbon = document.getElementById('guide-ribbon');
-  const badge = document.getElementById('guide-badge');
-  const text = document.getElementById('guide-text');
+  const aqiStrip = document.getElementById('aqi-live-strip');
+  const aqiTag = document.getElementById('aqi-live-tag');
+  const aqiText = document.getElementById('aqi-live-text');
+  const dismissBtn = document.getElementById('guide-dismiss');
   document.querySelectorAll('.guide-pulse').forEach((el) => el.classList.remove('guide-pulse'));
-  if (!ribbon || !badge || !text) return;
+  if (!aqiStrip || !aqiText) return;
 
+  const isUrgent = (state.ration === 0 || state.h >= 12) && state.phase !== 'end' && state.phase !== 'bad_end';
   const tip = prologue.isOpen() || epilogue.isOpen() ? null : getDayOneGuideTip(state);
   if (!tip) {
-    ribbon.hidden = true;
+    if (aqiStrip.dataset.mode === 'guide') {
+      aqiStrip.hidden = true;
+      delete aqiStrip.dataset.mode;
+    }
+    if (dismissBtn) dismissBtn.hidden = true;
     return;
   }
-  ribbon.hidden = false;
-  badge.textContent = tip.badge;
-  text.textContent = tip.text;
+
+  if (!isUrgent) {
+    aqiStrip.hidden = false;
+    aqiStrip.dataset.tone = 'guide';
+    aqiStrip.dataset.mode = 'guide';
+    if (aqiTag) aqiTag.textContent = `阿契 · ${tip.step}/${tip.total}`;
+    aqiText.textContent = `「${tip.text}」`;
+    if (dismissBtn) dismissBtn.hidden = false;
+  }
 
   if (tip.highlightSelector) {
     const target = document.querySelector<HTMLElement>(tip.highlightSelector);
@@ -422,8 +550,11 @@ function render() {
   );
   dialogs.renderLedger(state);
   dialogs.renderSystemShop(state);
+  systemMascot.sync(state);
   endingScreen.sync(state, screen, runMove);
   sceneCtrl?.sync(state, screen.moves, screen.dialogue);
+  syncRecognitionImmersion();
+  maybeShowBodyAnomaly();
   syncClockHud();
   syncGuideRibbon();
   saveRun(state);
@@ -500,24 +631,41 @@ function runMove(move: ActionOption) {
   } else if (move.id.startsWith('reject_night_') && state.pts > prevPts) {
     sfx.reward();
     sfx.gust();
+    triggerStageFx('banish', '破');
   } else if (move.id.startsWith('reject_night_')) {
     sfx.omen();
+    triggerStageFx('omen', '忌');
   } else if (move.id.startsWith('inspect_red_thread_')) {
     sfx.redThreadSnap();
+    const isTrap = move.id.endsWith(getScheduledTrapOrder(state.day).id);
+    sceneCtrl?.triggerInspectFx('red_thread', isTrap);
   } else if (move.id.startsWith('inspect_bronze_mirror_')) {
     sfx.mirrorReveal();
+    const isTrap = move.id.endsWith(getScheduledTrapOrder(state.day).id);
+    sceneCtrl?.triggerInspectFx('bronze_mirror', isTrap);
   } else if (move.id.startsWith('pick_night_')) {
+    const trapOrder = getScheduledTrapOrder(state.day);
+    const mainOrder = getScheduledNightOrder(state.day, state.h);
     if (viralAudio) sfx.viralCue(viralAudio);
-    else sfx.knock();
+    else if (move.id === `pick_night_${trapOrder.id}`) {
+      sfx.knock();
+      window.setTimeout(() => sfx.creak(), 160);
+    } else if (mainOrder.peak && move.id === `pick_night_${mainOrder.id}`) {
+      sfx.omen();
+    } else {
+      sfx.knock();
+    }
   } else if (move.id.startsWith('vir-') && viralAudio) {
     sfx.viralCue(viralAudio);
     sfx.stamp();
+    triggerStageFx('seal', '契');
   } else if (move.id === 'advance_night_dialogue') {
     sfx.creak();
   } else if (move.id === 'return_to_shop') {
     sfx.creak();
     sfx.paper();
   } else if (state.pts > prevPts) {
+    if (move.id.startsWith('craft_')) playCraftRitualToast();
     sfx.reward();
   } else if (
     move.id.startsWith('craft_') ||
@@ -537,6 +685,11 @@ function runMove(move: ActionOption) {
       'skill-ward-decree'
     ].includes(move.id)
   ) {
+    if (move.id.startsWith('craft_')) {
+      playCraftRitualToast();
+    } else {
+      triggerStageFx('seal', move.id === 'deliver' ? '交' : move.id === 'seal' ? '封' : '镇');
+    }
     sfx.stamp();
   } else {
     sfx.paper();
@@ -596,7 +749,8 @@ function tickPhaseClock() {
   }
 }
 
-document.getElementById('guide-dismiss')?.addEventListener('click', () => {
+document.getElementById('guide-dismiss')?.addEventListener('click', (event) => {
+  event.stopPropagation();
   sfx.paper();
   dismissTutorial(state);
   saveRun(state);
@@ -612,13 +766,6 @@ byId('open-settings').addEventListener('click', () => {
 byId('open-ledger').addEventListener('click', () => {
   sfx.paper();
   dialogs.openLedger(state);
-  syncClockHud();
-});
-
-byId('open-roster').addEventListener('click', () => {
-  sfx.paper();
-  const screen = getStageView(state, () => {});
-  roster.open(state, screen.dialogue?.characterId);
   syncClockHud();
 });
 
@@ -666,13 +813,6 @@ document.querySelectorAll<HTMLButtonElement>('[data-folk-preview]').forEach((btn
 });
 
 byId('stage').addEventListener('click', (event) => {
-  const sysBtn = (event.target as HTMLElement).closest<HTMLButtonElement>('button[data-open-system]');
-  if (sysBtn) {
-    sfx.paper();
-    dialogs.openSystemShop(state);
-    syncClockHud();
-    return;
-  }
   const button = (event.target as HTMLElement).closest<HTMLButtonElement>('button[data-action]');
   const move = button ? currentActions.get(button.dataset.action ?? '') : null;
   if (!move || move.reason) return;
@@ -718,10 +858,19 @@ document.addEventListener('keydown', (event) => {
     if (openDialog) openDialog.close();
     else byId('open-settings').click();
   } else if (k === 'r') {
-    if (openDialog && openDialog.id !== 'roster-dialog') return;
+    if (openDialog && openDialog.id !== 'system-shop') return;
     event.preventDefault();
-    if (openDialog) openDialog.close();
-    else byId('open-roster').click();
+    if (openDialog && dialogs.getActiveSystemTab() === 'visitors') {
+      openDialog.close();
+    } else {
+      sfx.paper();
+      const screen = getStageView(state, () => {});
+      dialogs.openSystemShop(state, 'visitors');
+      if (dialogs.getActiveSystemTab() === 'visitors') {
+        roster.sync(state, screen.dialogue?.characterId);
+      }
+      syncClockHud();
+    }
   } else if (k === 'g' && !openDialog && state.phase === 'day' && !state.selectedOrderId) {
     event.preventDefault();
     state.dayTab = state.dayTab === 'street' ? 'orders' : 'street';
@@ -736,7 +885,7 @@ document.addEventListener('keydown', (event) => {
     state.dayTab === 'street' &&
     (event.key === 'ArrowRight' || k === 'd')
   ) {
-    if (state.streetZone !== 'back') {
+    if (state.day >= GAMEPLAY_UNLOCK_DAYS.backStreet && state.streetZone !== 'back') {
       event.preventDefault();
       state.streetZone = 'back';
       state.message = '你穿过骑楼拱廊，步入烟火深处的后街旧坊。';

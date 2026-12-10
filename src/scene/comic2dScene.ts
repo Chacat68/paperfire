@@ -1,33 +1,32 @@
-import { NIGHT_ORDERS, getNightOrderById, getScheduledNightOrder } from '../data/night';
+import { getCharacterForDayOrder, getCharacterForNightOrder } from '../data/characters';
+import { NIGHT_ORDERS, getNightOrderById, getScheduledNightOrder, getScheduledTrapOrder } from '../data/night';
 import { ORDER_BY_ID } from '../data/orders';
+import { buildPeepholeObservation } from '../data/immersion';
+import { getPortraitForCharacter } from '../data/portraits';
+import { GAMEPLAY_UNLOCK_DAYS } from '../data/systemShop';
 import type { ActionOption, GameState, StageDialogueView } from '../data/types';
 import { isNightPhase } from '../engine';
-import {
-  drawComicGuest,
-  drawComicPaperDoll,
-  drawComicPaperHorse,
-  type GuestVariant
-} from './comic2d/characters';
+import { type GuestVariant } from './comic2d/characters';
 import { createEerieEventController, type EerieEventKind } from './comic2d/eerieEvents';
-import {
-  drawCounterAndProps,
-  drawHangingLanterns,
-  drawShopBackdrop,
-  type EnvDrawState
-} from './comic2d/environment';
-import { drawStreetBackdrop, type StreetSpotKey } from './comic2d/streetScene';
+import { type StreetSpotKey } from './comic2d/streetScene';
 import {
   computeGuestEntrancePose,
-  drawGuestEntranceFx,
   getGuestEntranceDuration,
   resolveGuestEntranceId,
   type GuestEntranceId
 } from './comic2d/guestEntrances';
-import { createComicPatterns, drawRepublicanFrameCorners, INK } from './comic2d/textures';
+import {
+  drawHeroEntranceCanvasFx,
+  getHeroEntranceFxDuration,
+  resolveHeroEntranceStyle,
+  type HeroEntranceStyle
+} from './heroEntranceFx';
+import { createComicPatterns } from './comic2d/textures';
 
 export interface ShopSceneController {
   sync(state: GameState, moves: ActionOption[], dialogue?: StageDialogueView): void;
   highlight(actionId: string, active: boolean): void;
+  triggerInspectFx(kind: 'red_thread' | 'bronze_mirror', isTrap: boolean): void;
   setPaused(paused: boolean): void;
   dispose(): void;
 }
@@ -133,11 +132,11 @@ export function createComic2DScene(
       key: 'lamp',
       mode: 'shop',
       plane: 'front',
-      x: 1218,
-      y: 526,
-      rx: 58,
-      ry: 72,
-      markerY: 454,
+      x: 1365,
+      y: 590,
+      rx: 68,
+      ry: 78,
+      markerY: 512,
       choices: [
         ['use-strip', '纸带封平安烛'],
         ['guard', '请阿杰守平安烛'],
@@ -150,10 +149,11 @@ export function createComic2DScene(
       key: 'doll',
       mode: 'shop',
       plane: 'mid',
-      x: 960,
-      y: 386,
-      rx: 78,
-      ry: 132,
+      x: 245,
+      y: 448,
+      rx: 82,
+      ry: 128,
+      markerY: 368,
       choices: [
         ['seat', '正统安座'],
         ['improvise', '临时安座']
@@ -163,10 +163,11 @@ export function createComic2DScene(
       key: 'paper',
       mode: 'shop',
       plane: 'front',
-      x: 912,
-      y: 552,
-      rx: 88,
-      ry: 48,
+      x: 1358,
+      y: 382,
+      rx: 92,
+      ry: 68,
+      markerY: 320,
       choices: [
         ['place-horse', '摆正纸马'],
         ['peak-veil-ward', '挂红帐隔目'],
@@ -185,10 +186,11 @@ export function createComic2DScene(
       key: 'door',
       mode: 'shop',
       plane: 'back',
-      x: 1298,
-      y: 356,
-      rx: 138,
+      x: 800,
+      y: 348,
+      rx: 150,
       ry: 175,
+      markerY: 280,
       choices: [
         ['ward-door', '贴镇门纸'],
         ['escort', '送伞出门'],
@@ -234,10 +236,6 @@ export function createComic2DScene(
         ['vir-rule-bet', '拆穿谎牌'],
         ['vir-counter-bluff', '反将一军'],
         ['vir-listen-elegy', '静听终曲'],
-        ['pick_d2_wu_cleanse', '接净宅单'],
-        ['pick_d1_chen_white', '陈婶白事单'],
-        ['pick_d3_chen_horse', '补做纸马'],
-        ['night', '翻夜账'],
         ['go', '赴约']
       ]
     },
@@ -370,8 +368,6 @@ export function createComic2DScene(
     if (button && !button.disabled) button.click();
   }
 
-  let highlightedKey: string | null = null;
-  let highlightedStreetSpot: StreetSpotKey | null = null;
   let hoveredCanvasKey: string | null = null;
 
   function actionToStreetSpot(action?: string): StreetSpotKey | null {
@@ -390,19 +386,15 @@ export function createComic2DScene(
   function linkAction(action: string | undefined, isOn: boolean) {
     if (!action) return;
     const spot = actionToStreetSpot(action);
-    highlightedStreetSpot = isOn ? spot : null;
     document
       .querySelectorAll(`#actions button[data-action="${action}"]`)
       .forEach((btn) => btn.classList.toggle('linked', isOn));
-    let matchedKey: string | null = null;
     for (const t of targets) {
       const matched = t.action === action || Boolean(spot && t.streetSpot === spot && t.action);
       if (matched) {
         t.marker.classList.toggle('linked', isOn);
-        matchedKey = t.key;
       }
     }
-    highlightedKey = isOn ? matchedKey : null;
   }
 
   markerLayer.replaceChildren();
@@ -439,13 +431,27 @@ export function createComic2DScene(
   const hudTopEl = document.querySelector<HTMLElement>('.hud-top');
   const encounterBoxEl = document.getElementById('encounter-hud');
   const guestTagEl = document.getElementById('guest-tag') as HTMLElement | null;
-  const gtNameEl = document.getElementById('gt-name') as HTMLElement | null;
-  const gtIntroEl = document.getElementById('gt-intro') as HTMLElement | null;
+  const stageHeroEl = document.getElementById('stage-hero') as HTMLElement | null;
+  const stageHeroImgEl = document.getElementById('stage-hero-img') as HTMLImageElement | null;
+  const sceneBgDayEl = document.getElementById('scene-bg-day') as HTMLImageElement | null;
+  const sceneBgNightEl = document.getElementById('scene-bg-night') as HTMLImageElement | null;
+  const sceneBgStreetEl = document.getElementById('scene-bg-street') as HTMLImageElement | null;
+  const inspectFxEl = document.getElementById('inspect-fx-overlay') as HTMLElement | null;
+  const dialogueDockEl = document.getElementById('dialogue-dock') as HTMLElement | null;
   const bubbleEl = document.getElementById('speech-bubble') as HTMLElement | null;
+  const sbSpeakerEl = document.getElementById('sb-speaker') as HTMLElement | null;
+  const sbPeepholeEl = document.getElementById('sb-peephole') as HTMLElement | null;
   const sbProgressEl = document.getElementById('sb-progress') as HTMLElement | null;
   const sbCueEl = document.getElementById('sb-cue') as HTMLElement | null;
   const sbLineEl = document.getElementById('sb-line') as HTMLElement | null;
   const sbFootEl = document.getElementById('sb-foot') as HTMLElement | null;
+  let hasPeepholeObs = false;
+  let lastHeroSrc = '';
+  let lastHeroOrderKey = '';
+  let heroEntranceStyle: HeroEntranceStyle = 'warm_step';
+  let heroEntranceStartedAt = 0;
+  let heroEntranceDurSec = 1.35;
+  let inspectFxTimer = 0;
 
   // 缓存 HUD / 底部操作台 / 气泡与头顶名牌尺寸，避免 60fps 主循环中每帧触发布局重排（Forced Reflow）
   const layoutCache = {
@@ -517,24 +523,19 @@ export function createComic2DScene(
   let opening = 1;
   let posture = 0;
 
-  let guestX = 652;
-  let guestAlpha = 1;
   let guestEnterT = 1;
   let guestEnterDuration = 1.65;
   let guestEntranceId: GuestEntranceId | null = null;
-  let guestScaleX = 1;
-  let guestScaleY = 1;
-  let guestOffsetY = 0;
-  let guestTilt = 0;
-  let guestGhostOffsetX = 0;
-  let guestGhostAlpha = 0;
-  let guestTagRevealed = false;
   let guestBubbleRevealed = false;
   let lastGuestKey: string | null = null;
 
   function pickCameraPreset(state: GameState): CameraPreset {
     if (state.phase === 'day') {
-      if (state.dayTab === 'street') return state.streetZone === 'back' ? 'street_back' : 'street_front';
+      if (state.dayTab === 'street') {
+        return state.day >= GAMEPLAY_UNLOCK_DAYS.backStreet && state.streetZone === 'back'
+          ? 'street_back'
+          : 'street_front';
+      }
       if (state.dayTab === 'orders' && state.selectedOrderId) return 'craft_closeup';
       return 'day_wide';
     }
@@ -696,112 +697,102 @@ export function createComic2DScene(
     if (markerHint.hidden !== hideHint) markerHint.hidden = hideHint;
   }
 
+  function syncBackdropLayer(state: GameState, night: boolean) {
+    const inStreet = !night && state.phase === 'day' && state.dayTab === 'street';
+    sceneBgDayEl?.classList.toggle('active', !inStreet && !night);
+    sceneBgNightEl?.classList.toggle('active', !inStreet && night);
+    sceneBgStreetEl?.classList.toggle('active', inStreet);
+  }
+
+  function syncHeroPortrait(state: GameState, night: boolean): boolean {
+    if (!stageHeroEl || !stageHeroImgEl) return false;
+    const inStreet = !night && state.phase === 'day' && state.dayTab === 'street';
+    const guestVariant = inStreet ? null : resolveGuestVariant(state, night);
+    const guestCharId = inStreet ? null : resolveGuestCharacterId(state, night);
+    const trapOrder = night ? getScheduledTrapOrder(state.day) : null;
+    const isTrapSelected = Boolean(
+      night && state.phase === 'board' && trapOrder && state.selectedNightOrderId === trapOrder.id
+    );
+    const asset = getPortraitForCharacter(guestCharId, guestVariant, isTrapSelected ? 'trap' : undefined);
+    if (!asset) {
+      if (!stageHeroEl.hidden) {
+        stageHeroEl.hidden = true;
+        stageHeroEl.classList.remove('entering');
+      }
+      scenePanel.classList.remove('has-hero-portrait');
+      return false;
+    }
+
+    const orderKey = resolveGuestKey(state, night) ?? '';
+    const entranceId = resolveGuestEntranceId(guestVariant, orderKey || null);
+    const nextStyle = resolveHeroEntranceStyle(entranceId);
+    const srcChanged = asset.src !== lastHeroSrc || orderKey !== lastHeroOrderKey;
+    if (srcChanged) {
+      lastHeroSrc = asset.src;
+      lastHeroOrderKey = orderKey;
+      stageHeroImgEl.src = asset.src;
+    }
+    stageHeroImgEl.style.objectPosition = asset.objectPosition ?? '50% 16%';
+    stageHeroEl.dataset.aura = asset.aura;
+    stageHeroEl.dataset.entrance = nextStyle;
+    stageHeroEl.classList.toggle('is-night', night);
+    stageHeroEl.classList.toggle('has-dialogue', Boolean(currentDialogue));
+    if (stageHeroEl.hidden || srcChanged) {
+      heroEntranceStyle = nextStyle;
+      heroEntranceDurSec = getHeroEntranceFxDuration(nextStyle);
+      heroEntranceStartedAt = performance.now();
+      stageHeroEl.hidden = false;
+      stageHeroEl.classList.remove('entering');
+      void stageHeroEl.offsetWidth;
+      stageHeroEl.classList.add('entering');
+    }
+    scenePanel.classList.add('has-hero-portrait');
+    return true;
+  }
+
   function updateSpeechBubble(night: boolean) {
     if (!bubbleEl || !gameState) return;
     const inStreet = !night && gameState.phase === 'day' && gameState.dayTab === 'street';
     const guestVariant = resolveGuestVariant(gameState, night);
     if (!currentDialogue || (!inStreet && !guestVariant)) {
+      if (dialogueDockEl) dialogueDockEl.hidden = true;
       if (!bubbleEl.hidden) {
         bubbleEl.hidden = true;
         lastBubblePosKey = '';
       }
-      if (guestTagEl && !guestTagEl.hidden) {
-        guestTagEl.hidden = true;
-      }
+      if (guestTagEl) guestTagEl.hidden = true;
+      if (sbPeepholeEl) sbPeepholeEl.hidden = true;
       return;
     }
 
-    // 人物从门口缓缓步入期间暂隐名牌与气泡，行至柜台前再依次亮出头顶名牌与对白框
-    const canShowTag = inStreet || guestEnterT >= 0.82;
-    const canShowBubble = inStreet || guestEnterT >= 0.94;
-    if (!canShowTag) {
-      if (guestTagEl && !guestTagEl.hidden) guestTagEl.hidden = true;
+    const canShowBubble = inStreet || guestEnterT >= 0.35;
+    if (!canShowBubble) {
+      if (dialogueDockEl) dialogueDockEl.hidden = true;
       if (!bubbleEl.hidden) bubbleEl.hidden = true;
+      if (guestTagEl) guestTagEl.hidden = true;
+      if (sbPeepholeEl) sbPeepholeEl.hidden = true;
       return;
     }
 
-    let needMeasure = false;
-    if (guestTagEl && guestTagEl.hidden) {
-      guestTagEl.hidden = false;
-      if (!guestTagRevealed) {
-        guestTagRevealed = true;
-        guestTagEl.classList.remove('pop');
-        void guestTagEl.offsetWidth;
-        guestTagEl.classList.add('pop');
-      }
-      needMeasure = true;
+    if (dialogueDockEl) dialogueDockEl.hidden = false;
+    if (guestTagEl) guestTagEl.hidden = true;
+    if (sbPeepholeEl) {
+      sbPeepholeEl.hidden = !hasPeepholeObs;
     }
-    if (canShowBubble) {
-      if (bubbleEl.hidden) {
-        bubbleEl.hidden = false;
-        if (!guestBubbleRevealed) {
-          guestBubbleRevealed = true;
-          bubbleEl.classList.remove('pop');
-          void bubbleEl.offsetWidth;
-          bubbleEl.classList.add('pop');
-        }
-        needMeasure = true;
+    if (bubbleEl.hidden) {
+      bubbleEl.hidden = false;
+      if (!guestBubbleRevealed) {
+        guestBubbleRevealed = true;
+        bubbleEl.classList.remove('pop');
+        void bubbleEl.offsetWidth;
+        bubbleEl.classList.add('pop');
       }
-    } else if (!bubbleEl.hidden) {
-      bubbleEl.hidden = true;
     }
-    if (needMeasure) measureLayout();
-
-    const deckTop = layoutCache.deckTop;
-    const topSafe = layoutCache.topSafeBubble;
-
-    const guestBaseY =
-      night && gameState.day === 4 && gameState.phase !== 'board' ? 544 : 532;
-    const anchorX = inStreet ? 1134 : guestX;
-    const anchorY = inStreet ? 368 : guestBaseY - 210;
-    const [headX, headY] = stageToScreen(anchorX, anchorY, 'mid');
-
-    // 头顶角色名牌定位（按各角色实际头顶/发髻/帽顶像素精准贴合，紧悬于人物头顶上方约 10–14px）
-    const crownOffset =
-      guestVariant === 'paper_boy'
-        ? 234
-        : guestVariant === 'chen_auntie' || guestVariant === 'night_auntie' || guestVariant === 'merchant_woman'
-          ? 262
-          : guestVariant === 'temple_deity' || guestVariant === 'opera_ghost' || guestVariant === 'paper_bride'
-            ? 308
-            : guestVariant === 'umbrella' || guestVariant === 'old_accountant'
-              ? 288
-              : 274;
-    const crownAnchorY = inStreet ? 286 : guestBaseY - crownOffset;
-    const [crownX, crownY] = stageToScreen(anchorX, crownAnchorY, 'mid');
-    const tw = layoutCache.tagW;
-    const th = layoutCache.tagH;
-    const tagLeft = Math.round(Math.max(tw * 0.5 + 14, Math.min(width - tw * 0.5 - 14, crownX)));
-    const tagMinBottom = inStreet ? topSafe + th : Math.max(th + 14, narrow ? topSafe + th : 72);
-    const tagBottom = Math.round(Math.max(tagMinBottom, crownY - 8));
-
-    const bw = layoutCache.bubbleW;
-    const bh = layoutCache.bubbleH;
-
-    // 默认放在角色右侧，留出呼吸空间突出人物，尖尾朝左指向角色；空间不足则翻到左侧
-    const rawTop = headY - bh * 0.42;
-    const maxTop = Math.max(topSafe, deckTop - bh - 14);
-    const clampedTop = Math.round(Math.max(topSafe, Math.min(maxTop, rawTop)));
-
-    // 若头顶名牌与气泡纵向区间有交集，则自动拉开水平间距避免任何角部相交（如矮个子纸马童）
-    const tagVertOverlap = tagBottom + 6 > clampedTop && tagBottom - th < clampedTop + bh;
-    const minRightOffset = tagVertOverlap ? Math.max(76, Math.ceil(tw * 0.5) + 18) : 76;
-    const rightSpace = width - (headX + minRightOffset);
-    const placeRight = !inStreet && rightSpace >= bw + 18;
-    const rawLeft = placeRight ? headX + minRightOffset : headX - minRightOffset - bw;
-    const clampedLeft = Math.round(Math.max(16, Math.min(width - bw - 16, rawLeft)));
-
-    const posKey = `${clampedLeft},${clampedTop},${placeRight ? 1 : 0}|${tagLeft},${tagBottom}`;
-    if (posKey !== lastBubblePosKey) {
-      lastBubblePosKey = posKey;
-      bubbleEl.classList.toggle('tail-left', placeRight);
-      bubbleEl.classList.toggle('tail-right', !placeRight);
-      bubbleEl.style.left = `${clampedLeft}px`;
-      bubbleEl.style.top = `${clampedTop}px`;
-      if (guestTagEl) {
-        guestTagEl.style.left = `${tagLeft}px`;
-        guestTagEl.style.top = `${tagBottom}px`;
-      }
+    // 方案 C 底部居中电影字幕条：由 CSS 精确居中锚定在底部操作台上方，清除旧气泡的动态偏移坐标
+    if (lastBubblePosKey !== 'cinema-center') {
+      lastBubblePosKey = 'cinema-center';
+      bubbleEl.style.left = '';
+      bubbleEl.style.top = '';
     }
   }
 
@@ -823,6 +814,25 @@ export function createComic2DScene(
     return order.guestArt;
   }
 
+  function resolveGuestCharacterId(state: GameState, night: boolean): string | null {
+    if (!night) {
+      if (state.dayTab === 'orders' && state.selectedOrderId) {
+        const order = ORDER_BY_ID[state.selectedOrderId];
+        return order ? getCharacterForDayOrder(order).id : null;
+      }
+      return null;
+    }
+    if (state.phase === 'board') {
+      if (!state.selectedNightOrderId) return null;
+      const order = getNightOrderById(state.selectedNightOrderId);
+      return order ? getCharacterForNightOrder(order).id : null;
+    }
+    const order =
+      (state.activeNightOrderId && NIGHT_ORDERS[state.activeNightOrderId]) ||
+      getScheduledNightOrder(state.day, state.h);
+    return order ? getCharacterForNightOrder(order).id : null;
+  }
+
   function resolveGuestKey(state: GameState, night: boolean): string | null {
     if (!night) {
       return state.dayTab === 'orders' ? state.selectedOrderId : null;
@@ -841,90 +851,82 @@ export function createComic2DScene(
     seconds: number,
     slow: boolean
   ) {
-    // 1. Floating dust motes / eerie cold embers
+    // 1. 电影级浮尘 / 子夜青灰纸烬与极细古朱砂微火（彻底摒弃旧版黑点）
     c.save();
-    for (const m of dustMotes) {
-      const driftY = slow ? 0 : ((seconds * m.speed + m.phase * 40) % 520);
-      const y = ((m.y - driftY + 520) % 520) + 90;
-      const x = m.x + Math.sin(seconds * 0.7 + m.phase) * 14;
+    for (let i = 0; i < dustMotes.length; i++) {
+      const m = dustMotes[i];
+      const driftY = slow ? 0 : ((seconds * m.speed + m.phase * 40) % 560);
+      const y = ((m.y - driftY + 560) % 560) + 60;
+      const x = m.x + Math.sin(seconds * 0.65 + m.phase) * 18;
       const sx = (x / STAGE_W) * width;
       const sy = (y / STAGE_H) * height;
-      c.fillStyle =
-        night && state.h >= 10
-          ? 'rgba(220, 232, 224, 0.34)'
-          : night
-            ? 'rgba(232, 230, 220, 0.24)'
-            : 'rgba(24, 22, 20, 0.16)';
+      const twinkle = slow ? 0.65 : 0.45 + 0.55 * Math.sin(seconds * 1.6 + m.phase * 2);
+      const isEmber = night && i % 7 === 0;
+      if (isEmber) {
+        c.fillStyle = `rgba(219, 86, 64, ${(0.28 * twinkle).toFixed(3)})`;
+      } else if (night) {
+        c.fillStyle = `rgba(154, 198, 200, ${(0.22 * twinkle).toFixed(3)})`;
+      } else {
+        c.fillStyle = `rgba(232, 206, 168, ${(0.18 * twinkle).toFixed(3)})`;
+      }
       c.beginPath();
-      c.arc(sx, sy, m.r, 0, Math.PI * 2);
+      c.arc(sx, sy, isEmber ? m.r * 0.9 : m.r * 0.78, 0, Math.PI * 2);
       c.fill();
     }
     c.restore();
 
-    // 2. Subtle Xuan paper grain overlay across full canvas
+    // 2. 极轻电影胶片宣纸颗粒层
     if (paperPattern) {
       c.save();
-      c.globalAlpha = 0.65;
+      c.globalAlpha = 0.28;
       c.fillStyle = paperPattern;
       c.fillRect(0, 0, width, height);
       c.restore();
     }
 
-    // 3. High Yin / High Threat eerie creeping ink tendrils & comic speed lines (集中线)
+    // 3. 高阴气 / 高威胁：湿冷青黑墨雾与暗朱砂压迫呼吸晕（彻底去除旧漫画尖锐黑色集中线）
     const highYin = state.h >= 8;
     const highThreat = atSite && state.threat >= 3;
     if (highYin || highThreat) {
-      const intensity = highThreat ? 0.42 : Math.min(0.32, (state.h - 7) * 0.055);
-      const pulse = slow ? 0.5 : 0.5 + 0.5 * Math.sin(seconds * 1.8);
+      const intensity = highThreat ? 0.44 : Math.min(0.32, (state.h - 7) * 0.055);
+      const pulse = slow ? 0.5 : 0.5 + 0.5 * Math.sin(seconds * 1.45);
 
-      // Corner ink wash & crimson halftone dread
       c.save();
       const rad = c.createRadialGradient(
-        width * 0.52,
+        width * 0.5,
         height * 0.44,
-        Math.min(width, height) * 0.26,
-        width * 0.52,
+        Math.min(width, height) * 0.24,
+        width * 0.5,
         height * 0.44,
-        Math.max(width, height) * 0.72
+        Math.max(width, height) * 0.7
       );
       rad.addColorStop(0, 'rgba(0,0,0,0)');
-      rad.addColorStop(0.72, highThreat ? `rgba(116, 20, 18, ${intensity * 0.55})` : `rgba(10, 16, 20, ${intensity * 0.6})`);
-      rad.addColorStop(1, highThreat ? `rgba(22, 6, 8, ${intensity + pulse * 0.14})` : `rgba(6, 10, 12, ${intensity + 0.2})`);
+      rad.addColorStop(
+        0.68,
+        highThreat
+          ? `rgba(110, 22, 18, ${(intensity * 0.42).toFixed(3)})`
+          : `rgba(16, 32, 38, ${(intensity * 0.52).toFixed(3)})`
+      );
+      rad.addColorStop(
+        1,
+        highThreat
+          ? `rgba(24, 6, 8, ${(intensity + pulse * 0.16).toFixed(3)})`
+          : `rgba(5, 10, 14, ${(intensity + 0.18).toFixed(3)})`
+      );
       c.fillStyle = rad;
       c.fillRect(0, 0, width, height);
 
-      // Subtle horror manhua radial tension speed-lines (集中线) around outer perimeter
+      // 高威胁时底部与四角漫起缓慢流动的暗朱砂薄烟
       if (highThreat) {
-        const cx = width * 0.52;
-        const cy = height * 0.42;
-        const outerR = Math.hypot(width, height) * 0.62;
-        const innerR = Math.min(width, height) * (0.42 - pulse * 0.025);
-        c.strokeStyle = `rgba(18, 8, 8, ${0.34 + pulse * 0.16})`;
-        c.lineWidth = 1.6;
-        const count = 48;
-        for (let i = 0; i < count; i++) {
-          const ang = (i / count) * Math.PI * 2 + (i % 3) * 0.015;
-          const r0 = innerR + ((i * 37) % 52);
-          c.beginPath();
-          c.moveTo(cx + Math.cos(ang) * r0, cy + Math.sin(ang) * r0);
-          c.lineTo(cx + Math.cos(ang) * outerR, cy + Math.sin(ang) * outerR);
-          c.stroke();
-        }
+        const mistY = height * (0.76 - pulse * 0.03);
+        const rim = c.createLinearGradient(0, mistY, 0, height);
+        rim.addColorStop(0, 'rgba(156, 31, 24, 0)');
+        rim.addColorStop(1, `rgba(138, 24, 20, ${(0.18 + pulse * 0.12).toFixed(3)})`);
+        c.fillStyle = rim;
+        c.fillRect(0, mistY, width, height - mistY);
       }
       c.restore();
     }
-
-    // 4. Republican-era illustrated-book double ink frame & key-fret corners (民国连环画双栏墨框与回纹角饰)
-    c.save();
-    c.strokeStyle = 'rgba(14, 12, 11, 0.8)';
-    c.lineWidth = 4;
-    c.strokeRect(4, 4, width - 8, height - 8);
-    const innerFrame = night ? 'rgba(226, 224, 212, 0.22)' : 'rgba(20, 18, 16, 0.28)';
-    c.strokeStyle = innerFrame;
-    c.lineWidth = 1.2;
-    c.strokeRect(10, 10, width - 20, height - 20);
-    drawRepublicanFrameCorners(c, width, height, night ? 'rgba(218, 66, 52, 0.38)' : 'rgba(182, 40, 30, 0.42)');
-    c.restore();
   }
 
   function renderFrame(time: number) {
@@ -964,73 +966,26 @@ export function createComic2DScene(
       if (guestKey && guestEntranceId) {
         if (slow) {
           guestEnterT = 1;
-          guestX = guestTargetX;
-          guestAlpha = 1;
-          guestScaleX = 1;
-          guestScaleY = 1;
-          guestOffsetY = 0;
-          guestTilt = 0;
-          guestGhostOffsetX = 0;
-          guestGhostAlpha = 0;
-          guestTagRevealed = true;
           guestBubbleRevealed = true;
         } else {
           guestEnterDuration = getGuestEntranceDuration(guestEntranceId);
           guestEnterT = 0;
-          const initPose = computeGuestEntrancePose(guestEntranceId, 0, guestTargetX, seconds, false);
-          guestX = initPose.x;
-          guestAlpha = initPose.alpha;
-          guestScaleX = initPose.scaleX;
-          guestScaleY = initPose.scaleY;
-          guestOffsetY = initPose.offsetY;
-          guestTilt = initPose.tilt;
-          guestGhostOffsetX = initPose.ghostOffsetX;
-          guestGhostAlpha = initPose.ghostAlpha;
-          guestTagRevealed = false;
           guestBubbleRevealed = false;
+          if (dialogueDockEl) dialogueDockEl.hidden = true;
           if (bubbleEl) bubbleEl.hidden = true;
+          if (sbPeepholeEl) sbPeepholeEl.hidden = true;
           if (guestTagEl) guestTagEl.hidden = true;
         }
       } else {
         guestEnterT = 1;
-        guestAlpha = 0;
-        guestScaleX = 1;
-        guestScaleY = 1;
-        guestOffsetY = 0;
-        guestTilt = 0;
-        guestGhostOffsetX = 0;
-        guestGhostAlpha = 0;
       }
     }
 
-    let doorPush = 0;
     let doorGlanceX = 0;
-    let camShakeX = 0;
-    let camShakeY = 0;
     if (guestKey && guestEntranceId && guestEnterT < 1) {
       guestEnterT = Math.min(1, guestEnterT + dt / guestEnterDuration);
       const pose = computeGuestEntrancePose(guestEntranceId, guestEnterT, guestTargetX, seconds, slow);
-      guestX = pose.x;
-      guestAlpha = pose.alpha;
-      guestScaleX = pose.scaleX;
-      guestScaleY = pose.scaleY;
-      guestOffsetY = pose.offsetY;
-      guestTilt = pose.tilt;
-      guestGhostOffsetX = pose.ghostOffsetX;
-      guestGhostAlpha = pose.ghostAlpha;
-      doorPush = pose.doorPush;
       doorGlanceX = slow ? 0 : pose.camGlanceX;
-      camShakeX = slow ? 0 : pose.camShakeX;
-      camShakeY = slow ? 0 : pose.camShakeY;
-    } else {
-      guestX += (guestTargetX - guestX) * smooth;
-      guestAlpha += ((guestKey ? 1 : 0) - guestAlpha) * smooth;
-      guestScaleX = 1;
-      guestScaleY = 1;
-      guestOffsetY = 0;
-      guestTilt = 0;
-      guestGhostOffsetX = 0;
-      guestGhostAlpha = 0;
     }
 
     const goal = CAMERA_PRESETS[currentPreset];
@@ -1043,193 +998,83 @@ export function createComic2DScene(
     panSmooth.x += (targetPanX - panSmooth.x) * smooth;
     panSmooth.y += (targetPanY - panSmooth.y) * smooth;
 
-    // Reset transform & clear
+    // Reset transform & clear to transparent so painted 16:9 Republican backdrops shine through
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.fillStyle = INK;
-    ctx.fillRect(0, 0, width, height);
-
-    const { scale, screenFocusX, screenFocusY } = getStageTransform();
-    const drawPlane = (plane: ParallaxPlane, fn: () => void) => {
-      const p = planeParallax(plane);
-      ctx.save();
-      ctx.translate(screenFocusX + camShakeX, screenFocusY + camShakeY);
-      ctx.scale(scale, scale);
-      ctx.translate(-cam.cx - panSmooth.x * p, -cam.cy - panSmooth.y * p);
-      fn();
-      ctx.restore();
-    };
+    ctx.clearRect(0, 0, width, height);
 
     const eerie = eerieCtrl.update(seconds, dt, gameState, night, slow);
-
-    const envState: EnvDrawState = {
-      state: gameState,
-      darkness,
-      night,
-      third,
-      atSite,
-      steps,
-      opening: opening + doorPush,
-      seconds,
-      slow,
-      patterns,
-      highlightedKey,
-      eerie,
-      eerieCtrl
-    };
-
     const inStreet = !night && phase === 'day' && gameState.dayTab === 'street';
 
-    if (inStreet) {
-      // 外出街巷模式：切换为全屏手绘民国水墨青石老镇街景！
-      drawPlane('mid', () => {
-        drawStreetBackdrop(ctx, {
-          state: gameState!,
-          seconds,
-          slow,
-          patterns,
-          highlightedSpot: highlightedStreetSpot
-        });
-      });
-    } else {
-      // Plane 1 (Back): Shop Architecture, Lattice Windows, Moon, Cabinet, Wooden Door
-      drawPlane('back', () => {
-        drawShopBackdrop(ctx, envState);
-      });
+    // Sync active painted backdrop layer (day shop / night shop / republican street)
+    syncBackdropLayer(gameState, night);
 
-      // Plane 2 (Mid): Guests, Paper Doll / Paper Horse, Two Hanging Silk Lanterns (纸 / 火)
-      drawPlane('mid', () => {
-        const guestVariant = resolveGuestVariant(gameState!, night);
-        const guestBaseY =
-          third && phase !== 'board' ? 548 : night && gameState!.day === 4 && phase !== 'board' ? 544 : 532;
-        const activeEntranceId = guestEntranceId ?? resolveGuestEntranceId(guestVariant, guestKey);
+    // Living atmospheric lighting overlay over painted shop (soft lantern pulse + candle flicker + low fog drift)
+    if (!inStreet) {
+      const lanternPulse = slow ? 0.5 : 0.5 + 0.5 * Math.sin(seconds * 1.9);
+      const candleFlicker = slow ? 0.5 : 0.5 + 0.35 * Math.sin(seconds * 5.7) + 0.15 * Math.sin(seconds * 11.3);
+      const lx1 = width * 0.19;
+      const lx2 = width * 0.81;
+      const ly = height * 0.18;
 
-        // 1) 角色专属入场后景特效（光柱/烟雾/铜镜/水浪/钟盘/门外阳光等，垫在人物身后）
-        if (guestVariant && activeEntranceId && (guestEnterT < 1 || guestAlpha > 0.02)) {
-          drawGuestEntranceFx(ctx, {
-            id: activeEntranceId,
-            x: guestX,
-            targetX: guestTargetX,
-            baseY: guestBaseY,
-            progress: guestEnterT,
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      for (const lx of [lx1, lx2]) {
+        const g = ctx.createRadialGradient(lx, ly, 4, lx, ly, Math.min(width, height) * (night ? 0.24 : 0.16));
+        g.addColorStop(0, night ? `rgba(220, 62, 46, ${(0.22 + lanternPulse * 0.08).toFixed(3)})` : `rgba(210, 76, 54, ${(0.12 + lanternPulse * 0.05).toFixed(3)})`);
+        g.addColorStop(0.55, night ? 'rgba(156, 31, 24, 0.08)' : 'rgba(168, 56, 38, 0.04)');
+        g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, width, height);
+      }
+
+      // Warm right-side kerosene lamp / peace candle breathing glow
+      const cx = width * 0.885;
+      const cy = height * 0.77;
+      const cg = ctx.createRadialGradient(cx, cy, 4, cx, cy, Math.min(width, height) * (night ? 0.22 : 0.18));
+      cg.addColorStop(0, `rgba(242, 168, 86, ${(0.22 + candleFlicker * 0.09).toFixed(3)})`);
+      cg.addColorStop(0.5, 'rgba(201, 118, 48, 0.07)');
+      cg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = cg;
+      ctx.fillRect(0, 0, width, height);
+      ctx.restore();
+
+      // Subtle swirling cold cyan fog along the doorway floor
+      const mistShift = slow ? 0 : Math.sin(seconds * 0.55) * 42;
+      ctx.save();
+      const mg = ctx.createRadialGradient(
+        width * 0.5 + mistShift,
+        height * 0.72,
+        24,
+        width * 0.5 + mistShift,
+        height * 0.72,
+        width * 0.42
+      );
+      mg.addColorStop(0, night ? 'rgba(110, 168, 172, 0.16)' : 'rgba(138, 186, 188, 0.1)');
+      mg.addColorStop(1, 'rgba(110, 168, 172, 0)');
+      ctx.fillStyle = mg;
+      ctx.fillRect(0, 0, width, height);
+      ctx.restore();
+
+      eerieCtrl.drawForegroundPhenomena(ctx, eerie, night, width, height);
+
+      // 角色专属民国短剧进场前景粒子与光影层（14 套分角色实景进场特效）
+      if (stageHeroEl && !stageHeroEl.hidden && heroEntranceStartedAt > 0) {
+        const elapsedSec = (time - heroEntranceStartedAt) * 0.001;
+        if (elapsedSec >= 0 && elapsedSec < heroEntranceDurSec) {
+          drawHeroEntranceCanvasFx(
+            ctx,
+            heroEntranceStyle,
+            elapsedSec / heroEntranceDurSec,
+            width,
+            height,
             seconds,
-            layer: 'back',
             slow
-          });
+          );
         }
-
-        // 2) 人物本体（含残影重影 + 专属缩放/翻转/倾斜姿态）
-        if (guestVariant && guestAlpha > 0.02) {
-          const inBoardDialogue =
-            (gameState!.phase === 'day' && Boolean(gameState!.selectedOrderId)) ||
-            (gameState!.phase === 'board' && Boolean(gameState!.selectedNightOrderId));
-          const guestY = guestBaseY + guestOffsetY;
-          const armRaised = atSite && !steps.includes(third ? 'lamp' : 'quiet');
-          const baseUniformScale = third && phase !== 'board' ? 0.94 : 1.0;
-
-          // 可选残影重影（借面夜客重影、阿杰疾冲、红中客瞬移、镜影错位、外卖员急刹等）
-          if (guestGhostAlpha > 0.02 && Math.abs(guestGhostOffsetX) > 1) {
-            ctx.save();
-            ctx.translate(guestX + guestGhostOffsetX, guestY);
-            if (Math.abs(guestTilt) > 0.0005) ctx.rotate(guestTilt * 0.8);
-            if (guestScaleX !== 1 || guestScaleY !== 1) ctx.scale(guestScaleX, guestScaleY);
-            ctx.translate(-(guestX + guestGhostOffsetX), -guestY);
-            drawComicGuest(ctx, {
-              variant: guestVariant,
-              x: guestX + guestGhostOffsetX,
-              y: guestY,
-              scale: baseUniformScale,
-              alpha: guestAlpha * guestGhostAlpha,
-              talking: false,
-              armRaised,
-              seconds,
-              slow,
-              darkness,
-              threat: gameState!.threat,
-              patterns
-            });
-            ctx.restore();
-          }
-
-          ctx.save();
-          if (Math.abs(guestTilt) > 0.0005 || guestScaleX !== 1 || guestScaleY !== 1) {
-            ctx.translate(guestX, guestY);
-            if (Math.abs(guestTilt) > 0.0005) ctx.rotate(guestTilt);
-            if (guestScaleX !== 1 || guestScaleY !== 1) ctx.scale(guestScaleX, guestScaleY);
-            ctx.translate(-guestX, -guestY);
-          }
-          drawComicGuest(ctx, {
-            variant: guestVariant,
-            x: guestX,
-            y: guestY,
-            scale: baseUniformScale,
-            alpha: guestAlpha,
-            talking: inBoardDialogue && guestEnterT >= 0.94,
-            armRaised,
-            seconds,
-            slow,
-            darkness,
-            threat: gameState!.threat,
-            patterns
-          });
-          ctx.restore();
-        }
-
-        // 3) 角色专属入场前景特效（水袖/红线/提线/黑雨/红烟火星/闪光灯/规则牌/拟声字等）
-        if (guestVariant && activeEntranceId && (guestEnterT < 1 || guestAlpha > 0.02)) {
-          drawGuestEntranceFx(ctx, {
-            id: activeEntranceId,
-            x: guestX,
-            targetX: guestTargetX,
-            baseY: guestBaseY,
-            progress: guestEnterT,
-            seconds,
-            layer: 'front',
-            slow
-          });
-        }
-
-        if (third) {
-          drawComicPaperDoll(ctx, {
-            x: 960,
-            y: 528,
-            posture,
-            threat: gameState!.threat,
-            seconds,
-            slow,
-            darkness,
-            highlighted: highlightedKey === 'doll',
-            dollTwitch: eerie.dollTwitch,
-            cursorLookX: slow ? 0 : cursorNorm.x,
-            cursorLookY: slow ? 0 : cursorNorm.y,
-            patterns
-          });
-        } else {
-          const horseSkewed = night && gameState!.day === 1 && !steps.includes('place_horse');
-          drawComicPaperHorse(ctx, {
-            x: 1018,
-            y: 518,
-            skewed: horseSkewed,
-            seconds,
-            slow,
-            darkness,
-            highlighted: highlightedKey === 'paper' && gameState!.day === 1 && night,
-            horseGlance: eerie.horseGlance,
-            cursorLookX: slow ? 0 : cursorNorm.x,
-            patterns
-          });
-        }
-
-        drawHangingLanterns(ctx, envState);
-      });
-
-      // Plane 3 (Front): Foreground Counter, Incense Burner + Smoke, Ledger, Phone, Plaque, Paper Stack & Talismans + Eerie Phenomena
-      drawPlane('front', () => {
-        drawCounterAndProps(ctx, envState);
-        eerieCtrl.drawForegroundPhenomena(ctx, eerie, night);
-      });
+      }
     }
 
-    // Plane 4 (Screen Space): Dust motes, Xuan paper grain, creeping Yin ink wash, tension speed-lines & panel border
+    // Screen Space: Dust motes, subtle Xuan paper grain, creeping Yin ink wash & threat tension
     drawComicAtmosphereOverlay(ctx, gameState, night, atSite, seconds, slow);
 
     updateHotspots();
@@ -1278,6 +1123,29 @@ export function createComic2DScene(
     highlight(actionId: string, isOn: boolean) {
       linkAction(actionId, isOn);
     },
+    triggerInspectFx(kind: 'red_thread' | 'bronze_mirror', isTrap: boolean) {
+      if (!inspectFxEl) return;
+      window.clearTimeout(inspectFxTimer);
+      inspectFxEl.hidden = false;
+      inspectFxEl.dataset.kind = kind;
+      inspectFxEl.dataset.result = isTrap ? 'trap' : 'real';
+      if (kind === 'red_thread') {
+        inspectFxEl.innerHTML = isTrap
+          ? '<span class="fx-thread-left"></span><span class="fx-thread-right"></span><span class="fx-label danger">红线寸断 · 伪装现形</span>'
+          : '<span class="fx-thread-whole"></span><span class="fx-label safe">红线绷直 · 阴气凝实</span>';
+      } else {
+        inspectFxEl.innerHTML = `<span class="fx-mirror-disc"></span><span class="fx-label ${isTrap ? 'danger' : 'safe'}">${
+          isTrap ? '铜镜照影 · 破绽毕露' : '铜镜照影 · 执念显形'
+        }</span>`;
+      }
+      inspectFxEl.classList.remove('active');
+      void inspectFxEl.offsetWidth;
+      inspectFxEl.classList.add('active');
+      inspectFxTimer = window.setTimeout(() => {
+        inspectFxEl.classList.remove('active');
+        inspectFxEl.hidden = true;
+      }, 2100);
+    },
     setPaused(paused: boolean) {
       if (pausedByModal === paused) return;
       pausedByModal = paused;
@@ -1304,8 +1172,6 @@ export function createComic2DScene(
         cam.zoom = goal.zoom;
       }
       hoveredCanvasKey = null;
-      highlightedKey = null;
-      highlightedStreetSpot = null;
       host.style.cursor = '';
 
       if (bubbleEl && dialogue) {
@@ -1325,68 +1191,100 @@ export function createComic2DScene(
           // 若玩家在人物尚未走完登场动画时就主动翻页，立即让角色站定不卡操作
           if (!inStreetNow && !isNewGuestEntrance && dialogue.step > 1 && guestEnterT < 1) {
             guestEnterT = 1;
-            guestX = 652;
-            guestAlpha = 1;
-            guestScaleX = 1;
-            guestScaleY = 1;
-            guestOffsetY = 0;
-            guestTilt = 0;
-            guestGhostOffsetX = 0;
-            guestGhostAlpha = 0;
-            guestTagRevealed = true;
             guestBubbleRevealed = true;
           }
+          const RESIDENT_CHAR_IDS = new Set(['liu_tailor', 'helper_xiaoshuan', 'paper_boy']);
+          let activeCharId: string | null = null;
+          if (nightNow && state.selectedNightOrderId) {
+            const trapOrder = getScheduledTrapOrder(state.day);
+            const activeNight =
+              state.selectedNightOrderId === trapOrder.id
+                ? trapOrder
+                : getNightOrderById(state.selectedNightOrderId) ?? getScheduledNightOrder(state.day, state.h);
+            activeCharId = getCharacterForNightOrder(activeNight).id;
+          } else if (!nightNow && state.phase === 'day' && state.dayTab === 'orders' && state.selectedOrderId) {
+            const dayOrder = ORDER_BY_ID[state.selectedOrderId];
+            if (dayOrder) activeCharId = getCharacterForDayOrder(dayOrder).id;
+          }
+          const isFirstAppearance = Boolean(
+            activeCharId &&
+              !RESIDENT_CHAR_IDS.has(activeCharId) &&
+              !(state.visitRecords ?? []).some((r) => r.characterId === activeCharId)
+          );
+
           bubbleEl.classList.toggle('eerie', eerie);
           bubbleEl.classList.toggle('can-advance', !dialogue.finished);
-          if (guestTagEl) {
-            guestTagEl.classList.toggle('eerie', eerie);
-            if (gtNameEl) gtNameEl.textContent = dialogue.speaker;
-            if (gtIntroEl) {
-              gtIntroEl.textContent = dialogue.identity ?? '';
-              gtIntroEl.hidden = !dialogue.identity;
-            }
-            if (!isNewGuestEntrance && (inStreetNow || guestEnterT >= 0.82)) {
-              guestTagEl.hidden = false;
-              guestTagRevealed = true;
-              guestTagEl.classList.remove('pop');
-              void guestTagEl.offsetWidth;
-              guestTagEl.classList.add('pop');
+          if (sbSpeakerEl) {
+            sbSpeakerEl.textContent = dialogue.speaker;
+            sbSpeakerEl.classList.toggle('veiled', isFirstAppearance);
+            sbSpeakerEl.title = isFirstAppearance ? '初次照面 · 姓名尚隐于雾中' : '';
+          }
+          if (sbPeepholeEl) {
+            const obs = buildPeepholeObservation(state);
+            hasPeepholeObs = Boolean(obs);
+            if (obs) {
+              sbPeepholeEl.hidden = false;
+              sbPeepholeEl.dataset.kind = obs.knockKind;
+              const itemsHtml = obs.clues
+                .map((clue) => {
+                  const sepIdx = clue.indexOf('：');
+                  if (sepIdx > 0 && sepIdx <= 8) {
+                    const label = clue.slice(0, sepIdx);
+                    const body = clue.slice(sepIdx + 1);
+                    return `<li><b>${label}</b><span>${body}</span></li>`;
+                  }
+                  return `<li><span>${clue}</span></li>`;
+                })
+                .join('');
+              sbPeepholeEl.innerHTML = `
+                <div class="sbp-head">
+                  <span class="sbp-tag">门缝察异</span>
+                  <i class="sbp-dot" aria-hidden="true"></i>
+                </div>
+                <p class="sbp-knock">${obs.knockLabel}</p>
+                <ul class="sbp-list">${itemsHtml}</ul>
+              `;
             } else {
-              guestTagEl.hidden = true;
+              sbPeepholeEl.hidden = true;
+              sbPeepholeEl.innerHTML = '';
             }
           }
+          if (guestTagEl) {
+            guestTagEl.hidden = true;
+          }
           if (sbProgressEl) {
-            sbProgressEl.textContent = `${dialogue.step}/${dialogue.total}`;
+            sbProgressEl.textContent = '';
+            sbProgressEl.hidden = true;
           }
           if (sbCueEl) {
             sbCueEl.textContent = dialogue.cue;
             sbCueEl.hidden = !dialogue.cue;
-            sbCueEl.parentElement?.classList.toggle('cue-empty', !dialogue.cue);
+            sbCueEl.classList.toggle('eerie', eerie);
           }
           if (sbLineEl) renderRichBubbleLine(sbLineEl, dialogue.line);
           if (sbFootEl) {
-            sbFootEl.textContent = dialogue.finished
-              ? '讲述完毕 · 请在下方决定'
-              : '点击气泡或按 1 继续 ›';
-            sbFootEl.classList.toggle('done', dialogue.finished);
+            sbFootEl.textContent = '';
+            sbFootEl.hidden = true;
           }
-          if (!isNewGuestEntrance && (inStreetNow || guestEnterT >= 0.94)) {
-            bubbleEl.hidden = false;
-            guestBubbleRevealed = true;
-            bubbleEl.classList.remove('pop');
-            void bubbleEl.offsetWidth;
-            bubbleEl.classList.add('pop');
-          } else {
-            bubbleEl.hidden = true;
-          }
+          if (dialogueDockEl) dialogueDockEl.hidden = false;
+          bubbleEl.hidden = false;
+          guestBubbleRevealed = true;
+          bubbleEl.classList.remove('pop');
+          void bubbleEl.offsetWidth;
+          bubbleEl.classList.add('pop');
           measureLayout();
         }
       } else {
         lastBubbleSignature = '';
         lastBubblePosKey = '';
+        hasPeepholeObs = false;
+        if (dialogueDockEl) dialogueDockEl.hidden = true;
         if (bubbleEl) bubbleEl.hidden = true;
+        if (sbPeepholeEl) sbPeepholeEl.hidden = true;
         if (guestTagEl) guestTagEl.hidden = true;
       }
+      syncBackdropLayer(state, isNightPhase(state.phase));
+      syncHeroPortrait(state, isNightPhase(state.phase));
 
       const inStreet = !isNightPhase(state.phase) && state.phase === 'day' && state.dayTab === 'street';
       const clickable = new Map(moves.filter((m) => !m.reason).map((m) => [m.id, m]));
@@ -1434,7 +1332,9 @@ export function createComic2DScene(
       host.removeEventListener('pointerleave', onPointerLeave);
       host.removeEventListener('click', onClick);
       bubbleEl?.removeEventListener('click', onBubbleClick);
+      if (dialogueDockEl) dialogueDockEl.hidden = true;
       if (bubbleEl) bubbleEl.hidden = true;
+      if (sbPeepholeEl) sbPeepholeEl.hidden = true;
       if (guestTagEl) guestTagEl.hidden = true;
       host.style.cursor = '';
       host.replaceChildren();

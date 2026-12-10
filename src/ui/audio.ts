@@ -35,6 +35,7 @@ export interface SfxEngine {
   setAmbient(mode: AmbientMode, opts?: { rainy?: boolean; label?: string }): void;
   previewFolkCue(kind: FolkPreviewKind): void;
   paper(): void;
+  paperTear(): void;
   stamp(): void;
   lock(): void;
   omen(): void;
@@ -459,6 +460,40 @@ export function createSfx(): SfxEngine {
     },
     paper() {
       runOrQueue((ac) => noise(ac, 0.11, 1550, 1.2, 0.045));
+    },
+    paperTear() {
+      runOrQueue((ac) => {
+        if (!sfxBus || sfxVolume <= 0.001) return;
+        const dur = 0.44;
+        const len = Math.max(1, Math.floor(ac.sampleRate * dur));
+        const buf = ac.createBuffer(1, len, ac.sampleRate);
+        const data = buf.getChannelData(0);
+        // 沿锯齿孔逐齿撕裂的颗粒质感（高频颗粒脉冲 + 纤维持续沙沙声）
+        for (let i = 0; i < len; i++) {
+          const t = i / len;
+          const teeth = 0.55 + 0.45 * Math.abs(Math.sin(t * Math.PI * 34));
+          const env = t < 0.08 ? t / 0.08 : Math.pow(1 - (t - 0.08) / 0.92, 0.65);
+          data[i] = (Math.random() * 2 - 1) * teeth * env;
+        }
+        const src = ac.createBufferSource();
+        src.buffer = buf;
+        const hp = ac.createBiquadFilter();
+        hp.type = 'bandpass';
+        hp.Q.value = 1.45;
+        const t0 = ac.currentTime;
+        hp.frequency.setValueAtTime(1750, t0);
+        hp.frequency.exponentialRampToValueAtTime(3900, t0 + 0.24);
+        hp.frequency.exponentialRampToValueAtTime(2200, t0 + dur);
+        const g = ac.createGain();
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.exponentialRampToValueAtTime(0.115, t0 + 0.03);
+        g.gain.exponentialRampToValueAtTime(0.078, t0 + 0.3);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+        src.connect(hp).connect(g).connect(sfxBus);
+        src.start(t0);
+        // 撕离后纸张轻飘落纸声
+        noise(ac, 0.16, 1080, 0.9, 0.036, 0.3);
+      });
     },
     stamp() {
       runOrQueue((ac) => {

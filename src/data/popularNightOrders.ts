@@ -38,7 +38,7 @@ export const POPULAR_NIGHT_ORDERS: Record<string, NightOrderDef> = {
       {
         speaker: '4:44 诡异外卖员',
         cue: '外卖箱盖突然自己闷响了一下，它压低嘶哑嗓音叮嘱。',
-        line: '「切记莫问箱子里是什么肉，更万万别手滑点差评。办妥现结 84 块加 30 纸火点，再送你一张『四四四免单回执』！」'
+        line: '「切记莫问箱子里是什么肉，更万万别手滑点差评。办妥现结 84 块加 30 功德，再送你一张『四四四免单回执』！」'
       }
     ],
     intelHintUnverified: '异闻预告｜午夜 4:44 的神秘骑手正在老街徘徊，最忌差评与追问餐箱内容。',
@@ -87,7 +87,7 @@ export const POPULAR_NIGHT_ORDERS: Record<string, NightOrderDef> = {
       {
         speaker: '笑面诡医',
         cue: '手术刀轻轻敲击玻璃输液瓶，发出清脆叮当声。',
-        line: '「规矩写明白了：别吃我给的试吃药，也别把手腕递给我量脉。交妥纸肺，92 现钱、34 点数外加『三号病房通行牌』归你。」'
+        line: '「规矩写明白了：别吃我给的试吃药，也别把手腕递给我量脉。交妥纸肺，92 现钱、34 功德外加『三号病房通行牌』归你。」'
       }
     ],
     intelHintUnverified: '异闻预告｜镇东废弃诊所的笑面医生今夜出来采买纸扎器官，万不可收它的药。',
@@ -136,7 +136,7 @@ export const POPULAR_NIGHT_ORDERS: Record<string, NightOrderDef> = {
       {
         speaker: '血红衣学姐',
         cue: '半空浮起数道水墨音符，琴弓轻抬。',
-        line: '「只守一事：等我这一小节拉完再递琴，莫打断，也莫看我脚下。曲终现付 96 现钱、38 纸火点与『断弦红丝谱』。」'
+        line: '「只守一事：等我这一小节拉完再递琴，莫打断，也莫看我脚下。曲终现付 96 现钱、38 功德与『断弦红丝谱』。」'
       }
     ],
     intelHintUnverified: '异闻预告｜午夜四楼琴房传出孤寂琴声，那位红衣学姐似乎正在找手艺最好的纸扎匠。',
@@ -162,7 +162,7 @@ export const POPULAR_NIGHT_ORDERS: Record<string, NightOrderDef> = {
     boardTitle: '戴双角白羊面具的裁判官',
     boardDesc: '【异闻奇客】身披墨黑立领大衣的「人羊」面具官摇响黄铜怀表，摊出三张「谎/真/命」规则牌，邀你扎一尊纸裁判并当场押筹！',
     siteTitle: '谎牌博弈',
-    siteDesc: '绝不可揭开羊头面具！按规拆穿谎牌赢取额外纸火点，再交妥纸裁判送客！',
+    siteDesc: '绝不可揭开羊头面具！按规拆穿谎牌赢取额外功德，再交妥纸裁判送客！',
     siteIntro: '黄铜怀表「咔哒、咔哒」走过零点，三张猩红规则牌悬停在柜台上方寸许。',
     taboo: '绝不可伸手揭开羊头面具，绝不可在游戏结束前违背自己押下的牌规。',
     pay: 118,
@@ -185,11 +185,11 @@ export const POPULAR_NIGHT_ORDERS: Record<string, NightOrderDef> = {
       {
         speaker: '生肖面具官 · 「人羊」',
         cue: '羊面下传出克制而优雅的轻笑。',
-        line: '「记住，别好奇面具底下长着谁的脸。赢了这局，118 现金、46 纸火点外加一枚『十二生肖铜筹』全归你——敢接这局游戏吗？」'
+        line: '「记住，别好奇面具底下长着谁的脸。赢了这局，118 现金、46 功德外加一枚『十二生肖铜筹』全归你——敢接这局游戏吗？」'
       }
     ],
     intelHintUnverified: '异闻预告｜戴着双角羊头面具的规则裁判现身老镇，报酬极丰但威压堪比顶格夜！',
-    intelHintVerified: '已核实｜千万别揭面具，开局先用专属招式「按规押筹 · 拆穿谎牌」即可立破其势并额外赢取纸火点！',
+    intelHintVerified: '已核实｜千万别揭面具，开局先用专属招式「按规押筹 · 拆穿谎牌」即可立破其势并额外赢取功德！',
     steps: [
       { key: 'rite_main', label: '献听规纸裁判' },
       { key: 'done', label: '收筹散局送客' }
@@ -197,7 +197,7 @@ export const POPULAR_NIGHT_ORDERS: Record<string, NightOrderDef> = {
     tokenReward: {
       id: 'zodiac_chip',
       name: '十二生肖铜筹',
-      desc: '异闻信物 · 识破门外诱杀诡时额外赢得 +4 纸火点'
+      desc: '异闻信物 · 识破门外诱杀诡时额外赢得 +4 功德'
     },
     failNote: '黄铜怀表「啪」地合盖，「人羊」留下一句「下回轮回再续」便化雾隐入夜街。'
   },
@@ -234,11 +234,11 @@ export const POPULAR_NIGHT_ORDERS: Record<string, NightOrderDef> = {
       {
         speaker: '坐忘红中客',
         cue: '它把红中面具又歪了两分，笑嘻嘻拍下一大摞纸火冥钞。',
-        line: '「规矩？哪有什么规矩——只要你不傻到信我发誓、也不把真名写纸人脑门上，这 112 现钱、50 纸火点跟『红中老千骰』就全归你啦！」'
+        line: '「规矩？哪有什么规矩——只要你不傻到信我发誓、也不把真名写纸人脑门上，这 112 现钱、50 功德跟『红中老千骰』就全归你啦！」'
       }
     ],
     intelHintUnverified: '异闻预告｜疯疯癫癫的「红中」面具客正在街头耍骰子，嘴里十句话有十一句是假的。',
-    intelHintVerified: '已核实｜千万别被他绕晕，用专属招式「反将一军 · 以假乱真」就能反薅他一大笔纸火点！',
+    intelHintVerified: '已核实｜千万别被他绕晕，用专属招式「反将一军 · 以假乱真」就能反薅他一大笔功德！',
     steps: [
       { key: 'rite_main', label: '献无名替劫纸身' },
       { key: 'done', label: '掀桌送走红中客' }
@@ -287,7 +287,7 @@ export const POPULAR_NIGHT_ORDERS: Record<string, NightOrderDef> = {
       {
         speaker: '南旧桥女学生',
         cue: '门楣双红灯的暖光照在她湿发上，竟蒸不起半分水汽；铜镜或眼尖者皆能察觉那股刺骨河寒。',
-        line: '「规矩我懂，绝不进你柜台。只要你帮我备好回家的纸活，104 现钱、44 纸火点与这柄『南桥乌篷船桨』全留给你——掌柜，接不接这单？」'
+        line: '「规矩我懂，绝不进你柜台。只要你帮我备好回家的纸活，104 现钱、44 功德与这柄『南桥乌篷船桨』全留给你——掌柜，接不接这单？」'
       }
     ],
     intelHintUnverified: '异闻预告｜南旧桥昨夜有人失足落水，今夜或有一位裙角滴水的女学生上门讨纸马。',
@@ -336,7 +336,7 @@ export const POPULAR_NIGHT_ORDERS: Record<string, NightOrderDef> = {
       {
         speaker: '双生提线木偶师',
         cue: '小木偶嘴角咧得更大，执线人却诚恳地朝你微微鞠躬。',
-        line: '「切记：无论它怎么喊你，你都当没听见，只管跟我交涉换线。办妥奉上 124 现钱、48 纸火点与『双生提线木栓』。」'
+        line: '「切记：无论它怎么喊你，你都当没听见，只管跟我交涉换线。办妥奉上 124 现钱、48 功德与『双生提线木栓』。」'
       }
     ],
     intelHintUnverified: '异闻预告｜诡异镜廊走出的提线木偶师正四处寻找韧性最强的朱砂纸线。',

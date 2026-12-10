@@ -31,7 +31,6 @@ const CONTROL_ICONS: Record<string, string> = {
   night: '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="4" y="8" width="10" height="7.5" rx="1"/><path d="M6.5 8V5.8a2.5 2.5 0 0 1 5 0V8"/><circle cx="9" cy="11.8" r="1" fill="currentColor"/></svg>',
   skip: '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 9h12M6 4v10M12 4v10"/></svg>',
   dawn: '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 13h12M9 4v2.2M5 6.5l1.5 1.5M13 6.5 11.5 8"/><path d="M5.5 13a3.5 3.5 0 0 1 7 0"/></svg>',
-  open_system: '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M9 2.4 14.8 5.6v6.8L9 15.6l-5.8-3.2V5.6L9 2.4Z"/><path d="M9 5.8v6.4M6 7.5 9 9.2l3-1.7"/></svg>',
   street_go_back: '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4.5 9h9M9.5 5l4 4-4 4"/></svg>',
   street_go_front: '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M13.5 9h-9M8.5 5l-4 4 4 4"/></svg>',
   return_to_shop: '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M11.5 4.5 7 9l4.5 4.5"/><path d="M7 9h7.5"/></svg>',
@@ -40,40 +39,6 @@ const CONTROL_ICONS: Record<string, string> = {
   replay_dialogue: '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4.5 9a4.5 4.5 0 1 1 1.3 3.2"/><path d="M4.5 5.5v3.5H8"/></svg>',
   replay_night_dialogue: '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4.5 9a4.5 4.5 0 1 1 1.3 3.2"/><path d="M4.5 5.5v3.5H8"/></svg>'
 };
-
-function makeSystemExchangeButton(state: GameState): HTMLButtonElement {
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.className = `move ctrl-btn sys-counter-btn${state.ration === 0 ? ' sys-urgent' : ''}`;
-  button.dataset.openSystem = 'true';
-  button.setAttribute('aria-keyshortcuts', 'S');
-
-  const kbd = document.createElement('kbd');
-  kbd.textContent = 'S';
-  kbd.setAttribute('aria-hidden', 'true');
-
-  const wrap = document.createElement('span');
-  wrap.className = 'ctrl-title-row';
-  wrap.innerHTML = CONTROL_ICONS.open_system;
-  const title = document.createElement('strong');
-  title.textContent = '纸火系统';
-  wrap.append(title);
-
-  const detail = document.createElement('small');
-  detail.textContent =
-    state.ration === 0
-      ? `口粮告急 · 点 ${state.pts}`
-      : `兑换·技能·情报 · 点 ${state.pts}`;
-
-  const dot = document.createElement('i');
-  dot.id = 'system-dot';
-  dot.className = 'badge-dot';
-  dot.hidden = state.ration > 0 && state.pts < 28;
-  dot.setAttribute('aria-hidden', 'true');
-
-  button.append(kbd, wrap, detail, dot);
-  return button;
-}
 
 function bindMoveHighlight(
   button: HTMLButtonElement,
@@ -86,6 +51,104 @@ function bindMoveHighlight(
     button.addEventListener('focus', () => onHighlight(move.id, true));
     button.addEventListener('blur', () => onHighlight(move.id, false));
   }
+}
+
+function inferActionCardTag(move: ActionOption): string {
+  if (move.skill) return move.title.startsWith('秘') ? '秘传技' : '绝技';
+  if (move.danger) return '险策';
+  if (move.id.startsWith('craft_ritual_')) return '匠心';
+  if (move.id.startsWith('craft_fine_')) return '精工';
+  if (move.id.startsWith('craft_rush_')) return '赶工';
+  if (move.id.startsWith('craft_std_')) return '正办';
+  if (move.id.startsWith('inspect_')) return '勘验';
+  if (move.id.startsWith('accept_night_')) return '接单';
+  if (move.id.startsWith('reject_night_')) return '拒接';
+  if (move.id === 'advance_dialogue' || move.id === 'advance_night_dialogue') return '听客';
+  if (move.id.startsWith('use-')) return '法物';
+  if (move.primary) return '主选';
+  return '处置';
+}
+
+function classifyDetailChipTone(text: string): 'cost' | 'gain' | 'pts' | 'warn' | '' {
+  if (/阴气[+＋]|把柄[+＋]|夜局面[+＋]|胆量[−\-]/.test(text)) return 'warn';
+  if (/功德|纸火|洁净[+＋]|信任[+＋]|人情[+＋]/.test(text)) return 'pts';
+  if (/现[+＋]|尾款[+＋]|局面[−\-]|阴气[−\-]|免耗|免料|免扣|零消耗|自带/.test(text)) return 'gain';
+  if (/[−\-]\d|×\d|工时|纸料|料/.test(text)) return 'cost';
+  return '';
+}
+
+function makeActionCard(
+  move: ActionOption,
+  key: string,
+  onHighlight?: (actionId: string, active: boolean) => void
+): HTMLButtonElement {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = [
+    'move',
+    'action-card',
+    move.primary ? 'main' : '',
+    move.skill ? 'skill-move' : '',
+    move.danger ? 'danger' : ''
+  ]
+    .filter(Boolean)
+    .join(' ');
+  button.dataset.action = move.id;
+  button.disabled = Boolean(move.reason);
+  button.title = move.reason ? `${move.reason} · ${move.detail}` : move.detail;
+
+  if (key) {
+    button.dataset.key = key;
+    button.setAttribute('aria-keyshortcuts', key);
+  }
+
+  const head = document.createElement('div');
+  head.className = 'ac-head';
+  const tag = document.createElement('span');
+  tag.className = 'oc-tag ac-tag';
+  tag.textContent = inferActionCardTag(move);
+  head.append(tag);
+
+  if (move.reason) {
+    const lock = document.createElement('span');
+    lock.className = 'ac-lock';
+    lock.textContent = move.reason;
+    head.append(lock);
+  }
+
+  const body = document.createElement('div');
+  body.className = 'ac-body';
+  const title = document.createElement('strong');
+  title.className = 'ac-title';
+  title.textContent = move.title;
+  body.append(title);
+
+  const foot = document.createElement('div');
+  foot.className = 'ac-foot';
+  const rawParts = (move.detail ?? '')
+    .split(/\s*·\s*/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const allShortChips = rawParts.length > 0 && rawParts.every((p) => p.length <= 12);
+  if (allShortChips) {
+    foot.classList.add('oc-stats', 'ac-chips');
+    for (const part of rawParts) {
+      const chip = document.createElement('span');
+      const tone = classifyDetailChipTone(part);
+      chip.className = `oc-chip${tone ? ` tone-${tone}` : ''}`;
+      chip.textContent = part;
+      foot.append(chip);
+    }
+  } else if (move.detail) {
+    const note = document.createElement('p');
+    note.className = 'ac-note';
+    note.textContent = move.detail;
+    foot.append(note);
+  }
+
+  button.append(head, body, foot);
+  bindMoveHighlight(button, move, onHighlight);
+  return button;
 }
 
 export function makeActionButton(
@@ -109,12 +172,8 @@ export function makeActionButton(
   button.title = move.reason ? `${move.reason} · ${move.detail}` : move.detail;
 
   if (key) {
-    const shortcut = document.createElement('kbd');
-    shortcut.textContent = key;
-    shortcut.setAttribute('aria-hidden', 'true');
     button.dataset.key = key;
     button.setAttribute('aria-keyshortcuts', key);
-    button.append(shortcut);
   }
 
   const iconSvg = move.presentation === 'control' ? CONTROL_ICONS[move.id] : undefined;
@@ -125,15 +184,24 @@ export function makeActionButton(
     const title = document.createElement('strong');
     title.textContent = move.title;
     wrap.append(title);
-    const detail = document.createElement('small');
-    detail.textContent = move.reason ? `${move.reason} · ${move.detail}` : move.detail;
-    button.append(wrap, detail);
+    if (move.reason) {
+      const detail = document.createElement('small');
+      detail.textContent = move.reason;
+      button.append(wrap, detail);
+    } else {
+      button.append(wrap);
+    }
   } else {
     const title = document.createElement('strong');
     title.textContent = move.title;
-    const detail = document.createElement('small');
-    detail.textContent = move.reason ? `${move.reason} · ${move.detail}` : move.detail;
-    button.append(title, detail);
+    const detailText = move.reason ? move.reason : move.detail;
+    if (detailText) {
+      const detail = document.createElement('small');
+      detail.textContent = detailText;
+      button.append(title, detail);
+    } else {
+      button.append(title);
+    }
   }
 
   bindMoveHighlight(button, move, onHighlight);
@@ -173,12 +241,6 @@ function makeOrderCard(
 
   const head = document.createElement('div');
   head.className = 'oc-head';
-  if (key) {
-    const kbd = document.createElement('kbd');
-    kbd.textContent = key;
-    kbd.setAttribute('aria-hidden', 'true');
-    head.append(kbd);
-  }
   const tag = document.createElement('span');
   tag.className = 'oc-tag';
   tag.textContent = meta.tag;
@@ -194,10 +256,13 @@ function makeOrderCard(
   const title = document.createElement('strong');
   title.className = 'oc-title';
   title.textContent = move.title;
-  const client = document.createElement('span');
-  client.className = 'oc-client';
-  client.textContent = meta.client;
-  body.append(title, client);
+  body.append(title);
+  if (meta.kind !== 'night_order' && meta.client && meta.client !== move.title) {
+    const client = document.createElement('span');
+    client.className = 'oc-client';
+    client.textContent = meta.client;
+    body.append(client);
+  }
 
   const stats = document.createElement('div');
   stats.className = 'oc-stats';
@@ -271,8 +336,6 @@ export function renderStage(
                 : '阳';
 
   const hasDialogue = Boolean(screen.dialogue);
-  const showCounterSystemBtn =
-    (!hasDialogue || inStreet) && (state.phase === 'day' || state.phase === 'board' || state.phase === 'settle');
 
   const isTrapAlertNotice = Boolean(
     screen.notice &&
@@ -284,39 +347,32 @@ export function renderStage(
   const tipText = isOutcomePhase
     ? screen.notice ?? ''
     : inSite
-      ? screen.description
+      ? ''
       : screen.dialogue && !inStreet
-        ? screen.dialogue.finished
-          ? isTrapAlertNotice
-            ? screen.notice!
-            : screen.dialogue.summaryNote ?? screen.notice ?? ''
-          : `${screen.dialogue.speaker}讲述中（${screen.dialogue.step}/${screen.dialogue.total}），点气泡或按 1 继续`
-        : screen.notice ?? '';
-
-  const defaultHint = inSite
-    ? '按 1–9 施展仪轨/道具 · 局面归零后方可交付'
-    : inStreet
-      ? '按 ←/→ 或 A/D 巡街 · G 返回纸扎铺 · S 纸火系统'
-      : isOutcomePhase
-        ? '可回溯至今日清晨重整，或翻开卷宗切换起局'
-        : '按 1–9 快捷行动 · L 账本 · R 人物卷 · S 纸火系统';
+        ? isTrapAlertNotice && screen.dialogue.finished
+          ? screen.notice!
+          : ''
+        : isTrapAlertNotice
+          ? screen.notice!
+          : '';
 
   const fbText =
-    isOutcomePhase
-      ? defaultHint
-      : inSite
-        ? state.message || defaultHint
-        : (!hasDialogue || inStreet) && state.message && state.message !== tipText && state.phase !== 'settle'
-          ? state.message
-          : defaultHint;
+    isOutcomePhase || inSite || (!hasDialogue || inStreet)
+      ? state.message && state.message !== tipText && state.phase !== 'settle'
+        ? state.message
+        : ''
+      : '';
 
   const badgeRightText = inSite
-    ? `可用 ${availableMoves.length} · 锁定 ${lockedMoves.length}`
-    : isOutcomePhase
-      ? state.endless
-        ? `无尽 · 第 ${state.day} 日`
-        : `第 ${state.day}/${state.maxDay} 日`
-      : '';
+    ? `可用 ${availableMoves.length}`
+    : '';
+
+  const stageHeading =
+    screen.dialogue && !inStreet
+      ? nighttime
+        ? '门外听客'
+        : '柜台听客'
+      : screen.title;
 
   stageEl.innerHTML = `<div class="deck-shell">
     <div class="deck-bar">
@@ -339,16 +395,17 @@ export function renderStage(
       </div>
       <div class="deck-controls" id="deck-controls"></div>
     </div>
-    <p id="feedback" class="feedback deck-feedback${fbText === defaultHint ? ' muted' : ''}" role="status" tabindex="-1"></p>
+    <p id="feedback" class="feedback deck-feedback" role="status" tabindex="-1"${fbText ? '' : ' hidden'}></p>
   </div>`;
 
   const titleEl = stageEl.querySelector<HTMLElement>('#stage-title')!;
   const descEl = stageEl.querySelector<HTMLElement>('#stage-description')!;
   const fbEl = stageEl.querySelector<HTMLElement>('#feedback')!;
-  titleEl.textContent = screen.title;
+  titleEl.textContent = stageHeading;
   descEl.textContent = tipText;
   descEl.hidden = !tipText;
   fbEl.textContent = fbText;
+  fbEl.hidden = !fbText;
 
   let shortcut = 0;
   if (isOutcomePhase) {
@@ -364,20 +421,15 @@ export function renderStage(
     );
   } else {
     const normalEl = stageEl.querySelector<HTMLElement>('#normal-actions')!;
-    normalEl.classList.toggle('single-col', normalMoves.length === 1);
-    normalEl.classList.toggle('triple-col', normalMoves.length >= 5);
+    normalEl.className = 'actions action-card-hand';
     normalEl.replaceChildren(
-      ...normalMoves.map((move) => makeActionButton(move, move.reason ? '' : String(++shortcut), onHighlight))
+      ...normalMoves.map((move) => makeActionCard(move, move.reason ? '' : String(++shortcut), onHighlight))
     );
   }
 
   const ctrlEl = stageEl.querySelector<HTMLElement>('#deck-controls')!;
-  const ctrlNodes: HTMLElement[] = [];
-  if (showCounterSystemBtn) {
-    ctrlNodes.push(makeSystemExchangeButton(state));
-  }
-  ctrlNodes.push(
-    ...controlMoves.map((move) => makeActionButton(move, move.reason ? '' : String(++shortcut), onHighlight))
+  const ctrlNodes = controlMoves.map((move) =>
+    makeActionButton(move, move.reason ? '' : String(++shortcut), onHighlight)
   );
   ctrlEl.replaceChildren(...ctrlNodes);
 

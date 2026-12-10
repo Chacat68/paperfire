@@ -5,7 +5,14 @@ import {
 } from '../data/characters';
 import { NIGHT_ORDERS, getDayMeta, getNightOrderById, getScheduledNightOrder } from '../data/night';
 import { ORDER_BY_ID } from '../data/orders';
-import { DIARY_PAGES, FAVOR_CARDS, INSPECTION_TOOLS, SHOP_UPGRADES, SYSTEM_SKILLS } from '../data/systemShop';
+import {
+  DIARY_PAGES,
+  FAVOR_CARDS,
+  GAMEPLAY_UNLOCK_DAYS,
+  INSPECTION_TOOLS,
+  SHOP_UPGRADES,
+  SYSTEM_SKILLS
+} from '../data/systemShop';
 import type { GameState, StageView } from '../data/types';
 import { buildDayOrderMoves, buildStreetMoves } from './dayLoop';
 import {
@@ -73,7 +80,7 @@ export {
   type DayOneGuideTip
 } from './tutorial';
 export { getWeatherEffect, type WeatherCategory, type WeatherEffect } from './weather';
-export { fulfillDayOrder, flipToNight } from './dayLoop';
+export { fulfillDayOrder, flipToNight, findPendingStreetEcho, tryTriggerStreetEcho } from './dayLoop';
 export {
   startSite,
   settleNight,
@@ -111,11 +118,17 @@ export {
   learnSystemSkill,
   getIntelScanCost,
   getIntelForecastCost,
+  getLoreDecryptCost,
   scanTonightTrapIntel,
   forecastTomorrowIntel,
   decryptTownIntel,
   decryptDiaryPage,
   buyInspectionTool,
+  computeSystemLevel,
+  infuseSystemExp,
+  isSupplyUnlocked,
+  isUpgradeUnlocked,
+  isSkillLevelUnlocked,
   computeRecognitionState,
   getSystemProgressUnlocks,
   isIntelDocRevealed,
@@ -127,6 +140,7 @@ export {
   buyShopUpgrade,
   snapshotDayStart,
   rollbackToLastDay,
+  type SystemLevelState,
   type RecognitionState,
   type SystemProgressUnlocks
 } from './systemEngine';
@@ -173,7 +187,7 @@ export function getStageView(
       });
     }
     const endlessNote = state.endless
-      ? `（无尽守铺止步第 ${state.day} 日 · 第 ${state.endlessWave ?? getEndlessWave(state.day)} 旬 · 功德 ${state.endlessScore ?? 0}，最高纪录已自动记入永久总卷。）`
+      ? `（无尽守铺止步第 ${state.day} 日 · 第 ${state.endlessWave ?? getEndlessWave(state.day)} 旬 · 功绩 ${state.endlessScore ?? 0}，最高纪录已自动记入永久总卷。）`
       : '';
     return {
       title: isIronman ? '加严无尽 · 铁人封卷' : '灯火俱灭 · 规则清算',
@@ -255,7 +269,7 @@ export function getStageView(
           finished,
           eerie: true,
           summaryNote: finished
-            ? `诉求摘要：${selectedNight.title}（承诺 ${selectedNight.pay} 现金 · 纸火点 +${selectedNight.ptsReward}）`
+            ? `诉求摘要：${selectedNight.title}（承诺 ${selectedNight.pay} 现金 · 功德 +${selectedNight.ptsReward}）`
             : undefined
         },
         moves: buildNightBoardMoves(state)
@@ -287,7 +301,7 @@ export function getStageView(
     const summaryPrefix = state.lastSettleSummary ? `${state.lastSettleSummary} ` : '';
     const rationWarn =
       !isLast && state.ration <= 0
-        ? '【口粮告急】现余 0 份！请先点右侧「系统兑换 (S)」换粮，并择 1 项铺务收尾。'
+        ? '【口粮告急】现余 0 份！请先点左上角纸火契灵 (S) 换粮，并择 1 项铺务收尾。'
         : !isLast
           ? state.settleChoreDone
             ? `铺务收尾已定，天亮将耗 1 份口粮（余 ${state.ration} 份）。点右侧迎接天明！`
@@ -335,7 +349,7 @@ export function getStageView(
       }
       return {
         title: `【长夜永安 · 功成挂印】${rank}`,
-        description: `你在冥墟潮汐中安然守铺至第 ${state.day} 日（闯过 ${wave} 旬大煞），功成挂印体面合账。累计无尽功德 ${score} 分 · 结余现金 ${state.m} · 纸火点 ${state.pts} · 信物 ${state.tokens.length} 件。`,
+        description: `你在冥墟潮汐中安然守铺至第 ${state.day} 日（闯过 ${wave} 旬大煞），功成挂印体面合账。累计无尽功绩 ${score} 分 · 结余现金 ${state.m} · 功德 ${state.pts} · 信物 ${state.tokens.length} 件。`,
         notice: '无尽守铺荣誉纪录已记入纸火系统「信息收集」永久总卷！',
         moves: endMoves
       };
@@ -406,7 +420,7 @@ export function getStageView(
 
     return {
       title,
-      description: `${storyBranch} ${handleLine}${tokenLine}（日记 ${diaryCount}/${DIARY_PAGES.length} · 纸火点 ${state.pts} · 现金 ${state.m} · 信任 ${state.ty} · 夜口碑 ${state.tn}）`,
+      description: `${storyBranch} ${handleLine}${tokenLine}（日记 ${diaryCount}/${DIARY_PAGES.length} · 功德 ${state.pts} · 现金 ${state.m} · 信任 ${state.ty} · 夜口碑 ${state.tn}）`,
       notice: `${state.maxDay} 日永安周期已收束。${endingId !== 'true_ending' ? '提示：集齐 5 篇《前任老板日记残页》并达成五项硬指标可解锁【真结局 · 阴阳两安】。' : '已达成完美真结局，可「续燃纸火」进入 D16+ 无尽守铺，或在系统「信息收集」查看永久总卷！'}`,
       moves: endMoves
     };
@@ -417,7 +431,8 @@ export function getStageView(
   const informedToday = state.informedDays.includes(state.day);
 
   if (state.dayTab === 'street') {
-    const isBack = state.streetZone === 'back';
+    const backUnlocked = state.day >= GAMEPLAY_UNLOCK_DAYS.backStreet;
+    const isBack = backUnlocked && state.streetZone === 'back';
     const visitedCount = (state.streetVisitedToday ?? []).length;
     return {
       title: isBack
@@ -427,8 +442,12 @@ export function getStageView(
       notice: isBack
         ? '可逛德昌茶楼叙旧、墨香书肆翻县志、城隍香火堂上香或老槐巷拾遗（按 ← / A 折返前街）。'
         : informedToday
-          ? `柳裁缝已点破今夜禁忌｜${nightOrder.taboo}（按 → / D 可往深街旧坊探索）`
-          : '点骑楼各店铺备料问忌，或往右侧深街旧坊继续探索（支持 ←/→ 或 A/D 巡街）。',
+          ? backUnlocked
+            ? `柳裁缝已点破今夜禁忌｜${nightOrder.taboo}（按 → / D 可往深街旧坊探索）`
+            : `柳裁缝已点破今夜禁忌｜${nightOrder.taboo}`
+          : backUnlocked
+            ? '点骑楼各店铺备料问忌，或往右侧深街旧坊继续探索（支持 ←/→ 或 A/D 巡街）。'
+            : '点骑楼各店铺补货备料，或向柳裁缝打听今夜禁忌。',
       dialogue:
         !isBack && informedToday
           ? {
@@ -499,7 +518,7 @@ export function getStageView(
   const totalCount = state.todayOrders.length;
   const dayNotice =
     state.ration === 0
-      ? '【生存警报】当前口粮为 0！请点右侧「系统兑换 (S)」用纸火点换取口粮，避免明早断供！'
+      ? '【生存警报】当前口粮为 0！请点左上角阿契 (S) 用功德换取口粮，避免明早断供！'
       : state.audit && state.day === 3
         ? '余波｜镇里抽查生效中，普通白单回款减少。'
         : state.rumor && state.day === 4
@@ -526,19 +545,19 @@ export function buildLedgerNotes(state: GameState): Array<[string, string]> {
     const wave = state.endlessWave ?? getEndlessWave(state.day);
     lines.push([
       '无尽',
-      `第 ${wave} 旬 · 功德 ${state.endlessScore ?? 0} 分 · 律令：${formatEndlessEdictsSummary(state.endlessEdicts)}`
+      `第 ${wave} 旬 · 功绩 ${state.endlessScore ?? 0} 分 · 律令：${formatEndlessEdictsSummary(state.endlessEdicts)}`
     ]);
   }
   if (state.difficulty === 'strict') {
-    lines.push(['模式', '加严守铺 · 倒计时缩短 20%、高危夜局面 +1、夜单纸火点赏金 +30%']);
+    lines.push(['模式', '加严守铺 · 倒计时缩短 20%、高危夜局面 +1、夜单功德赏金 +30%']);
   }
   // 今日系统指标
   for (const q of state.dailyQuests) {
-    lines.push([q.done ? '指标✓' : '指标', `${q.title}（+${q.rewardPts} 纸火点）· ${q.detail}`]);
+    lines.push([q.done ? '指标✓' : '指标', `${q.title}（+${q.rewardPts} 功德）· ${q.detail}`]);
   }
   lines.push([
     '生存',
-    `生存口粮 ×${state.ration}（每日天亮耗 1） · 纸火点 ${state.pts}${state.starveStreak > 0 ? ` · 断供警告 ${state.starveStreak}/2` : ''}`
+    `生存口粮 ×${state.ration}（每日天亮耗 1） · 功德 ${state.pts}${state.starveStreak > 0 ? ` · 断供警告 ${state.starveStreak}/2` : ''}`
   ]);
   if (state.helper.hired) {
     lines.push(['伙计', `${state.helper.name} · 胆量 ${state.helper.nerve}/10（≤2 拒上夜班）`]);

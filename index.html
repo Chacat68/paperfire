@@ -8,6 +8,11 @@
 <body>
 <main class="shell">
   <section class="scene" id="scene" aria-labelledby="scene-name">
+    <div class="scene-backdrop" id="scene-backdrop" aria-hidden="true">
+      <img class="scene-bg-layer active" id="scene-bg-day" src="./scenes/shop-day.jpg" alt="" decoding="async">
+      <img class="scene-bg-layer" id="scene-bg-night" src="./scenes/shop-night.jpg" alt="" decoding="async">
+      <img class="scene-bg-layer" id="scene-bg-street" src="./scenes/street-day.jpg" alt="" decoding="async">
+    </div>
     <div class="game-world" id="game-world" aria-hidden="true"></div>
     <div class="scenery" aria-hidden="true">
       <div class="beam"></div>
@@ -18,19 +23,46 @@
       <div class="paper-horse"></div>
     </div>
     <div class="atmosphere" aria-hidden="true"></div>
+    <div class="stage-hero" id="stage-hero" hidden aria-hidden="true">
+      <div class="hero-halo" id="hero-halo"></div>
+      <div class="hero-portrait-box" id="hero-portrait-box">
+        <img id="stage-hero-img" alt="" decoding="async">
+        <div class="inspect-fx-overlay" id="inspect-fx-overlay" hidden></div>
+      </div>
+    </div>
     <div class="scene-hotspots" id="world-markers" aria-label="场景中的可操作物件"></div>
     <div class="guest-tag" id="guest-tag" hidden aria-live="polite">
+      <span class="gt-kicker" id="gt-kicker">当前来客</span>
       <strong class="gt-name" id="gt-name"></strong>
       <span class="gt-intro" id="gt-intro"></span>
     </div>
-    <aside class="speech-bubble tail-left" id="speech-bubble" hidden role="region" aria-live="polite" aria-label="角色台词气泡">
-      <div class="sb-top">
-        <p class="sb-cue" id="sb-cue"></p>
-        <span class="sb-progress" id="sb-progress"></span>
-      </div>
-      <p class="sb-line" id="sb-line"></p>
-      <p class="sb-foot" id="sb-foot">点击气泡或按 1 继续 ›</p>
+    <aside class="sb-peephole stage-peephole" id="sb-peephole" hidden role="note" aria-label="门缝察异"></aside>
+    <aside class="body-anomaly-banner" id="body-anomaly-banner" hidden role="status" aria-live="polite">
+      <span class="ba-tag" id="ba-tag">纸身异感</span>
+      <p class="ba-text" id="ba-text"></p>
+      <button type="button" class="ba-close" id="ba-close" aria-label="关闭提示">×</button>
     </aside>
+    <div class="craft-ritual-toast" id="craft-ritual-toast" hidden aria-hidden="true">
+      <span class="cr-step" data-step="1"><i>壹</i>裁纸</span>
+      <i class="cr-sep">—</i>
+      <span class="cr-step" data-step="2"><i>贰</i>扎骨</span>
+      <i class="cr-sep">—</i>
+      <span class="cr-step" data-step="3"><i>叁</i>落印</span>
+    </div>
+    <div class="stage-fx-layer" id="stage-fx-layer" aria-hidden="true"></div>
+    <div class="dialogue-dock" id="dialogue-dock" hidden>
+      <p class="stage-cue" id="sb-cue" hidden></p>
+      <aside class="speech-bubble" id="speech-bubble" hidden role="region" aria-live="polite" aria-label="角色台词">
+        <div class="sb-top">
+          <strong class="sb-speaker" id="sb-speaker"></strong>
+          <div class="sb-meta-right">
+            <span class="sb-foot" id="sb-foot">点击字幕或按 1 继续 ›</span>
+            <span class="sb-progress" id="sb-progress" hidden></span>
+          </div>
+        </div>
+        <p class="sb-line" id="sb-line"></p>
+      </aside>
+    </div>
   </section>
 
   <header class="hud-top">
@@ -67,6 +99,11 @@
 
     <div class="hud-center">
       <div id="encounter-hud" hidden aria-label="履约状态"></div>
+      <div class="aqi-live-strip" id="aqi-live-strip" hidden role="status" aria-live="polite">
+        <span class="aqi-ls-tag" id="aqi-live-tag">阿契</span>
+        <span class="aqi-ls-text" id="aqi-live-text"></span>
+        <button type="button" class="aqi-ls-dismiss" id="guide-dismiss" hidden aria-label="不再提示" title="不再提示">×</button>
+      </div>
     </div>
 
     <div class="hud-right">
@@ -78,12 +115,7 @@
           <kbd aria-hidden="true">L</kbd>
           <i class="badge-dot" id="ledger-dot" hidden aria-hidden="true"></i>
         </button>
-        <button type="button" class="hud-btn" id="open-roster" aria-keyshortcuts="R" title="翻阅全镇人物图谱与角色档案 (R)">
-          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="8" cy="5.5" r="2.6"/><path d="M3.2 13.4c.7-2.6 2.5-3.9 4.8-3.9s4.1 1.3 4.8 3.9"/></svg>
-          <span>人物卷</span>
-          <kbd aria-hidden="true">R</kbd>
-        </button>
-        <button type="button" class="hud-btn" id="open-settings" aria-keyshortcuts="O" title="打开系统设置：音效开关、重看序幕与重开周目 (O)">
+        <button type="button" class="hud-btn" id="open-settings" aria-keyshortcuts="O" title="打开系统设置：音效开关、存档与周目 (O)">
           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="8" cy="8" r="2.3"/><path d="M8 2v1.6M8 12.4V14M2 8h1.6M12.4 8H14M3.8 3.8l1.1 1.1M11.1 11.1l1.1 1.1M12.2 3.8l-1.1 1.1M4.9 11.1l-1.1 1.1"/></svg>
           <span>设置</span>
           <kbd aria-hidden="true">O</kbd>
@@ -94,14 +126,18 @@
   </header>
 
   <div class="control-deck">
-    <aside class="guide-ribbon" id="guide-ribbon" hidden role="note" aria-live="polite" aria-label="首日开铺指引">
-      <span class="guide-badge" id="guide-badge">开铺指引 1/5</span>
-      <p class="guide-text" id="guide-text"></p>
-      <button type="button" class="guide-dismiss" id="guide-dismiss" title="关闭首日指引">不再提示 ×</button>
-    </aside>
-    <section class="stage" id="stage" aria-label="剧情与行动">
-      <noscript><p>启用浏览器的 JavaScript 后可试玩《纸火》D1–D15 日夜经营与履约循环。</p></noscript>
-    </section>
+    <div class="stage-wrap">
+      <button type="button" class="sys-mascot" id="sys-mascot" aria-label="阿契：点击唤出">
+        <canvas id="sys-mascot-canvas" width="112" height="96" hidden aria-hidden="true"></canvas>
+        <img class="sys-mascot-img" id="sys-mascot-img" src="./portraits/09-system-mascot.jpg" alt="" decoding="async">
+        <span class="sys-mascot-tag" aria-hidden="true">阿契</span>
+        <span class="sys-mascot-badge" id="sys-mascot-badge" hidden aria-hidden="true"></span>
+        <span class="sys-mascot-bubble" id="sys-mascot-bubble">阿契 · 点我唤出 (S)</span>
+      </button>
+      <section class="stage" id="stage" aria-label="剧情与行动">
+        <noscript><p>启用浏览器的 JavaScript 后可试玩《纸火》D1–D15 日夜经营与履约循环。</p></noscript>
+      </section>
+    </div>
   </div>
 
   <div class="transition-curtain" id="transition-curtain" aria-hidden="true">
@@ -128,8 +164,7 @@
         </div>
         <div class="ending-quick-nav">
           <button type="button" class="quiet" data-ending-dialog="ledger">账本 (L)</button>
-          <button type="button" class="quiet" data-ending-dialog="roster">人物卷 (R)</button>
-          <button type="button" class="quiet" data-ending-dialog="system">纸火系统 (S)</button>
+          <button type="button" class="quiet" data-ending-dialog="system">阿契 (S)</button>
           <button type="button" class="quiet" data-ending-dialog="settings">设置 (O)</button>
         </div>
       </header>
@@ -174,6 +209,9 @@
 
   <div class="prologue-stage prologue-comic-stage" id="prologue-stage" hidden role="dialog" aria-modal="true" aria-labelledby="prologue-title">
     <div class="prologue-card prologue-comic-card">
+      <button type="button" class="dialog-close-x comic-close-x" id="prologue-skip" aria-label="跳过序幕 (Esc)" title="跳过序幕 (Esc)">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5 12.5 12.5M12.5 3.5 3.5 12.5"/></svg>
+      </button>
       <div class="prologue-sr" aria-live="polite">
         <h2 id="prologue-title">序幕 · 其一 · 凌晨两点半 · 误入冥墟</h2>
         <div id="prologue-a11y"></div>
@@ -187,7 +225,6 @@
           <div class="prologue-dots" id="prologue-dots" role="tablist" aria-label="序幕章节切换"></div>
         </div>
         <div class="prologue-nav-right">
-          <button type="button" class="quiet" id="prologue-skip">跳过序幕 (Esc)</button>
           <button type="button" class="move main prologue-next" id="prologue-next">睁眼打量铺内</button>
         </div>
       </div>
@@ -195,6 +232,9 @@
   </div>
   <div class="prologue-stage prologue-comic-stage epilogue-stage" id="epilogue-stage" hidden role="dialog" aria-modal="true" aria-labelledby="epilogue-title">
     <div class="prologue-card prologue-comic-card">
+      <button type="button" class="dialog-close-x comic-close-x" id="epilogue-skip" aria-label="收起画卷 (Esc)" title="收起画卷 (Esc)">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5 12.5 12.5M12.5 3.5 3.5 12.5"/></svg>
+      </button>
       <div class="prologue-sr">
         <h2 id="epilogue-title">阴阳合账 · 永安终审</h2>
         <p id="epilogue-a11y"></p>
@@ -208,7 +248,6 @@
           <div class="prologue-dots" id="epilogue-dots" role="tablist" aria-label="终幕章节切换"></div>
         </div>
         <div class="epilogue-foot-actions">
-          <button type="button" class="quiet" id="epilogue-skip">收起画卷 (Esc)</button>
           <button type="button" class="move epilogue-export" id="epilogue-export" hidden>保存结业总账纪念图 (PNG)</button>
           <button type="button" class="move main prologue-next" id="epilogue-next">继续观画</button>
         </div>
@@ -221,7 +260,7 @@
   <div class="ledger-shell">
     <div class="ledger-top-bar">
       <div class="ledger-bookmarks" id="ledger-bookmarks" role="tablist" aria-label="按日翻阅账页"></div>
-      <form method="dialog"><button type="submit" class="quiet ledger-close-btn">合上账本 (L)</button></form>
+      <form method="dialog"><button type="submit" class="dialog-close-x ledger-close-btn" aria-label="合上账本 (L)" title="合上账本 (L / Esc)"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5 12.5 12.5M12.5 3.5 3.5 12.5"/></svg></button></form>
     </div>
 
     <div class="ledger-book" id="ledger-book">
@@ -231,8 +270,8 @@
           <div class="lp-head">
             <span class="lp-vol" id="ledger-page-vol">卷之一</span>
             <div class="lp-title-wrap">
-              <h2 id="ledger-title">纸火老铺 · 阴阳总簿</h2>
-              <p class="ledger-sub" id="ledger-sub">阳页 · 柜台明面收支、备料与信物</p>
+              <h2 id="ledger-title">阴阳总簿</h2>
+              <p class="ledger-sub" id="ledger-sub" hidden></p>
             </div>
             <span class="lp-seal" id="ledger-page-seal">营业中</span>
           </div>
@@ -294,83 +333,19 @@
   </div>
 </dialog>
 
-<dialog id="roster-dialog" aria-labelledby="roster-dialog-title">
-  <div class="roster-shell">
-    <div class="dialog-head roster-head">
-      <div class="sys-head-title">
-        <span class="sys-seal" aria-hidden="true">譜</span>
-        <div>
-          <h2 id="roster-dialog-title">纸火老镇 · 阴阳人物卷</h2>
-          <p class="roster-count" id="roster-count">已收录人物档案</p>
-        </div>
-      </div>
-      <form method="dialog"><button type="submit" class="quiet">合上人物卷 (R)</button></form>
-    </div>
-    <div class="roster-tabs" id="roster-tabs" role="tablist" aria-label="人物阵营筛选">
-      <button type="button" role="tab" class="roster-tab active" data-filter="all" aria-selected="true">全部人物</button>
-      <button type="button" role="tab" class="roster-tab" data-filter="living" aria-selected="false">常驻与活人</button>
-      <button type="button" role="tab" class="roster-tab" data-filter="eerie" aria-selected="false">夜里正规诡客</button>
-      <button type="button" role="tab" class="roster-tab" data-filter="trap" aria-selected="false">门外诱杀记录</button>
-    </div>
-    <div class="roster-grid">
-      <div class="roster-list" id="roster-list" aria-label="人物名录"></div>
-      <section class="roster-detail" aria-label="当前人物详档">
-        <div class="roster-portrait-wrap">
-          <canvas id="roster-portrait" width="280" height="320" aria-hidden="true"></canvas>
-          <span class="roster-met-badge" id="roster-met-badge">已照面</span>
-        </div>
-        <div class="roster-dossier">
-          <div class="rd-head">
-            <span class="rd-seal" id="roster-seal" aria-hidden="true">陈</span>
-            <div class="rd-title-wrap">
-              <div class="rd-name-row">
-                <h3 id="roster-name">陈婶</h3>
-                <span class="rd-camp" id="roster-camp" data-camp="living">白天活人</span>
-              </div>
-              <p class="rd-subtitle" id="roster-subtitle"></p>
-            </div>
-          </div>
-          <div class="rd-traits" id="roster-traits"></div>
-          <blockquote class="rd-quote" id="roster-quote" hidden></blockquote>
-          <div class="rd-section">
-            <h4>衣着与随身特征</h4>
-            <p id="roster-appearance"></p>
-          </div>
-          <div class="rd-section">
-            <h4>人物小传</h4>
-            <p id="roster-bio"></p>
-          </div>
-          <div class="rd-section rd-background" id="roster-background-wrap" hidden>
-            <h4>前尘往事与镇中瓜葛</h4>
-            <p id="roster-background"></p>
-          </div>
-          <div class="rd-section rd-rumor" id="roster-rumor-wrap" hidden>
-            <h4 id="roster-rumor-label">巷间耳语 · 旧账批注</h4>
-            <p id="roster-rumor"></p>
-          </div>
-          <div class="rd-section rd-rule">
-            <h4 id="roster-rule-label">街坊习性与营业贴士</h4>
-            <p id="roster-rule"></p>
-          </div>
-        </div>
-      </section>
-    </div>
-  </div>
-</dialog>
-
 <dialog id="settings-dialog" aria-labelledby="settings-title">
   <div class="dialog-head settings-head">
     <div class="settings-head-title">
       <span class="settings-seal" aria-hidden="true">设</span>
       <h2 id="settings-title">系统设置</h2>
     </div>
-    <form method="dialog"><button type="submit" class="quiet">返回铺面</button></form>
+    <form method="dialog"><button type="submit" class="dialog-close-x" aria-label="关闭系统设置 (O)" title="关闭系统设置 (O / Esc)"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5 12.5 12.5M12.5 3.5 3.5 12.5"/></svg></button></form>
   </div>
 
   <div class="settings-tabs" id="settings-tabs" role="tablist" aria-label="设置分类">
     <button type="button" role="tab" class="settings-tab active" data-settings-tab="general" aria-selected="true">声音与常规</button>
     <button type="button" role="tab" class="settings-tab" data-settings-tab="saves" aria-selected="false">存档与备份</button>
-    <button type="button" role="tab" class="settings-tab" data-settings-tab="runs" aria-selected="false">周目与选段</button>
+    <button type="button" role="tab" class="settings-tab" data-settings-tab="runs" aria-selected="false">周目设置</button>
   </div>
 
   <div class="settings-body">
@@ -416,7 +391,6 @@
       <section class="settings-card settings-row-card">
         <div class="settings-row-info">
           <strong>开场序幕</strong>
-          <small>重看五幕水墨连环画开篇剧情</small>
         </div>
         <button type="button" id="replay-prologue" class="quiet settings-inline-btn">重看序幕</button>
       </section>
@@ -439,7 +413,7 @@
       </details>
     </div>
 
-    <!-- Tab 3：周目与选段 -->
+    <!-- Tab 3：周目设置 -->
     <div class="settings-pane" data-settings-pane="runs" hidden>
       <section class="settings-card settings-ng-box">
         <div class="settings-diff-row" role="radiogroup" aria-label="守铺难度">
@@ -449,7 +423,7 @@
           </label>
           <label class="settings-radio">
             <input type="radio" name="run-difficulty" id="diff-strict" value="strict">
-            <span><b>加严守铺</b><small>限时 −20% · 高危 +1 · 纸火点 +30%</small></span>
+            <span><b>加严守铺</b><small>限时 −20% · 高危 +1 · 功德 +30%</small></span>
           </label>
         </div>
 
@@ -461,141 +435,219 @@
         <div class="settings-btn-row">
           <button type="button" id="start-configured-run" class="move main">
             <strong>按配置开新局</strong>
-            <small>保留跨周目图鉴</small>
           </button>
           <button type="button" id="start-endless-run" class="move">
             <strong>直入无尽 (D16+)</strong>
-            <small id="start-endless-hint">通关任意结局解锁</small>
+            <small id="start-endless-hint" hidden>通关任意结局解锁</small>
           </button>
           <button type="button" id="reset-run" class="move danger">
             <strong>重开第 1 日</strong>
-            <small>清空当前槽并播序幕</small>
           </button>
         </div>
       </section>
-
-      <details class="settings-fold scenario-fold" id="scenario-fold">
-        <summary>异闻卷宗快速选段（直达 D2–D16 名场面）</summary>
-        <div class="scenario-grid" id="scenario-grid"></div>
-      </details>
     </div>
   </div>
 </dialog>
 
 <dialog id="system-shop" aria-labelledby="system-shop-title">
-  <span class="sys-rail sys-rail-left" aria-hidden="true">冥契既立 · 昼阳夜阴 · 莫违店规</span>
-  <span class="sys-rail sys-rail-right" aria-hidden="true">纸火长明 · 守铺十五 · 活到终审</span>
-  <div class="sys-scanline" aria-hidden="true"></div>
-  <div class="dialog-head sys-novel-head">
-    <div class="sys-head-title">
-      <div class="sys-seal-frame" aria-hidden="true">
-        <span class="sys-seal">契</span>
-      </div>
-      <div class="sys-title-stack">
-        <div class="sys-title-row">
-          <h2 id="system-shop-title">【纸火经营系统】</h2>
-          <span class="sys-live-badge" id="system-live-badge">● 契约生效中</span>
-        </div>
-        <div class="sys-ding-bar">
-          <span class="sys-ding-tag">叮</span>
-          <p class="sys-toast" id="system-shop-toast" aria-live="polite">系统已接入永安纸扎铺，请赚取纸火点维系阳身。</p>
+  <div class="sys-stage-flex">
+  <div class="sys-shell">
+    <aside class="sys-sidebar" aria-label="阿契导航">
+      <div class="sys-brand-block">
+        <img class="sys-brand-avatar" src="./portraits/09-system-mascot.jpg" alt="" decoding="async">
+        <div class="sys-brand-meta">
+          <h2 id="system-shop-title">阿契</h2>
+          <div class="sys-brand-sub">
+            <span class="sys-cycle-pill" id="system-cycle-pill">第 1/15 日</span>
+            <span class="sys-live-badge" id="system-live-badge">契约中</span>
+          </div>
         </div>
       </div>
-    </div>
-    <form method="dialog"><button type="submit" class="quiet sys-close-btn">收起灵屏 (S)</button></form>
-  </div>
-  <section class="sys-host-panel" aria-label="核心资产与契约状态">
-    <div class="sys-assets-bar" id="system-shop-status"></div>
-    <div class="sys-host-meta" id="system-host-meta"></div>
-  </section>
-  <div class="sys-tabs" id="system-tabs" role="tablist" aria-label="纸火系统模块">
-    <button type="button" role="tab" class="sys-tab active" data-sys-tab="exchange" aria-selected="true">
-      <span class="sys-tab-idx">壹</span>
-      <span>兑换阁</span>
-    </button>
-    <button type="button" role="tab" class="sys-tab" data-sys-tab="skills" aria-selected="false">
-      <span class="sys-tab-idx">贰</span>
-      <span>技能研习</span>
-      <i class="sys-tab-count" id="sys-count-skills">0/9</i>
-    </button>
-    <button type="button" role="tab" class="sys-tab" data-sys-tab="intel" aria-selected="false">
-      <span class="sys-tab-idx">叁</span>
-      <span>情报与日记</span>
-      <i class="sys-tab-count" id="sys-count-intel">0/2</i>
-    </button>
-    <button type="button" role="tab" class="sys-tab" data-sys-tab="visitors" aria-selected="false">
-      <span class="sys-tab-idx">肆</span>
-      <span>来访记录</span>
-      <i class="sys-tab-count" id="sys-count-visitors">0</i>
-    </button>
-    <button type="button" role="tab" class="sys-tab" data-sys-tab="codex" aria-selected="false">
-      <span class="sys-tab-idx">伍</span>
-      <span>信息收集</span>
-      <i class="sys-tab-count" id="sys-count-codex">0/4</i>
-    </button>
-  </div>
-  <div class="sys-tab-panel" data-sys-panel="exchange">
-    <div class="sys-exchange-bar">
-      <div class="sys-subtabs" id="sys-exchange-subtabs" role="tablist" aria-label="兑换分类">
-        <button type="button" role="tab" class="sys-subtab active" data-ex-sub="supplies" aria-selected="true">补给与符箓</button>
-        <button type="button" role="tab" class="sys-subtab" data-ex-sub="facilities" aria-selected="false">升级与法器</button>
-      </div>
-      <div class="sys-quest-ribbon" aria-label="今日系统指标">
-        <span class="sqr-label">今日指标</span>
-        <ul class="sys-quest-strip" id="system-quests"></ul>
-      </div>
-    </div>
 
-    <div class="sys-ex-pane" data-ex-pane="supplies">
-      <section class="sys-block sys-block-clean">
-        <div class="sys-block-head">
-          <h3>生存补给</h3>
-          <span>保命口粮、净纸与压阴</span>
-        </div>
-        <div class="shop-card-grid" id="system-survival"></div>
-      </section>
-      <section class="sys-block">
-        <div class="sys-block-head">
-          <h3>镇煞符箓</h3>
-          <span>夜战压局与替死保底</span>
-        </div>
-        <div class="shop-card-grid" id="system-talisman"></div>
-      </section>
-    </div>
+      <div class="sys-tabs" id="system-tabs" role="tablist" aria-label="阿契模块">
+        <button type="button" role="tab" class="sys-tab active" data-sys-tab="exchange" aria-selected="true">
+          <span class="sys-tab-idx" hidden>壹</span>
+          <span class="sys-tab-name">兑换阁</span>
+        </button>
+        <button type="button" role="tab" class="sys-tab" data-sys-tab="skills" aria-selected="false">
+          <span class="sys-tab-idx" hidden>贰</span>
+          <span class="sys-tab-name">技能研习</span>
+          <i class="sys-tab-count" id="sys-count-skills">0/9</i>
+        </button>
+        <button type="button" role="tab" class="sys-tab" data-sys-tab="intel" aria-selected="false">
+          <span class="sys-tab-idx" hidden>叁</span>
+          <span class="sys-tab-name">情报卷宗</span>
+          <i class="sys-tab-count" id="sys-count-intel">0/2</i>
+        </button>
+        <button type="button" role="tab" class="sys-tab" data-sys-tab="visitors" aria-selected="false">
+          <span class="sys-tab-idx" hidden>肆</span>
+          <span class="sys-tab-name">人物卷</span>
+          <i class="sys-tab-count" id="sys-count-visitors">0</i>
+        </button>
+      </div>
 
-    <div class="sys-ex-pane" data-ex-pane="facilities" hidden>
-      <section class="sys-block sys-block-clean">
-        <div class="sys-block-head">
-          <h3>铺面永久升级</h3>
-          <span>装配后永久生效</span>
+      <div class="sys-merit-card" id="system-merit-card" aria-label="当前功德">
+        <span class="smc-label">功德</span>
+        <strong class="smc-val" id="system-merit-val">0</strong>
+      </div>
+
+      <div class="sys-host-meta" id="system-host-meta"></div>
+    </aside>
+
+    <div class="sys-main">
+      <header class="sys-topbar">
+        <div class="sys-topbar-left">
+          <h3 class="sys-section-heading" id="sys-section-heading">兑换阁</h3>
+          <p class="sys-toast" id="system-shop-toast" hidden aria-live="polite"></p>
         </div>
-        <div class="shop-card-grid" id="system-upgrades"></div>
-      </section>
-      <section class="sys-block">
-        <div class="sys-block-head">
-          <h3>民俗勘验法器</h3>
-          <span>夜审辨伪 · 每夜免费 2 次</span>
+        <form method="dialog"><button type="submit" class="dialog-close-x sys-close-btn" aria-label="收起阿契 (S)" title="收起阿契 (S / Esc)"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5 12.5 12.5M12.5 3.5 3.5 12.5"/></svg></button></form>
+      </header>
+
+      <div class="sys-viewport">
+        <div class="sys-tab-panel" data-sys-panel="exchange">
+          <div class="sys-exchange-bar">
+            <div class="sys-subtabs" id="sys-exchange-subtabs" role="tablist" aria-label="兑换分类">
+              <button type="button" role="tab" class="sys-subtab active" data-ex-sub="supplies" aria-selected="true">补给与符箓</button>
+              <button type="button" role="tab" class="sys-subtab" data-ex-sub="facilities" aria-selected="false">升级与法器</button>
+            </div>
+            <div class="sys-quest-ribbon" aria-label="今日指标">
+              <ul class="sys-quest-strip" id="system-quests"></ul>
+            </div>
+          </div>
+
+          <div class="sys-ex-pane" data-ex-pane="supplies">
+            <section class="sys-block sys-block-clean">
+              <div class="sys-block-head">
+                <h3>生存补给</h3>
+              </div>
+              <div class="shop-card-grid" id="system-survival"></div>
+            </section>
+            <section class="sys-block">
+              <div class="sys-block-head">
+                <h3>镇煞符箓</h3>
+              </div>
+              <div class="shop-card-grid" id="system-talisman"></div>
+            </section>
+          </div>
+
+          <div class="sys-ex-pane" data-ex-pane="facilities" hidden>
+            <section class="sys-block sys-block-clean">
+              <div class="sys-block-head">
+                <h3>铺面永久升级</h3>
+              </div>
+              <div class="shop-card-grid" id="system-upgrades"></div>
+            </section>
+            <section class="sys-block">
+              <div class="sys-block-head">
+                <h3>民俗勘验法器</h3>
+              </div>
+              <div class="shop-card-grid" id="system-tools"></div>
+            </section>
+          </div>
         </div>
-        <div class="shop-card-grid" id="system-tools"></div>
-      </section>
+        <div class="sys-tab-panel" data-sys-panel="skills" hidden>
+          <div id="sys-skills-panel"></div>
+        </div>
+        <div class="sys-tab-panel" data-sys-panel="intel" hidden>
+          <div id="sys-intel-panel"></div>
+        </div>
+        <div class="sys-tab-panel" data-sys-panel="visitors" hidden>
+          <section class="roster-embed" id="roster-embed" aria-label="阴阳人物卷">
+            <div class="roster-topbar">
+              <div class="roster-view-tabs" id="roster-view-tabs" role="tablist" aria-label="人物卷视图">
+                <button type="button" role="tab" class="rv-tab active" data-rview="archive" aria-selected="true">人物档案</button>
+                <button type="button" role="tab" class="rv-tab" data-rview="visits" aria-selected="false">来访记录</button>
+              </div>
+              <div class="roster-filter-group" id="roster-filter-group">
+                <p class="roster-count" id="roster-count">4 / 58</p>
+              </div>
+            </div>
+
+            <div class="roster-gallery" id="roster-gallery-pane">
+              <div class="roster-card-grid" id="roster-list" aria-label="已照面人物卡牌"></div>
+            </div>
+
+            <div class="roster-visits-pane" id="roster-visits-pane" hidden>
+              <div id="sys-visitors-panel"></div>
+            </div>
+          </section>
+        </div>
+        <div class="sys-tab-panel" data-sys-panel="level" hidden>
+          <section class="sys-level-pane" id="sys-level-drawer" aria-label="阿契等阶与权限阶梯"></section>
+        </div>
+      </div>
     </div>
   </div>
-  <div class="sys-tab-panel" data-sys-panel="skills" hidden>
-    <div id="sys-skills-panel"></div>
-  </div>
-  <div class="sys-tab-panel" data-sys-panel="intel" hidden>
-    <div id="sys-intel-panel"></div>
-  </div>
-  <div class="sys-tab-panel" data-sys-panel="visitors" hidden>
-    <div id="sys-visitors-panel"></div>
-  </div>
-  <div class="sys-tab-panel" data-sys-panel="codex" hidden>
-    <div id="sys-codex-panel"></div>
+
+  <aside class="roster-side-drawer" id="roster-side-drawer" hidden aria-label="人物详情档案">
+    <header class="rsd-topbar">
+      <div class="rsd-topbar-left">
+        <span class="rsd-kicker">人物详档</span>
+        <div class="rsd-nav">
+          <button type="button" class="rs-nav-btn rs-prev" id="roster-prev" aria-label="上一位人物" title="上一位">‹</button>
+          <button type="button" class="rs-nav-btn rs-next" id="roster-next" aria-label="下一位人物" title="下一位">›</button>
+        </div>
+      </div>
+      <button type="button" class="dialog-close-x rsd-close-btn" id="roster-drawer-close" aria-label="收起人物详档" title="收起人物详档">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5 12.5 12.5M12.5 3.5 3.5 12.5"/></svg>
+      </button>
+    </header>
+
+    <article class="roster-dossier roster-detail" id="roster-detail" aria-label="当前人物详档">
+      <div class="rsd-hero">
+        <div class="rs-art-frame">
+          <canvas id="roster-portrait" width="330" height="440" aria-hidden="true"></canvas>
+          <span class="roster-met-badge" id="roster-met-badge">已照面</span>
+        </div>
+        <div class="rsd-hero-meta">
+          <div class="rd-head">
+            <span class="rd-seal" id="roster-seal" aria-hidden="true">陈</span>
+            <div class="rd-title-wrap">
+              <div class="rd-name-row">
+                <h3 id="roster-name">陈婶</h3>
+              </div>
+              <span class="rd-camp" id="roster-camp" data-camp="living" hidden></span>
+            </div>
+          </div>
+          <p class="rd-subtitle" id="roster-subtitle"></p>
+          <div class="rd-traits" id="roster-traits"></div>
+        </div>
+      </div>
+
+      <blockquote class="rd-quote" id="roster-quote" hidden></blockquote>
+
+      <div class="rd-scroll-notes">
+        <div class="rd-section">
+          <h4>人物小传</h4>
+          <p id="roster-bio"></p>
+        </div>
+        <div class="rd-section">
+          <h4>容貌与装束</h4>
+          <p id="roster-appearance"></p>
+        </div>
+        <div class="rd-section rd-background" id="roster-background-wrap" hidden>
+          <h4>身世往事</h4>
+          <p id="roster-background"></p>
+        </div>
+        <div class="rd-section rd-rumor" id="roster-rumor-wrap" hidden>
+          <h4 id="roster-rumor-label">旧账批注</h4>
+          <p id="roster-rumor"></p>
+        </div>
+        <div class="rd-section rd-rule">
+          <h4 id="roster-rule-label">习性与贴士</h4>
+          <p id="roster-rule"></p>
+        </div>
+      </div>
+    </article>
+  </aside>
   </div>
 </dialog>
 
 <dialog id="confirmation" aria-labelledby="confirm-title">
-  <div class="dialog-head"><h2 id="confirm-title">朱砂警示 · 确认行动</h2></div>
+  <div class="dialog-head">
+    <h2 id="confirm-title">朱砂警示 · 确认行动</h2>
+    <form method="dialog"><button type="submit" class="dialog-close-x" aria-label="关闭确认框 (Esc)" title="关闭 (Esc)"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5 12.5 12.5M12.5 3.5 3.5 12.5"/></svg></button></form>
+  </div>
   <p id="consequence"></p>
   <div class="dialog-actions">
     <button type="button" id="confirm-action" class="move main"><strong>确认如此办理</strong></button>
@@ -604,38 +656,89 @@
 </dialog>
 
 <dialog id="dawn-ritual" aria-labelledby="dawn-ritual-title">
-  <div class="dawn-frame">
-    <div class="dawn-header">
-      <div class="dawn-seal" id="dawn-seal" aria-hidden="true">存</div>
-      <div class="dawn-head-text">
-        <p class="dawn-kicker" id="dawn-kicker">鸡鸣卯时 · 今日存活签核</p>
-        <h2 id="dawn-ritual-title">今天成功活下来了</h2>
+  <div class="cal-board">
+    <div class="cal-spine">
+      <span class="cal-hanger" aria-hidden="true"></span>
+      <span class="cal-rivet left" aria-hidden="true"></span>
+      <div class="cal-spine-title">
+        <strong>永安镇 · 民国老黄历</strong>
+        <span>纸扎铺卯时日撕历</span>
       </div>
+      <span class="cal-rivet right" aria-hidden="true"></span>
+      <form method="dialog" class="dawn-close-form"><button type="submit" class="dialog-close-x cal-close-btn" aria-label="关闭晨启签核 (Esc)" title="直接迎明日 (Esc)"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5 12.5 12.5M12.5 3.5 3.5 12.5"/></svg></button></form>
     </div>
-    <div class="dawn-body">
-    <p class="dawn-quote" id="dawn-quote"></p>
-    <div class="dawn-progress-wrap">
-      <div class="dawn-progress-meta">
-        <span id="dawn-survived-label">熬过时辰：戌 → 亥 → 子 → 丑 → 寅 → 卯</span>
-        <span id="dawn-remaining-label">卯时 06:00 · 天色已明</span>
+
+    <div class="cal-perf" aria-hidden="true">
+      <i class="cal-perf-zip"></i>
+    </div>
+
+    <div class="cal-stack" id="cal-stack">
+      <!-- 底层：明日新黄历页（撕去表层旧页后即刻显现） -->
+      <div class="cal-sheet cal-sheet-next" aria-hidden="true">
+        <div class="cal-red-bar">
+          <span>民国二十四年 · 永安纸扎铺</span>
+          <span id="dawn-next-badge">通胜新页</span>
+        </div>
+        <div class="cal-next-hero">
+          <div class="cal-next-num-wrap">
+            <span class="cal-next-month">老黄历 · 新日</span>
+            <strong class="cal-next-num" id="cal-next-num">02</strong>
+            <span class="cal-next-cn" id="cal-next-cn">第 二 日</span>
+          </div>
+          <div class="cal-next-meta">
+            <span class="cal-next-seal">历</span>
+            <h3 id="dawn-next-title">丙子日 · 晨雾微凉</h3>
+            <span class="cal-next-yi" id="dawn-next-yi">宜 扫舍·净案 · 忌 夜半熄灯</span>
+          </div>
+        </div>
+        <p class="cal-next-line" id="dawn-next-line"></p>
+        <div class="cal-next-foot">鸡鸣卯时 · 门前扫尘 · 依规开铺</div>
       </div>
-      <div class="dawn-progress-track" aria-hidden="true"><i class="dawn-progress-fill" id="dawn-progress-fill"></i></div>
-    </div>
-    <dl class="dawn-tally" id="dawn-tally"></dl>
-    <div class="dawn-next-day" id="dawn-next-day">
-      <div class="dawn-next-top">
-        <span class="dawn-next-badge" id="dawn-next-badge">明日启幕</span>
-        <strong id="dawn-next-title">借面夜客</strong>
-        <span class="dawn-next-yi" id="dawn-next-yi">宜 净宅·留心眼</span>
+
+      <!-- 表层：今日已熬过的旧黄历页（可撕下） -->
+      <div class="cal-sheet cal-sheet-top" id="cal-sheet-top">
+        <div class="cal-tear-edge" aria-hidden="true"></div>
+        <div class="cal-red-bar">
+          <span id="dawn-kicker">鸡鸣卯时 · 今日存活签核</span>
+          <span id="dawn-remaining-label">卯时 06:00 · 天色已明</span>
+        </div>
+
+        <div class="cal-top-hero">
+          <div class="cal-day-stamp">
+            <strong class="cal-big-num" id="cal-prev-num">01</strong>
+            <span class="cal-cn-day" id="cal-prev-cn">第 一 日</span>
+          </div>
+          <div class="cal-top-copy">
+            <div class="cal-title-line">
+              <div class="dawn-seal" id="dawn-seal" aria-hidden="true">存</div>
+              <h2 id="dawn-ritual-title">今天成功活下来了</h2>
+            </div>
+            <p class="dawn-quote" id="dawn-quote"></p>
+          </div>
+        </div>
+
+        <div class="dawn-progress-wrap cal-shichen">
+          <span id="dawn-survived-label">熬过时辰：戌 → 亥 → 子 → 丑 → 寅 → 卯</span>
+          <div class="dawn-progress-track" aria-hidden="true"><i class="dawn-progress-fill" id="dawn-progress-fill"></i></div>
+        </div>
+
+        <dl class="dawn-tally cal-grid" id="dawn-tally"></dl>
+
+        <div class="cal-preview-strip" id="dawn-next-day">
+          <span class="cal-ps-tag">老黄历 · 宜忌</span>
+          <strong class="cal-ps-title" id="cal-preview-title">宜 扫舍 · 净案 · 备粮</strong>
+          <span class="cal-ps-yi" id="cal-preview-yi">忌 子时吹灯 · 跨槛应门</span>
+        </div>
+
+        <div class="cal-tear-actions">
+          <button type="button" id="dawn-ritual-confirm" class="cal-tear-btn">
+            <strong id="dawn-confirm-label">撕下旧黄历 · 迎明日开铺</strong>
+            <small>沿虚线撕去此页，翻开新一日</small>
+          </button>
+        </div>
+
+        <button type="button" class="cal-dogear" id="cal-dogear" aria-label="点击纸角撕下旧黄历" title="点此卷角撕下旧黄历"></button>
       </div>
-      <p id="dawn-next-line"></p>
-    </div>
-    </div>
-    <div class="dialog-actions">
-      <button type="button" id="dawn-ritual-confirm" class="move main dawn-confirm-btn">
-        <strong id="dawn-confirm-label">撕下旧黄历，迎明日开铺</strong>
-        <small>天明卯时 · 活人街坊即将登门</small>
-      </button>
     </div>
   </div>
 </dialog>

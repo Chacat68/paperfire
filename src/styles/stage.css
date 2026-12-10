@@ -8,7 +8,7 @@
 .guide-ribbon{
   pointer-events:auto;
   display:flex;align-items:center;gap:10px;
-  margin-bottom:6px;padding:6px 12px;
+  margin-left:118px;margin-bottom:6px;padding:6px 12px;
   border:1px solid rgba(224,97,73,.58);
   border-left:3px solid var(--vermilion-bright);
   background:linear-gradient(90deg,rgba(48,18,14,.92),rgba(20,16,14,.88));
@@ -38,6 +38,70 @@
   0%,100%{box-shadow:0 0 0 1px rgba(232,115,91,.55),0 0 12px rgba(224,97,73,.32)}
   50%{box-shadow:0 0 0 2px rgba(255,152,126,.92),0 0 22px rgba(224,97,73,.62)}
 }
+.stage-wrap{
+  position:relative;
+  pointer-events:none;
+}
+/* 纸火经营系统虚拟形象：趴在柜台面板左上角的水墨红袍小纸人契灵 */
+.sys-mascot{
+  position:absolute;left:6px;bottom:calc(100% - 11px);z-index:6;
+  pointer-events:auto;
+  width:112px;height:96px;padding:0;margin:0;border:0;
+  background:transparent;cursor:pointer;
+  filter:drop-shadow(0 6px 10px rgba(0,0,0,.58));
+  transition:filter .18s ease,transform .18s cubic-bezier(.22,1,.36,1);
+}
+.sys-mascot:hover,.sys-mascot:focus-visible{
+  filter:drop-shadow(0 8px 14px rgba(196,48,34,.48));
+  outline:none;
+}
+.sys-mascot canvas{
+  width:112px;height:96px;display:block;pointer-events:none;
+}
+.sys-mascot-badge{
+  position:absolute;top:24px;right:12px;
+  min-width:18px;height:18px;padding:0 4px;
+  display:grid;place-items:center;
+  font:700 .62rem var(--serif);line-height:1;letter-spacing:0;
+  color:#fff2dc;background:#b92b1f;
+  border:1px solid #f0a482;border-radius:2px;
+  box-shadow:0 2px 8px rgba(0,0,0,.62);
+  pointer-events:none;
+}
+.sys-mascot-badge[hidden]{display:none}
+.sys-mascot-badge[data-tone="gold"]{
+  background:#8a521f;border-color:#f2c98a;color:#fff6e2;
+}
+.sys-mascot-badge[data-tone="danger"]{
+  animation:mascotBadgePulse 1.8s ease-in-out infinite;
+}
+@keyframes mascotBadgePulse{
+  0%,100%{transform:scale(1);box-shadow:0 0 0 0 rgba(224,72,54,.6)}
+  50%{transform:scale(1.08);box-shadow:0 0 0 5px rgba(224,72,54,0)}
+}
+.sys-mascot-bubble{
+  position:absolute;left:calc(100% - 6px);top:28px;
+  white-space:nowrap;pointer-events:none;
+  padding:4px 10px;
+  border:1px solid rgba(224,180,126,.46);
+  border-left:2.5px solid var(--vermilion-bright);
+  background:linear-gradient(90deg,rgba(44,18,15,.95),rgba(17,13,12,.94));
+  box-shadow:0 8px 22px rgba(0,0,0,.68);
+  color:#f8ebd4;font:600 .73rem var(--serif);letter-spacing:.03em;
+  opacity:0;transform:translateX(-6px);
+  transition:opacity .16s ease,transform .16s ease;
+}
+.sys-mascot:hover .sys-mascot-bubble,
+.sys-mascot:focus-visible .sys-mascot-bubble{
+  opacity:1;transform:translateX(0);
+}
+@media(max-width:760px){
+  .guide-ribbon{margin-left:88px}
+  .sys-mascot{width:88px;height:76px;left:4px;bottom:calc(100% - 9px)}
+  .sys-mascot canvas{width:88px;height:76px}
+  .sys-mascot-badge{top:18px;right:8px;min-width:16px;height:16px;font-size:.58rem}
+  .sys-mascot-bubble{display:none}
+}
 .stage{
   pointer-events:auto;
   position:relative;
@@ -48,7 +112,7 @@
     var(--panel);
   box-shadow:0 16px 48px rgba(0,0,0,.68),inset 0 0 0 1px rgba(255,224,180,.08);
   backdrop-filter:blur(10px);
-  padding:10px 14px;
+  padding:12px 14px 10px;
   height:var(--deck-h);
   max-height:var(--deck-h);
   display:flex;flex-direction:column;
@@ -210,6 +274,9 @@
 .deck-bar-right .day-tabs{margin-bottom:0;padding-bottom:0;border-bottom:0}
 .deck-main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 196px;gap:12px;align-items:stretch}
 .deck-main.with-controls{grid-template-columns:minmax(0,1fr) 196px}
+.deck-main:has(.deck-controls > .ctrl-btn:only-child){
+  grid-template-columns:minmax(0,1fr) 150px;
+}
 .deck-primary{
   height:100%;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;
   padding:2px 4px 2px 2px;
@@ -226,30 +293,50 @@
   display:flex;flex-direction:column;gap:6px;justify-content:safe center;
   padding-left:12px;border-left:1px solid var(--soft-line);
 }
-.deck-controls .ctrl-btn{
-  height:48px;min-height:48px;flex:0 0 auto;padding:6px 10px 6px 34px;
+.deck-controls:has(> .ctrl-btn:only-child){
+  align-items:center;justify-content:center;overflow:hidden;
 }
+.deck-controls .ctrl-btn{
+  height:48px;min-height:48px;flex:0 0 auto;padding:6px 10px 6px 12px;
+}
+.deck-controls .ctrl-btn:has(kbd){padding-left:34px}
 .deck-controls .ctrl-btn.main{
   height:56px;min-height:56px;flex:0 0 auto;
+}
+.deck-controls .ctrl-btn:only-child{
+  width:136px;height:136px;min-height:136px;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;
+  padding:12px 10px;text-align:center;border-radius:3px;
+}
+.deck-controls .ctrl-btn:only-child::after{display:none}
+.deck-controls .ctrl-btn:only-child .ctrl-title-row{
+  flex-direction:column;align-items:center;gap:10px;
+}
+.deck-controls .ctrl-btn:only-child .ctrl-title-row svg{
+  width:34px;height:34px;
+}
+.deck-controls .ctrl-btn:only-child strong{
+  font-size:1rem;letter-spacing:.1em;white-space:normal;line-height:1.3;
+}
+.deck-controls .ctrl-btn:only-child small{display:none}
+@media(max-width:760px){
+  .deck-main:has(.deck-controls > .ctrl-btn:only-child){
+    grid-template-columns:minmax(0,1fr) 124px;
+  }
+  .deck-controls .ctrl-btn:only-child{
+    width:112px;height:112px;min-height:112px;padding:8px 6px;
+  }
+  .deck-controls .ctrl-btn:only-child .ctrl-title-row{gap:7px}
+  .deck-controls .ctrl-btn:only-child .ctrl-title-row svg{width:26px;height:26px}
+  .deck-controls .ctrl-btn:only-child strong{font-size:.86rem}
 }
 .deck-controls:has(> :nth-child(3)){gap:5px}
 .deck-controls:has(> :nth-child(3)) .ctrl-btn,
 .deck-controls:has(> :nth-child(3)) .ctrl-btn.main{
-  height:41px;min-height:41px;padding:4px 9px 4px 32px;
+  height:41px;min-height:41px;padding:4px 9px 4px 11px;
 }
-.sys-counter-btn{
-  border-color:rgba(234,178,111,.46);
-  background:linear-gradient(135deg,rgba(234,178,111,.15),rgba(36,24,18,.82));
-}
-.sys-counter-btn .badge-dot{
-  position:absolute;top:6px;right:6px;width:7px;height:7px;border-radius:50%;
-  background:var(--vermilion-bright);border:1px solid #ffd5b5;
-  box-shadow:0 0 8px var(--vermilion-bright);
-}
-.sys-counter-btn.sys-urgent{
-  border-color:var(--vermilion-bright);
-  background:linear-gradient(135deg,rgba(168,48,36,.32),rgba(36,18,16,.9));
-}
+.deck-controls:has(> :nth-child(3)) .ctrl-btn:has(kbd),
+.deck-controls:has(> :nth-child(3)) .ctrl-btn.main:has(kbd){padding-left:32px}
 .move.skill-move{
   border-color:rgba(234,178,111,.7);
   border-left:3px solid var(--vermilion-bright);

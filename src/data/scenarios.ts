@@ -50,7 +50,7 @@ export const SCENARIOS: ScenarioDef[] = [
   {
     id: 'd10_temple',
     title: 'D10 庙会顶格夜 · 百戏游神压境',
-    detail: '白天彩扎龙头特单 · 夜里 3 回合礼送游神斩获巨额纸火点'
+    detail: '白天彩扎龙头特单 · 夜里 3 回合礼送游神斩获巨额功德'
   },
   {
     id: 'd15_final',
