@@ -445,13 +445,28 @@
 .oc-tag{
   padding:1px 6px;font:700 .64rem var(--serif);letter-spacing:.06em;
   border:1px solid rgba(234,178,111,.42);background:rgba(234,178,111,.12);color:#ffe4be;
+  flex-shrink:0;
 }
 .order-card.night-card .oc-tag{
   border-color:rgba(224,97,73,.52);background:rgba(155,53,38,.28);color:#ffd8cc;
 }
+.oc-time-group{
+  display:flex;align-items:center;gap:4px;min-width:0;flex-wrap:nowrap;
+}
+.oc-time-pill{
+  padding:1px 5px;font:600 .62rem var(--mono);letter-spacing:.02em;
+  border:1px solid rgba(168,196,198,.26);background:rgba(14,22,26,.72);color:#c2d4d6;
+  white-space:nowrap;
+}
+.oc-time-pill.tone-pts{
+  color:#b6e4c4;border-color:rgba(140,167,135,.38);background:rgba(24,42,34,.55);
+}
+.oc-time-pill.tone-warn{
+  color:#ffb19c;border-color:rgba(224,97,73,.48);background:rgba(66,22,18,.62);
+}
 .oc-icon{
   margin-left:auto;width:22px;height:22px;display:grid;place-items:center;
-  color:var(--accent);opacity:.86;
+  color:var(--accent);opacity:.86;flex-shrink:0;
 }
 .order-card.night-card .oc-icon{color:#e6856e}
 .oc-icon svg{width:19px;height:19px}
@@ -462,15 +477,16 @@
   display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
 }
 .oc-client{font-size:.69rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.oc-stats{display:flex;flex-wrap:nowrap;gap:4px;padding-top:4px;border-top:1px dashed var(--soft-line);overflow:hidden}
+.oc-stats{display:flex;flex-wrap:nowrap;align-items:center;gap:6px;padding-top:5px;border-top:1px dashed var(--soft-line);overflow:hidden}
 .oc-chip{
-  padding:1px 5px;font:600 .66rem var(--mono);border-radius:1px;
-  border:1px solid rgba(255,235,204,.18);background:rgba(10,8,7,.45);color:#e6d5bc;
+  padding:1px 6px;font:600 .68rem var(--mono);border-radius:1px;
+  border:1px solid rgba(255,235,204,.18);background:rgba(10,8,7,.52);color:#e6d5bc;
+  white-space:nowrap;
 }
-.oc-chip.tone-cost{color:#d8c4a8}
-.oc-chip.tone-gain{color:#ffe09c;border-color:rgba(234,178,111,.36)}
-.oc-chip.tone-pts{color:#a8e0b8;border-color:rgba(140,167,135,.42)}
-.oc-chip.tone-warn{color:#ffa48e;border-color:rgba(224,97,73,.42)}
+.oc-chip.tone-cost{color:#e2c6b0;border-color:rgba(208,142,118,.34);background:rgba(44,22,18,.42)}
+.oc-chip.tone-gain{color:#ffe09c;border-color:rgba(234,178,111,.4);background:rgba(42,31,14,.42)}
+.oc-chip.tone-pts{color:#a8e0b8;border-color:rgba(140,167,135,.44);background:rgba(18,36,26,.46)}
+.oc-chip.tone-warn{color:#ffa48e;border-color:rgba(224,97,73,.48);background:rgba(58,20,16,.5)}
 .oc-stamp{
   position:absolute;top:7px;right:8px;padding:1px 6px;
   font:700 .66rem var(--serif);letter-spacing:.1em;

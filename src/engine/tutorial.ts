@@ -39,7 +39,7 @@ export function getDayOneGuideTip(state: GameState): DayOneGuideTip | null {
               step: 1,
               total,
               badge: '开铺指引 1/5',
-              text: '已听清街坊要求：择一项工艺交付（标准稳妥，精工可额外加洁净与功德）。',
+              text: '已听清街坊要求：择一项工艺交付（标准稳妥，精工可额外降阴气与加功德）。',
               highlightSelector: '#normal-actions .move.main:not(:disabled)'
             }
           : {

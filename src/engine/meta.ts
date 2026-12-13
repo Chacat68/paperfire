@@ -14,10 +14,18 @@ export const VIRAL_TOKEN_IDS = [
   'puppet_cross'
 ] as const;
 
-export type EndingId = 'true_ending' | 'steady_foot' | 'barely_open' | 'debt_left';
+export type EndingId =
+  | 'true_ending'
+  | 'street_patron'
+  | 'folklore_warden'
+  | 'steady_foot'
+  | 'barely_open'
+  | 'debt_left';
 
 export const ENDING_LABELS: Record<EndingId, string> = {
   true_ending: '真结局 · 阴阳两安',
+  street_patron: '烟火结局 · 老街灯火',
+  folklore_warden: '异闻结局 · 百诡共契',
   steady_foot: '宿命结局 · 永安镇魂',
   barely_open: '破局结局 · 焚铺游方',
   debt_left: '沉沦结局 · 冥墟易主'
@@ -54,19 +62,57 @@ export function createEmptyMetaArchive(): MetaArchive {
 export function evaluateEnding(state: GameState): EndingId {
   const isFullCampaign = state.maxDay >= 15;
   const allDiaries = (state.diaryPageIds?.length ?? 0) >= 5;
+  const nightSuccessCount = Object.values(state.outcomes).filter((o) => o === 'success').length;
+  const trapsExposedCount = (state.visitRecords ?? []).filter((r) => r.result === 'trap_exposed').length;
+  const echoCount = state.triggeredEchoIds?.length ?? 0;
+  const viralTokenCount = state.tokens.filter((t) =>
+    (VIRAL_TOKEN_IDS as readonly string[]).includes(t.id)
+  ).length;
+  const skillsCount = state.learnedSkills?.length ?? 0;
+
+  // 1. 真结局 · 阴阳两安（真相破契线：集齐五篇日记、清零把柄、阴阳口碑兼备）
   const trueEnding =
     isFullCampaign &&
     allDiaries &&
     state.h < 10 &&
     state.handle === 0 &&
     state.ty >= 8 &&
-    state.tn >= 6 &&
-    state.outcomes[15] === 'success';
+    state.tn >= 6;
   if (trueEnding) return 'true_ending';
-  if (state.h < 12 && state.handle === 0 && (state.m >= 60 || (isFullCampaign && state.outcomes[15] === 'success'))) {
+
+  // 2. 烟火结局 · 老街灯火（人间情义线：深耕老街因果回响 ≥ 4、雇佣小栓且阳间口碑极高）
+  const streetPatron =
+    isFullCampaign &&
+    echoCount >= 4 &&
+    state.helper.hired &&
+    state.ty >= 10 &&
+    state.h < 12;
+  if (streetPatron) return 'street_patron';
+
+  // 3. 异闻结局 · 百诡共契（奇客万象线：收存 ≥ 3 件异闻信物或 ≥ 6 件总信物、识破 ≥ 3 次诱杀且夜誉高）
+  const folkloreWarden =
+    isFullCampaign &&
+    (viralTokenCount >= 3 || state.tokens.length >= 6) &&
+    trapsExposedCount >= 3 &&
+    state.tn >= 7 &&
+    state.h < 14;
+  if (folkloreWarden) return 'folklore_warden';
+
+  // 4. 宿命结局 · 永安镇魂（守规稳健线：阴气受控、把柄清零且稳健成业）
+  if (
+    state.h < 12 &&
+    state.handle === 0 &&
+    (state.m >= 60 || nightSuccessCount >= 6 || (isFullCampaign && state.outcomes[15] === 'success'))
+  ) {
     return 'steady_foot';
   }
-  if (state.h < 12 && state.ty >= 4) return 'barely_open';
+
+  // 5. 破局结局 · 焚铺游方（独行断契线：阴气未失控且具备自保本领或基本街坊交情）
+  if (state.h < 12 && (state.ty >= 4 || skillsCount >= 4 || trapsExposedCount >= 2)) {
+    return 'barely_open';
+  }
+
+  // 6. 沉沦结局 · 冥墟易主（阴气失控或暗债缠身）
   return 'debt_left';
 }
 
@@ -88,7 +134,14 @@ function sanitizeStringList(list: unknown): string[] {
 }
 
 function sanitizeEndings(list: unknown): EndingId[] {
-  const valid = new Set<EndingId>(['true_ending', 'steady_foot', 'barely_open', 'debt_left']);
+  const valid = new Set<EndingId>([
+    'true_ending',
+    'street_patron',
+    'folklore_warden',
+    'steady_foot',
+    'barely_open',
+    'debt_left'
+  ]);
   if (!Array.isArray(list)) return [];
   return [...new Set(list.filter((v): v is EndingId => typeof v === 'string' && valid.has(v as EndingId)))];
 }

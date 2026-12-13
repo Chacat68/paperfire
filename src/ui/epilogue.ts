@@ -23,6 +23,8 @@ export type EpilogueKind = EndingId | 'endless_retired' | 'bad_end_trap' | 'bad_
 
 export const ENDING_ART_SRC: Record<EpilogueKind, string> = {
   true_ending: './endings/true_ending.jpg',
+  street_patron: './endings/endless_retired.jpg',
+  folklore_warden: './endings/true_ending.jpg',
   steady_foot: './endings/steady_foot.jpg',
   barely_open: './endings/barely_open.jpg',
   debt_left: './endings/debt_left.jpg',
@@ -346,6 +348,176 @@ function buildEpilogueBeats(kind: EpilogueKind, state: GameState): EpilogueBeat[
           }
         ],
         comicSfx: [{ text: '天明', x: 892, y: 230, size: 20, tint: 'bone', tilt: 0.04 }]
+      }
+    ];
+  }
+
+  if (kind === 'street_patron') {
+    const echoCount = state.triggeredEchoIds?.length ?? 0;
+    return [
+      {
+        seal: '烟',
+        chapter: '终局 · 其一 · 烟火结局',
+        title: '老街灯火 · 众望成锚',
+        speaker: '旁白',
+        speakerKind: 'narrator',
+        lines: [
+          `纸火契灵晋至满阶之际，你在这条青石老街留下的 ${echoCount} 段善缘回响悄然连成一片暖光。`,
+          '陈婶提着热粥、林医生揣着药箱、柳裁缝捧着朱砂红线，连小栓也扛起竹梯站到门楣下——活人的烟火把整条长街照得通亮。'
+        ],
+        sfx: 'reward',
+        buttonText: '望向散雾的骑楼街',
+        artKind: 'street_patron',
+        fxMode: 'dawn',
+        zoomFrom: 1.08,
+        zoomTo: 1.02,
+        panX: -12,
+        panY: 4,
+        panels: [
+          {
+            x: 24,
+            y: 66,
+            width: 404,
+            style: 'narrator',
+            text: `纸火契灵晋至满阶之际，你在这条青石老街留下的 ${echoCount} 段善缘回响悄然连成一片暖光。`,
+            delay: 0.08
+          },
+          {
+            x: 506,
+            y: 416,
+            width: 430,
+            style: 'narrator',
+            text: '陈婶、林医生、柳裁缝与小栓齐聚双红灯外——人间烟火化作最坚实的阳间锚点，浓雾退散三里。',
+            delay: 0.3
+          }
+        ],
+        comicSfx: [{ text: '喧暖', x: 472, y: 112, size: 22, tint: 'bone', tilt: -0.04 }]
+      },
+      {
+        seal: '安',
+        chapter: '终局 · 其二 · 人间永安',
+        title: '双灯长明 · 街坊常伴',
+        speaker: '阿契',
+        speakerKind: 'system',
+        lines: [
+          '阿契静静合上旧契，不再强求冰冷的百年替身规矩——有满街活人真心相认，永安纸扎铺早已稳稳扎根人间。',
+          `历时 ${state.day} 日，你以烟火人心护住老镇（老街回响 ${echoCount} 处 · 阳信 ${state.ty} · 功德 ${state.pts}）。`
+        ],
+        sfx: 'stamp',
+        buttonText: '展开终卷 · 查阅老街总账',
+        artKind: 'street_patron',
+        fxMode: 'dawn',
+        zoomFrom: 1.02,
+        zoomTo: 1.0,
+        panX: 10,
+        panY: 0,
+        panels: [
+          {
+            x: 24,
+            y: 416,
+            width: 444,
+            style: 'narrator',
+            text: '有满街活人真心相认，永安纸扎铺不再是冰冷孤灯，而是长街晨昏最暖的一盏烟火。',
+            delay: 0.08
+          },
+          {
+            x: 536,
+            y: 66,
+            width: 400,
+            style: 'system',
+            speaker: '烟火结局 · 老街灯火',
+            sealChar: '烟',
+            text: `历时 ${state.day} 日晋升满阶，达成【老街灯火】（回响 ${echoCount} 处 · 阳信 ${state.ty}）。`,
+            delay: 0.28
+          }
+        ],
+        comicSfx: [{ text: '天明', x: 892, y: 226, size: 20, tint: 'bone', tilt: 0.04 }]
+      }
+    ];
+  }
+
+  if (kind === 'folklore_warden') {
+    const trapsCount = (state.visitRecords ?? []).filter((r) => r.result === 'trap_exposed').length;
+    return [
+      {
+        seal: '诡',
+        chapter: '终局 · 其一 · 异闻结局',
+        title: '百诡执契 · 十里共尊',
+        speaker: '纸马童',
+        speakerKind: 'boy',
+        lines: [
+          `纸火系统臻至满阶之夜，你柜台里收存的 ${state.tokens.length} 件异闻信物齐齐发出朱砂微鸣。`,
+          '四点四十四分骑手熄火停步，三号病房诡医收起手术刀，连十二生肖「人羊」都摘帽微躬——整条冥市记住了你的规矩。'
+        ],
+        sfx: 'reward',
+        buttonText: '落印执掌阴阳界碑',
+        artKind: 'folklore_warden',
+        fxMode: 'retreat',
+        zoomFrom: 1.08,
+        zoomTo: 1.02,
+        panX: 12,
+        panY: -4,
+        panels: [
+          {
+            x: 24,
+            y: 66,
+            width: 404,
+            style: 'boy',
+            speaker: '纸马童',
+            sealChar: '诡',
+            text: `「${state.tokens.length} 件两界信物齐鸣，${trapsCount} 回破尽门外诱杀——这十里阴市，往后只认你立的规矩！」`,
+            delay: 0.08
+          },
+          {
+            x: 506,
+            y: 416,
+            width: 430,
+            style: 'narrator',
+            text: '异闻奇客与过路亡魂在双红灯外依序排开，再无邪祟诱杀敢越门槛半寸。',
+            delay: 0.3
+          }
+        ],
+        comicSfx: [{ text: '敕令', x: 472, y: 112, size: 22, tint: 'crimson', tilt: -0.05 }]
+      },
+      {
+        seal: '契',
+        chapter: '终局 · 其二 · 百诡共契',
+        title: '掌灯执契 · 两界通行',
+        speaker: '阿契',
+        speakerKind: 'system',
+        lines: [
+          '你不再只是受契约驱使的学徒，而是以手艺、眼力与胆识折服两界异闻的「永安掌灯执契人」。',
+          `历时 ${state.day} 日晋升满阶，达成【百诡共契】（信物 ${state.tokens.length} 件 · 破诡 ${trapsCount} 次 · 夜口碑 ${state.tn}）。`
+        ],
+        sfx: 'stamp',
+        buttonText: '展开终卷 · 查阅异闻总账',
+        artKind: 'folklore_warden',
+        fxMode: 'retreat',
+        zoomFrom: 1.02,
+        zoomTo: 1.0,
+        panX: -8,
+        panY: 4,
+        panels: [
+          {
+            x: 24,
+            y: 416,
+            width: 444,
+            style: 'narrator',
+            text: '红灯之下，活人买卖与百诡夜约井然有序，你成了民国老镇最传奇的阴阳掌灯人。',
+            delay: 0.08
+          },
+          {
+            x: 536,
+            y: 66,
+            width: 400,
+            style: 'system',
+            speaker: '异闻结局 · 百诡共契',
+            sealChar: '契',
+            text: `历时 ${state.day} 日晋升满阶（信物 ${state.tokens.length} 件 · 破诡 ${trapsCount} 次 · 夜口碑 ${state.tn}）。`,
+            delay: 0.28
+          }
+        ],
+        comicSfx: [{ text: '共尊', x: 892, y: 226, size: 20, tint: 'bone', tilt: 0.04 }]
       }
     ];
   }
@@ -988,11 +1160,15 @@ export function createEpilogueController(sfx: SfxEngine): EpilogueController {
         ? '长'
         : endingId === 'true_ending'
           ? '安'
-          : endingId === 'steady_foot'
-            ? '魂'
-            : endingId === 'barely_open'
-              ? '游'
-              : '冥';
+          : endingId === 'street_patron'
+            ? '烟'
+            : endingId === 'folklore_warden'
+              ? '诡'
+              : endingId === 'steady_foot'
+                ? '魂'
+                : endingId === 'barely_open'
+                  ? '游'
+                  : '冥';
       drawRedSeal(c, W - 92, 92, 54, sealChar);
       if (state.difficulty === 'strict') {
         drawRedSeal(c, 92, 92, 42, '严');
@@ -1014,19 +1190,19 @@ export function createEpilogueController(sfx: SfxEngine): EpilogueController {
             ['累计无尽功绩', `${score} 分`],
             ['结余现金 / 功德', `${state.m} 现 / ${state.pts} 功德`],
             ['阳间信任 / 夜口碑', `${state.ty} / ${state.tn}`],
-            ['阴气 / 洁净', `${state.h} / ${state.c}`],
+            ['铺面阴气', `${state.h}`],
             ['账上把柄', state.handle > 0 ? `留有 ${state.handle} 笔` : '全数清零'],
             ['跨周目无尽纪录', `最高 D${Math.max(meta.bestEndlessDay, state.day)}`]
           ]
         : [
-            ['守铺周期', `第 ${state.day} / ${state.maxDay} 日${state.difficulty === 'strict' ? '（加严）' : ''}`],
+            ['守铺历时', `第 ${state.day} 日满阶${state.difficulty === 'strict' ? '（加严）' : ''}`],
             ['结余现金', `${state.m} 块`],
             ['功德', `${state.pts}`],
             ['阳间信任 / 夜口碑', `${state.ty} / ${state.tn}`],
-            ['阴气 / 洁净', `${state.h} / ${state.c}`],
+            ['铺面阴气', `${state.h}`],
             ['前任日记残页', `${diaryCount} / ${DIARY_PAGES.length} 篇`],
             ['账上把柄', state.handle > 0 ? `留有 ${state.handle} 笔` : '全数清零'],
-            ['跨周目已解结局', `${meta.endingsUnlocked.length} / 4 个`]
+            ['跨周目已解结局', `${meta.endingsUnlocked.length} / 6 个`]
           ];
 
       const gx = 56;
@@ -1068,7 +1244,7 @@ export function createEpilogueController(sfx: SfxEngine): EpilogueController {
       c.fillStyle = '#9c2f24';
       c.font = '700 18px "Songti SC","Noto Serif SC",serif';
       c.fillText('二 · 铺面设施与本领', 58, skillY);
-      const facilitySummary = `铺面永久升级 ${state.upgrades.length}/4 项 · 勘验法器 ${state.unlockedTools?.length ?? 0}/2 件 · 研习技能 ${state.learnedSkills?.length ?? 0}/9 项 · 照面人物 ${state.metCharacterIds?.length ?? 0} 位`;
+      const facilitySummary = `铺面永久升级 ${state.upgrades.length}/6 项 · 勘验法器 ${state.unlockedTools?.length ?? 0}/2 件 · 研习技能 ${state.learnedSkills?.length ?? 0}/12 项 · 照面人物 ${state.metCharacterIds?.length ?? 0} 位`;
       c.fillStyle = '#241e1a';
       c.font = '16px "Songti SC","Noto Serif SC",serif';
       drawWrappedText(c, facilitySummary, 58, skillY + 30, W - 116, 26, 2);

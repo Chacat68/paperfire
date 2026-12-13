@@ -11,7 +11,7 @@ export const POPULAR_NIGHT_ORDERS: Record<string, NightOrderDef> = {
     day: 2,
     client: '4:44 诡异外卖员',
     characterId: 'midnight_courier',
-    title: '【奇诡特邀】午夜四点四十四分 · 绝不差评',
+    title: '四点四十四分 · 五星纸草鞋',
     boardTitle: '提渗血餐箱的雨衣骑手',
     boardDesc: '【异闻奇客】头盔面罩裂着血纹的骑手准点叩门，硬要你在回执上亲手勾选「五星好评」并现扎一双跑不烂的纸草鞋。',
     siteTitle: '五星签收',
@@ -60,7 +60,7 @@ export const POPULAR_NIGHT_ORDERS: Record<string, NightOrderDef> = {
     day: 4,
     client: '笑面诡医 · 三号病房',
     characterId: 'smiling_surgeon',
-    title: '【奇诡特邀】三号病房诡医 · 讨会呼吸的纸肺',
+    title: '三号病房 · 会呼吸的纸肺',
     boardTitle: '缝线笑口口罩的白袍诡医',
     boardDesc: '【异闻奇客】身披朱砂血点白大褂的医生提着墨黑输液袋登门，递来一粒白药片，讨要一副「会呼吸的纸肺」。',
     siteTitle: '拒药验单',
@@ -99,7 +99,7 @@ export const POPULAR_NIGHT_ORDERS: Record<string, NightOrderDef> = {
     tokenReward: {
       id: 'ward_badge',
       name: '三号病房通行牌',
-      desc: '异闻信物 · 扫灰净铺与城隍堂敬香额外洁净 +1'
+      desc: '异闻信物 · 扫灰净铺与城隍堂敬香额外降阴气 −1'
     },
     failNote: '笑面诡医遗憾地收起手术刀，临走前多看了你的胸口两眼，铺里冷得像停尸房。'
   },
@@ -109,7 +109,7 @@ export const POPULAR_NIGHT_ORDERS: Record<string, NightOrderDef> = {
     day: 7,
     client: '四楼琴房 · 血红衣学姐',
     characterId: 'crimson_senior',
-    title: '【奇诡特邀】午夜四楼琴房 · 断弦安魂曲',
+    title: '四楼琴房 · 不断弦纸提琴',
     boardTitle: '抱断弦曲谱的红衣女学生',
     boardDesc: '【异闻奇客】身穿旧女校蓝襟血红裙摆的长发学姐静立灯外，怀抱染红乐谱，轻声求你糊一架不会断弦的纸提琴。',
     siteTitle: '静听终曲',
@@ -158,7 +158,7 @@ export const POPULAR_NIGHT_ORDERS: Record<string, NightOrderDef> = {
     day: 8,
     client: '十二生肖面具官 · 「人羊」',
     characterId: 'zodiac_goat',
-    title: '【奇诡特邀】十日终局规则 · 生肖「人羊」押筹',
+    title: '谎真命三牌 · 听规纸裁判',
     boardTitle: '戴双角白羊面具的裁判官',
     boardDesc: '【异闻奇客】身披墨黑立领大衣的「人羊」面具官摇响黄铜怀表，摊出三张「谎/真/命」规则牌，邀你扎一尊纸裁判并当场押筹！',
     siteTitle: '谎牌博弈',
@@ -207,7 +207,7 @@ export const POPULAR_NIGHT_ORDERS: Record<string, NightOrderDef> = {
     day: 9,
     client: '坐忘红中客 · 骰子戏子',
     characterId: 'zuowang_jester',
-    title: '【奇诡特邀】坐忘道红中 · 骗天骗地扎替身',
+    title: '红中骨骰 · 替劫无名纸身',
     boardTitle: '戴麻将「红中」面的疯批道人',
     boardDesc: '【异闻奇客】歪戴白骨麻将「红中」面具的诡异戏子抛着浮空骨骰大笑闯门，扬言要你扎一尊「一模一样的另一个你」替它骗老天爷！',
     siteTitle: '以假乱真',
@@ -256,7 +256,7 @@ export const POPULAR_NIGHT_ORDERS: Record<string, NightOrderDef> = {
     day: 11,
     client: '南旧桥 · 溺死女学生',
     characterId: 'drowned_student',
-    title: '【奇诡特邀】南旧桥女学生 · 撒谎讨纸马',
+    title: '南旧桥湿裙 · 急求过桥白马',
     boardTitle: '裙摆滴水的民国女学生',
     boardDesc: '【异闻奇客】蓝襟白裙湿透滴水的民国女学生递上一沓冥纸，红着眼恳求你扎一匹跑得最快的「高头纸马」，鞋边却不断渗出南旧桥冰冷的河泥水渍……',
     siteTitle: '桥下水冷 · 换船渡归',
@@ -299,7 +299,7 @@ export const POPULAR_NIGHT_ORDERS: Record<string, NightOrderDef> = {
     tokenReward: {
       id: 'bridge_lantern_oar',
       name: '南桥乌篷船桨',
-      desc: '异闻信物 · 水厄/渡口夜单初始局面 −1，每晨天亮洁净 +1'
+      desc: '异闻信物 · 水厄/渡口夜单初始局面 −1，每晨天亮阴气 −1'
     },
     failNote: '一匹白纸马刚递出门槛便被冰冷河雾打湿瘫软，门外只余一声压抑的低泣渐行渐远。'
   },
@@ -309,7 +309,7 @@ export const POPULAR_NIGHT_ORDERS: Record<string, NightOrderDef> = {
     day: 12,
     client: '镜廊双生 · 提线木偶师',
     characterId: 'puppet_twins',
-    title: '【奇诡特邀】镜廊腹语木偶 · 换朱砂提线',
+    title: '镜廊腹语偶 · 换朱砂韧线',
     boardTitle: '怀抱咧嘴小红偶的提线师',
     boardDesc: '【异闻奇客】黑礼服提线师垂手悬着木十字架，臂弯里那只朱砂小红木偶竟自己拧转九十度朝你搭话，讨要一束朱砂韧纸线！',
     siteTitle: '只答执线人',

@@ -1,9 +1,10 @@
 import { CHARACTER_LIST } from '../data/characters';
-import { getDayMeta, getScheduledNightOrder, getScheduledTrapOrder } from '../data/night';
+import { getDayMeta, getNightOrderById, getScheduledNightOrder, getScheduledTrapOrder } from '../data/night';
 import {
   CODEX_MILESTONES,
   DIARY_PAGES,
   INSPECTION_TOOLS,
+  MAX_SYSTEM_LEVEL,
   SHOP_UPGRADES,
   SYSTEM_EXP_INFUSE,
   SYSTEM_INTEL_COSTS,
@@ -39,6 +40,8 @@ export interface SystemLevelState {
   seal: string;
   title: string;
   summary: string;
+  facadeTitle: string;
+  facadeNote: string;
   unlocks: string[];
   exp: number;
   currentMinExp: number;
@@ -48,7 +51,7 @@ export interface SystemLevelState {
   isMax: boolean;
 }
 
-/** 计算阿契当前等级与历练进度（Lv.1 初契学徒 → Lv.9 掌灯破界） */
+/** 计算阿契当前等级与历练进度（Lv.1 初契学徒 → Lv.12 掌灯破界） */
 export function computeSystemLevel(state: GameState): SystemLevelState {
   const dayExp = Math.max(0, state.day - 1) * 18;
   const livingDone = (state.visitRecords ?? []).filter((r) => r.kind === 'living').length;
@@ -82,8 +85,8 @@ export function computeSystemLevel(state: GameState): SystemLevelState {
       currentDef = def;
     }
   }
-  if (state.endless && currentDef.level < 6) {
-    currentDef = SYSTEM_LEVELS.find((d) => d.level === 6) ?? currentDef;
+  if (state.endless && currentDef.level < 8) {
+    currentDef = SYSTEM_LEVELS.find((d) => d.level === 8) ?? currentDef;
   }
 
   const nextDef = SYSTEM_LEVELS.find((d) => d.level === currentDef.level + 1) ?? null;
@@ -97,6 +100,8 @@ export function computeSystemLevel(state: GameState): SystemLevelState {
     seal: currentDef.seal,
     title: currentDef.title,
     summary: currentDef.summary,
+    facadeTitle: currentDef.facadeTitle,
+    facadeNote: currentDef.facadeNote,
     unlocks: currentDef.unlocks,
     exp,
     currentMinExp: currentDef.minExp,
@@ -125,7 +130,7 @@ export function infuseSystemExp(
   if (leveledUp) {
     note(
       state,
-      `【阿契晋阶】消耗 ${SYSTEM_EXP_INFUSE.costPts} 功德凝火升阶，阿契晋升至 Lv.${after.level}「${after.title}」！已解封：${after.unlocks.join('、')}。`
+      `【阿契晋阶】消耗 ${SYSTEM_EXP_INFUSE.costPts} 功德凝火升阶，阿契晋升至 Lv.${after.level}「${after.title}」！铺面焕新为「${after.facadeTitle}」，已解封：${after.unlocks.join('、')}。`
     );
   } else {
     note(
@@ -340,13 +345,22 @@ export function scanTonightTrapIntel(state: GameState): boolean {
 
   const echoBonus = hasSkill(state, 'sight_echo');
   if (echoBonus) {
-    state.c += 1;
+    state.h = Math.max(0, state.h - 1);
   }
 
-  const trap = getScheduledTrapOrder(state.day);
+  const activeTraps = (state.todayNightOrders ?? [])
+    .map((id) => getNightOrderById(id))
+    .filter((o): o is NonNullable<typeof o> => Boolean(o?.isTrap));
+  const trapHints =
+    activeTraps.length > 0
+      ? activeTraps.map((t) => `${t.client}：${t.trapClueHint ?? t.intelHintVerified}`).join(' ｜ ')
+      : (() => {
+          const trap = getScheduledTrapOrder(state.day);
+          return trap.trapClueHint ?? trap.intelHintVerified;
+        })();
   note(
     state,
-    `【破绽扫描】消耗 ${cost} 功德${echoBonus ? '（听声辨影半价 · 附赠洁净 +1）' : ''}，已核实今夜禁忌并截取诱杀线索：${trap.trapClueHint ?? trap.intelHintVerified}`
+    `【破绽扫描】消耗 ${cost} 功德${echoBonus ? '（听声辨影半价 · 附赠阴气 −1）' : ''}，已核实今夜禁忌并截取诱杀线索：${trapHints}`
   );
   syncCodexMilestones(state);
   return true;
@@ -356,7 +370,7 @@ export function scanTonightTrapIntel(state: GameState): boolean {
 export function forecastTomorrowIntel(state: GameState): boolean {
   if (state.phase === 'site' || state.phase === 'end' || state.phase === 'bad_end') return false;
   if (computeSystemLevel(state).level < SYSTEM_UNLOCK_LEVELS.forecastNext) return false;
-  if (!state.endless && state.day >= state.maxDay) return false;
+  if (!state.endless && state.maxDay <= 5 && state.day >= state.maxDay) return false;
   const nextDay = state.day + 1;
   state.forecastDays ??= [];
   if (state.forecastDays.includes(nextDay)) return false;
@@ -375,9 +389,9 @@ export function forecastTomorrowIntel(state: GameState): boolean {
   return true;
 }
 
-/** 阿契 Lv.9「掌灯破界」特权：破译日记与密档享半价 */
+/** 阿契满阶 Lv.12「掌灯破界」特权：破译日记与密档享半价 */
 export function getLoreDecryptCost(state: GameState, baseCost: number): number {
-  return computeSystemLevel(state).level >= 9 ? Math.max(1, Math.floor(baseCost / 2)) : baseCost;
+  return computeSystemLevel(state).isMax ? Math.max(1, Math.floor(baseCost / 2)) : baseCost;
 }
 
 /** System Intel Action 3: Decrypt a secret town dossier (also lowers H by 1 and counts toward codex milestones). */
@@ -434,13 +448,13 @@ export function computeRecognitionState(state: GameState): RecognitionState {
 
   const nightSuccesses = Object.values(state.outcomes).filter((o) => o === 'success').length;
   const raw =
-    8 +
+    9 +
     Math.min(15, state.day) * 3 +
     nightSuccesses * 2 +
     (state.learnedSkills?.length ?? 0) * 2 +
     ((state.unlockedIntelIds?.length ?? 0) + (state.diaryPageIds?.length ?? 0)) +
     (state.upgrades.length + (state.unlockedTools?.length ?? 0)) * 2;
-  const pct = Math.max(8, Math.min(99, raw));
+  const pct = Math.max(12, Math.min(99, raw));
 
   if (pct < 30) {
     return {
@@ -470,8 +484,8 @@ export function computeRecognitionState(state: GameState): RecognitionState {
     pct,
     stage: 4,
     stageLabel: '临界警戒',
-    comment: '承认度逼近 100% 封魂阈值——十五日终审将完成最终合印。',
-    glitchWhisper: '【残页噪点】不要让它到 100%……集齐五篇前任老板日记残页，别替它守百年死契！'
+    comment: '反噬读数逼近临界阈值——契火将满之际，务须以人间善缘与旧日残页镇住死契反噬。',
+    glitchWhisper: '【残页噪点】别让反噬读数滑到 100%……集齐五篇前任老板日记残页，莫替它守百年死契！'
   };
 }
 
@@ -621,9 +635,9 @@ export function getSystemDiagnostics(state: GameState): SystemDiagnostics {
       { label: '镇民信任 ≥ 8', current: `现 ${state.ty}`, met: state.ty >= 8 },
       { label: '夜口碑 ≥ 6', current: `现 ${state.tn}`, met: state.tn >= 6 },
       {
-        label: 'D15 终审成功',
-        current: state.outcomes[15] === 'success' ? '已成' : `进至 D${state.day}`,
-        met: state.outcomes[15] === 'success'
+        label: `阿契满阶 Lv.${MAX_SYSTEM_LEVEL}`,
+        current: systemLevel.isMax ? '已满阶' : `现 Lv.${systemLevel.level}/${MAX_SYSTEM_LEVEL}`,
+        met: systemLevel.isMax
       }
     ]
   };
@@ -654,8 +668,8 @@ export function redeemSystemSupply(state: GameState, supplyId: string): boolean 
       break;
     case 'sys_clean_paper':
       state.s += 4;
-      state.c += 2;
-      note(state, `【阿契兑换】消耗 ${actualCostPts} 功德，补入特供净纸（纸料 +4，洁净 +2）。`);
+      state.h = Math.max(0, state.h - 1);
+      note(state, `【阿契兑换】消耗 ${actualCostPts} 功德，补入特供净纸（纸料 +4，阴气 −1）。`);
       break;
     case 'sys_calm_pill':
       state.h = Math.max(0, state.h - 3);
@@ -676,15 +690,14 @@ export function redeemSystemSupply(state: GameState, supplyId: string): boolean 
       note(state, `【阿契兑换】消耗 ${actualCostPts} 功德，兑换护身替纸人 ×1（高危夜可压局 −3 或替劫保底）。`);
       break;
     case 'sys_spirit_dew':
-      state.h = Math.max(0, state.h - 3);
-      state.c += 2;
+      state.h = Math.max(0, state.h - 4);
       state.f += 1;
       if (state.helper.hired) {
         state.helper.nerve = Math.min(10, state.helper.nerve + 2);
       }
       note(
         state,
-        `【镇魂清心露】饮罢甘冽清凉（阴气 −3，洁净 +2，人情 +1${state.helper.hired ? '，小栓胆量 +2' : ''}）。`
+        `【镇魂清心露】饮罢甘冽清凉（阴气 −4，人情 +1${state.helper.hired ? '，小栓胆量 +2' : ''}）。`
       );
       break;
     case 'sys_extra_turn':

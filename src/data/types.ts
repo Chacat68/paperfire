@@ -10,7 +10,28 @@ export type EndlessEdictId =
 export type DayTab = 'orders' | 'street';
 export type StreetZone = 'front' | 'back';
 export type CraftMode = 'standard' | 'rush' | 'fine' | 'proxy' | 'ritual';
-export type NightOutcome = 'success' | 'failed' | 'refused' | 'pressed' | 'fled' | 'rested';
+export type NightOutcome = 'success' | 'failed' | 'refused' | 'pressed' | 'fled' | 'rested' | 'quiet';
+export type NightAtmosphereKind = 'quiet' | 'single' | 'mixed' | 'scheduled';
+
+export interface ActiveDayOrder {
+  orderId: string;
+  acceptedDay: number;
+  deadlineDay: number;
+  extended?: boolean;
+}
+
+export interface PendingNightOrder {
+  orderId: string;
+  acceptedDay: number;
+  deadlineDay: number;
+}
+
+export interface NightRandomEvent {
+  id: string;
+  title: string;
+  detail: string;
+  kind: 'quiet' | 'boon' | 'omen';
+}
 export type ScenarioId =
   | 'd1_full'
   | 'd2_story'
@@ -48,7 +69,7 @@ export type SkillId =
   | 'ward_decree'
   | 'ward_seal';
 
-export type SystemLevelId = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+export type SystemLevelId = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12;
 
 export interface SystemLevelDef {
   level: SystemLevelId;
@@ -56,6 +77,8 @@ export interface SystemLevelDef {
   title: string;
   minExp: number;
   summary: string;
+  facadeTitle: string;
+  facadeNote: string;
   unlocks: string[];
 }
 
@@ -153,7 +176,10 @@ export interface DayOrderDef {
   payBase: number;
   apCost: number;
   needS: number;
-  needC?: number;
+  /** 挑剔活人主顾可接受的铺面阴气上限（超过则心虚不敢接货） */
+  maxH?: number;
+  /** 任务工期（天数，1 = 当日内，2 = 次日落锁前，3 = 三日内） */
+  dueDays?: number;
   tyReward: number;
   ptsReward?: number;
   dayToNight?: {
@@ -187,6 +213,8 @@ export interface NightOrderDef {
   ptsReward: number;
   risk: number;
   turns: number;
+  /** 夜单宽限晚数（1 = 今夜即办，2 = 可先接下改至次夜履约） */
+  dueDays?: number;
   peak?: boolean;
   specialViral?: boolean;
   watched?: boolean;
@@ -246,11 +274,17 @@ export interface ActionCardStat {
   tone?: 'cost' | 'gain' | 'pts' | 'warn';
 }
 
+export interface ActionCardTimeMeta {
+  text: string;
+  tone?: 'time' | 'pts' | 'warn';
+}
+
 export interface ActionCardMeta {
   kind: 'day_order' | 'night_order' | 'street_spot' | 'shop_chore';
   tag: string;
   client: string;
   icon: CardIconKind;
+  timeMeta?: ActionCardTimeMeta[];
   stats: ActionCardStat[];
   statusStamp?: string;
 }
@@ -393,7 +427,6 @@ export interface GameState {
   apMax: number;
   m: number; // 现金
   s: number; // 纸料
-  c: number; // 洁净
   h: number; // 阴气
   f: number; // 人情
   ty: number; // 镇民信任
@@ -417,10 +450,19 @@ export interface GameState {
   // 当日经营状态
   todayOrders: string[];
   completedOrders: string[];
+  /** 已接下但暂缓至后续数日交付的跨日活人待办单 */
+  activeDayOrders?: ActiveDayOrder[];
+  /** 今日明确婉拒不接的活人委托 */
+  declinedDayOrderIds?: string[];
   recentDayOrderIds?: string[];
   completedDayHistory?: Record<string, number>;
   todayNightOrders: string[];
   rejectedNightOrderIds: string[];
+  /** 已接下暂缓至后续夜履约的跨日夜账待办单 */
+  pendingNightOrders?: PendingNightOrder[];
+  /** 今夜随机格局（静夜 / 单客 / 多客 / 主线大夜）与随机子夜事件 */
+  nightAtmosphere?: NightAtmosphereKind;
+  tonightEvent?: NightRandomEvent | null;
   usedProxyToday: boolean;
   streetSupplyUses: number;
   streetIntelUses: number;

@@ -1,7 +1,3 @@
-import type { GameState } from './types';
-import { getNightOrderById, getScheduledNightOrder, getScheduledTrapOrder } from './night';
-import { computeRecognitionState, computeSystemLevel } from '../engine';
-
 export interface BodyAnomalyBeat {
   id: string;
   day: number;
@@ -69,71 +65,6 @@ export function getBodyAnomalyForDay(day: number): BodyAnomalyBeat | null {
   return BODY_ANOMALY_BEATS.find((b) => b.day === day) ?? null;
 }
 
-export interface AqiPersonalityView {
-  stage: 1 | 2 | 3 | 4 | 5;
-  label: string;
-  mascotWhisper: string;
-  panelBroadcast: string;
-  eerieEyes: boolean;
-}
-
-/**
- * 沉浸模块 ②：阿契（镇魂契约残灵）五阶人格黑化心理博弈
- */
-export function resolveAqiPersonality(state: GameState): AqiPersonalityView {
-  const diaryCount = (state.diaryPageIds ?? []).length;
-  const recog = computeRecognitionState(state);
-  const lv = computeSystemLevel(state);
-
-  if (diaryCount >= 5) {
-    return {
-      stage: 5,
-      label: '契灵摊牌 · 终局对峙',
-      mascotWhisper: '「……好吧。十五夜钟响，看看是百年死契硬，还是你攒下那点人心硬。」',
-      panelBroadcast: '叮——五页绝笔已尽数启封。契约不可私毁，第十五夜子时，本灵将在竹凳前候着新掌柜。',
-      eerieEyes: true
-    };
-  }
-
-  if (diaryCount >= 3 || recog.pct >= 75) {
-    return {
-      stage: 4,
-      label: '冷酷守契 · 占有欲暴露',
-      mascotWhisper: `「承认度 ${recog.pct}% 啦。我拿现世记忆把你糊得这么像活人，你还真想走出永安镇？」`,
-      panelBroadcast: `叮——【系统承认度 ${recog.pct}%】。别再白费力气攒街坊人情了，十五夜一到，柜角老竹凳本就该归你。`,
-      eerieEyes: true
-    };
-  }
-
-  if (diaryCount >= 1) {
-    return {
-      stage: 3,
-      label: '警觉试探 · 暗抑真相',
-      mascotWhisper: '「掌柜，柜角那尊旧纸人早就烂透了……别再翻它留下的脏纸片了好不好？」',
-      panelBroadcast: `叮——Lv.${lv.level}「${lv.title}」。检测到宿主私查前任废纸，翻久了灯会暗的哦，不如专心赚功德换粮。`,
-      eerieEyes: true
-    };
-  }
-
-  if (state.day >= 4) {
-    return {
-      stage: 2,
-      label: '微妙黏腻 · 孤立诱导',
-      mascotWhisper: '「外头那些活人嘴最碎了，还是守在双红灯里跟阿契算账最安稳呀。」',
-      panelBroadcast: `叮——Lv.${lv.level}「${lv.title}」运转良好。现存 ${state.pts} 功德，凡人信不过，只有契约不会负你。`,
-      eerieEyes: false
-    };
-  }
-
-  return {
-    stage: 1,
-    label: '殷勤向导 · 初阶绑定',
-    mascotWhisper: `「掌柜早呀～现有 ${state.pts} 功德，快攒功德换口粮，阿契会一直陪着你哒！(S)」`,
-    panelBroadcast: `叮——Lv.${lv.level}「${lv.title}」在线为您值守。赚取功德兑换口粮与法器，阿契会帮您稳稳撑过十五夜～`,
-    eerieEyes: false
-  };
-}
-
 export interface DiaryRedactionMeta {
   /** 被阿契强行涂黑的沈清晏原话（点开摩挲显字） */
   redactedLine: string;
@@ -150,7 +81,7 @@ export const DIARY_REDACTIONS: Record<string, DiaryRedactionMeta> = {
     boyMarginNote: '纸马童朱砂批：东家写这句时手一直在抖，梁上那小东西涂了三遍墨都没盖住。'
   },
   diary_2: {
-    redactedLine: '民国二十四年七月十四，永安整条老街其实早已沉进青雾叠界；白天的日头与现世车声，只是两盏红灯撑出来的十二个时辰。',
+    redactedLine: '民国二十四年腊月廿三，永安整条老街其实早已沉进青雾叠界；白天的日头与现世车声，只是两盏红灯撑出来的十二个时辰。',
     boyMarginNote: '纸马童朱砂批：所以白天能听见手机响，一落锁门外就全是民国旧影。'
   },
   diary_3: {
@@ -175,95 +106,48 @@ export const TOKEN_ECHOES: Record<string, { sound: 'paper' | 'stamp' | 'reward' 
     sound: 'stamp',
     echo: '指腹摩过旧公章边缘，恍惚听见民国旧镇公所里算盘噼啪作响：「白昼算阳账，子时莫多问。」'
   },
+  bronze_clasp: {
+    sound: 'stamp',
+    echo: '指尖轻扣发亮的旧账铜扣，耳畔响起算盘珠清脆归位声：「五日阳阴两清，无愧永安双灯。」'
+  },
   crimson_knot: {
     sound: 'omen',
     echo: '轻摇合卺红绳结，极远处飘来一缕散去怨气的轻柔唢呐——十里红妆终究过了北巷。'
   },
-  temple_talisman: {
+  temple_bell_charm: {
     sound: 'stamp',
-    echo: '百戏游神符纸微暖，耳畔掠过一声厚重的青铜大锣：「永安双灯守正，阴市借道不犯界。」'
+    echo: '百戏游神令微暖震颤，耳畔掠过一声厚重的青铜大锣：「永安双灯守正，阴市借道不犯界。」'
   },
-  opera_jade: {
+  opera_mask_jade: {
     sound: 'creak',
     echo: '戏面残玉冰凉润手，空荡戏台似有一段极清越的水袖余韵缓缓收腔：「多谢掌柜捧场。」'
   },
-  courier_badge: {
+  courier_receipt: {
     sound: 'knock',
-    echo: '暗红工牌背面还带着雨雾凉气，远街传来一声渐行渐远的轻快铃响——4:44 的单子，终于五星准时送达。'
+    echo: '湿冷免单回执背面透着雨雾凉气，远街传来一声渐行渐远的轻快铃响——4:44 的单子，终于五星准时送达。'
   },
-  surgeon_scalpel: {
+  ward_badge: {
     sound: 'paper',
-    echo: '银质手术刀套贴着旧纱布，耳边是一声克制而礼貌的轻笑：「拒绝不明药丸，真是位清醒的同行。」'
+    echo: '三号病房通行牌贴着旧纱布，耳边是一声克制而礼貌的轻笑：「拒绝不明药丸，真是位清醒的同行。」'
   },
-  crimson_ribbon: {
+  elegy_score: {
     sound: 'creak',
-    echo: '暗红丝带不再渗冷，像老校舍廊下傍晚一阵干净的风，轻轻合上了那册没写完的旧点名簿。'
+    echo: '断弦红丝谱不再渗冷，像老校舍廊下傍晚一阵干净的风，轻轻合上了那册没写完的旧点名簿。'
   },
-  zodiac_coin: {
+  zodiac_chip: {
     sound: 'stamp',
     echo: '黄铜羊印筹码落地清脆，怀表滴答一响：「规则之内识破谎牌，你比我想象的更像真正的执局人。」'
   },
-  zuowang_dice: {
+  red_zhong_die: {
     sound: 'knock',
     echo: '红中老千骰在掌心转了两圈稳稳停在红中，戏谑笑声散在雾里：「反诈一局，算你赢。」'
   },
-  puppet_thread: {
+  puppet_cross: {
     sound: 'paper',
-    echo: '一缕剪断的古朱砂提线静静蜷在盒中——两只木偶终于不再被迫齐声重复别人的话。'
+    echo: '双生提线木栓上的古朱砂线静静蜷在盒中——两只木偶终于不再被迫齐声重复别人的话。'
   },
-  drowned_oar: {
+  bridge_lantern_oar: {
     sound: 'reward',
     echo: '轻触那支小乌篷纸桨，耳畔漾起暖春江水拍岸的轻响；渡口那只空了三十年的乌篷船，终于有人稳稳划回了家。'
   }
 };
-
-export interface PeepholeObservation {
-  knockKind: 'steady' | 'trap' | 'peak';
-  knockLabel: string;
-  clues: string[];
-}
-
-/**
- * 沉浸模块 ③：门缝三感辨伪（客观感官观察条，不剧透“真/假”二字，凭细节推理）
- */
-export function buildPeepholeObservation(state: GameState): PeepholeObservation | null {
-  if (state.phase !== 'board' || !state.selectedNightOrderId) return null;
-  const id = state.selectedNightOrderId;
-  const mainOrder = getScheduledNightOrder(state.day, state.h);
-  const trapOrder = getScheduledTrapOrder(state.day);
-  const scanned = (state.scannedTrapDays ?? []).includes(state.day);
-  const informed = state.informedDays.includes(state.day);
-
-  if (id === trapOrder.id) {
-    const clues: string[] = [];
-    if (scanned) {
-      clues.push(`破绽：${trapOrder.trapClueHint ?? trapOrder.intelHintVerified}`);
-    } else {
-      clues.push('门缝微影：鞋尖停在门槛外半尺，避着红灯照脚处。');
-    }
-    return {
-      knockKind: 'trap',
-      knockLabel: '叩门急促发噪 · 伴轻微刮木声',
-      clues
-    };
-  }
-
-  const realOrder = getNightOrderById(id) ?? mainOrder;
-  const isPeak = Boolean(realOrder.peak);
-  const knockLabel = isPeak
-    ? '远街低鸣压境 · 双红灯微晃'
-    : '沉稳三声轻叩 · 不推门闩';
-
-  const clues: string[] = [];
-  if ((informed || scanned) && realOrder.taboo) {
-    clues.push(`已核禁忌：${realOrder.taboo}`);
-  } else {
-    clues.push(isPeak ? '门缝微影：雾气凝在槛外，灯火压低半寸。' : '门缝微影：来客垂手立于灯晕之外。');
-  }
-
-  return {
-    knockKind: isPeak ? 'peak' : 'steady',
-    knockLabel,
-    clues
-  };
-}

@@ -1,11 +1,10 @@
 import { getCharacterForDayOrder, getCharacterForNightOrder } from '../data/characters';
-import { NIGHT_ORDERS, getNightOrderById, getScheduledNightOrder, getScheduledTrapOrder } from '../data/night';
+import { NIGHT_ORDERS, getNightOrderById, getScheduledNightOrder } from '../data/night';
 import { ORDER_BY_ID } from '../data/orders';
-import { buildPeepholeObservation } from '../data/immersion';
+import { buildPeepholeObservation, computeSystemLevel, isNightPhase } from '../engine';
 import { getPortraitForCharacter } from '../data/portraits';
 import { GAMEPLAY_UNLOCK_DAYS } from '../data/systemShop';
-import type { ActionOption, GameState, StageDialogueView } from '../data/types';
-import { isNightPhase } from '../engine';
+import type { ActionOption, GameState, StageDialogueView, SystemLevelId } from '../data/types';
 import { type GuestVariant } from './comic2d/characters';
 import { createEerieEventController, type EerieEventKind } from './comic2d/eerieEvents';
 import { type StreetSpotKey } from './comic2d/streetScene';
@@ -22,6 +21,15 @@ import {
   type HeroEntranceStyle
 } from './heroEntranceFx';
 import { createComicPatterns } from './comic2d/textures';
+
+export function getShopSceneSrc(level: SystemLevelId, period: 'day' | 'night'): string {
+  const clamped = Math.max(1, Math.min(12, Math.floor(level)));
+  if (clamped <= 1) {
+    return `./scenes/shop-${period}.jpg`;
+  }
+  const pad = String(clamped).padStart(2, '0');
+  return `./scenes/shop-lv${pad}-${period}.jpg`;
+}
 
 export interface ShopSceneController {
   sync(state: GameState, moves: ActionOption[], dialogue?: StageDialogueView): void;
@@ -108,7 +116,6 @@ export function createComic2DScene(
   host: HTMLElement,
   scenePanel: HTMLElement,
   markerLayer: HTMLElement,
-  markerHint: HTMLElement,
   onEerieEvent?: (kind: EerieEventKind) => void,
   onOpenStreet?: () => void
 ): ShopSceneController | null {
@@ -187,10 +194,10 @@ export function createComic2DScene(
       mode: 'shop',
       plane: 'back',
       x: 800,
-      y: 348,
-      rx: 150,
-      ry: 175,
-      markerY: 280,
+      y: 430,
+      rx: 155,
+      ry: 210,
+      markerY: 500,
       choices: [
         ['ward-door', '贴镇门纸'],
         ['escort', '送伞出门'],
@@ -239,17 +246,17 @@ export function createComic2DScene(
         ['go', '赴约']
       ]
     },
-    // ===== 前街 · 骑楼市集建筑热点（精准对齐重绘版 street-day.jpg 五处实景方位）=====
+    // ===== 前街 · 骑楼市集建筑热点（签牌精准锚定于各铺子门口）=====
     {
       key: 'street_grocery',
       mode: 'street',
       streetSpot: 'grocery',
       plane: 'mid',
-      x: 248,
-      y: 440,
+      x: 260,
+      y: 590,
       rx: 168,
       ry: 165,
-      markerY: 425,
+      markerY: 622,
       choices: [
         ['supply_small', '镇集杂货进货'],
         ['supply_large', '大批量进货']
@@ -260,11 +267,11 @@ export function createComic2DScene(
       mode: 'street',
       streetSpot: 'clinic',
       plane: 'mid',
-      x: 626,
-      y: 440,
+      x: 562,
+      y: 590,
       rx: 174,
       ry: 165,
-      markerY: 425,
+      markerY: 622,
       choices: [['supply_lin_clean', '林氏诊所备药纸']]
     },
     {
@@ -272,11 +279,11 @@ export function createComic2DScene(
       mode: 'street',
       streetSpot: 'tailor',
       plane: 'mid',
-      x: 1016,
-      y: 440,
+      x: 1000,
+      y: 590,
       rx: 174,
       ry: 165,
-      markerY: 425,
+      markerY: 622,
       choices: [
         ['inquire_liu', '向柳裁缝问忌'],
         ['prepare_strip', '裁窄纸带'],
@@ -287,37 +294,37 @@ export function createComic2DScene(
       key: 'street_nav_back',
       mode: 'street',
       plane: 'mid',
-      x: 1326,
-      y: 430,
+      x: 1313,
+      y: 560,
       rx: 92,
-      ry: 145,
-      markerY: 360,
+      ry: 155,
+      markerY: 590,
       choices: [['street_go_back', '往深街旧坊 ›']]
     },
     {
       key: 'street_incense',
       mode: 'street',
       plane: 'mid',
-      x: 1506,
-      y: 465,
-      rx: 82,
-      ry: 125,
-      markerY: 455,
+      x: 1533,
+      y: 590,
+      rx: 88,
+      ry: 145,
+      markerY: 622,
       choices: [
         ['incense_dirty_supply', '对门香火店'],
         ['incense_shift_heat', '托对门香火店']
       ]
     },
-    // ===== 深街 · 民俗旧坊建筑热点（精准对齐重绘版 street-back.jpg 五处实景方位，cx=1960）=====
+    // ===== 深街 · 民俗旧坊建筑热点（签牌精准锚定于各铺子门口，cx=1960）=====
     {
       key: 'street_nav_front',
       mode: 'street',
       plane: 'mid',
-      x: 1304,
-      y: 430,
-      rx: 82,
-      ry: 135,
-      markerY: 365,
+      x: 1227,
+      y: 550,
+      rx: 88,
+      ry: 155,
+      markerY: 580,
       choices: [['street_go_front', '‹ 折返前街']]
     },
     {
@@ -325,11 +332,11 @@ export function createComic2DScene(
       mode: 'street',
       streetSpot: 'teahouse',
       plane: 'mid',
-      x: 1528,
-      y: 440,
+      x: 1544,
+      y: 590,
       rx: 170,
       ry: 165,
-      markerY: 425,
+      markerY: 622,
       choices: [['explore_teahouse', '德昌茶楼叙旧']]
     },
     {
@@ -337,11 +344,11 @@ export function createComic2DScene(
       mode: 'street',
       streetSpot: 'bookstore',
       plane: 'mid',
-      x: 1880,
-      y: 450,
+      x: 1883,
+      y: 590,
       rx: 164,
-      ry: 155,
-      markerY: 435,
+      ry: 165,
+      markerY: 622,
       choices: [['explore_bookstore', '墨香书肆翻卷']]
     },
     {
@@ -349,11 +356,11 @@ export function createComic2DScene(
       mode: 'street',
       streetSpot: 'shrine',
       plane: 'mid',
-      x: 2216,
-      y: 430,
+      x: 2221,
+      y: 560,
       rx: 168,
       ry: 165,
-      markerY: 420,
+      markerY: 585,
       choices: [['explore_shrine', '城隍堂上香']]
     },
     {
@@ -361,11 +368,11 @@ export function createComic2DScene(
       mode: 'street',
       streetSpot: 'alley',
       plane: 'mid',
-      x: 2536,
-      y: 430,
+      x: 2511,
+      y: 575,
       rx: 130,
       ry: 160,
-      markerY: 425,
+      markerY: 605,
       choices: [
         ['calm_rumor', '请阿杰圆场'],
         ['explore_alley', '老槐巷拾遗']
@@ -457,6 +464,8 @@ export function createComic2DScene(
   const transitionSealEl = document.getElementById('stv-seal') as HTMLElement | null;
   const transitionTitleEl = document.getElementById('stv-title') as HTMLElement | null;
   let lastBackdropZone: 'shop_day' | 'shop_night' | 'street_front' | 'street_back' | null = null;
+  let lastShopLevel: SystemLevelId | null = null;
+  const preloadedShopLevels = new Set<number>([1]);
   let transitionTimer = 0;
   const inspectFxEl = document.getElementById('inspect-fx-overlay') as HTMLElement | null;
   const dialogueDockEl = document.getElementById('dialogue-dock') as HTMLElement | null;
@@ -574,12 +583,6 @@ export function createComic2DScene(
     return state.day === 3 && isNightPhase(state.phase) ? 'site_third_lamp' : 'night_board';
   }
 
-  function planeParallax(plane: ParallaxPlane): number {
-    if (plane === 'back') return 0.55;
-    if (plane === 'mid') return 1.0;
-    return 1.38;
-  }
-
   /** Computes current stage-to-screen transform metrics */
   function getStageTransform() {
     const baseScale = Math.max(width / STAGE_W, height / STAGE_H);
@@ -591,11 +594,11 @@ export function createComic2DScene(
     return { scale, screenFocusX, screenFocusY };
   }
 
-  function stageToScreen(sx: number, sy: number, plane: ParallaxPlane): [number, number] {
+  function stageToScreen(sx: number, sy: number, _plane: ParallaxPlane): [number, number] {
     const { scale, screenFocusX, screenFocusY } = getStageTransform();
-    const p = planeParallax(plane);
-    const px = sx - cam.cx - panSmooth.x * p;
-    const py = sy - cam.cy - panSmooth.y * p;
+    // 背景场景底图为静态手绘构图，热点签牌与点击区域必须死死锚定在建筑实景位置，不再随鼠标视差漂移
+    const px = sx - cam.cx;
+    const py = sy - cam.cy;
     return [screenFocusX + px * scale, screenFocusY + py * scale];
   }
 
@@ -644,8 +647,8 @@ export function createComic2DScene(
       const ny = ((event.clientY - bounds.top) / height - 0.5) * 2;
       cursorNorm.x = Math.max(-1, Math.min(1, nx));
       cursorNorm.y = Math.max(-1, Math.min(1, ny));
-      pan.x = nx * 22;
-      pan.y = ny * 9;
+      pan.x = 0;
+      pan.y = 0;
     }
     const hit = hitTestTarget(event.clientX, event.clientY);
     const nextKey = hit?.key ?? null;
@@ -694,7 +697,8 @@ export function createComic2DScene(
       }
       const anchorX = target.x;
       const anchorY = target.markerY !== undefined ? target.markerY : target.y - target.ry * 0.42;
-      const [x, y] = stageToScreen(anchorX, anchorY, target.plane);
+      const [x, rawY] = stageToScreen(anchorX, anchorY, target.plane);
+      const y = target.mode === 'street' ? Math.min(rawY, deckTop - 28) : rawY;
       if (x < 0 || x > width || y < topSafe || y > deckTop - 22) {
         if (!target.marker.hidden) target.marker.hidden = true;
         continue;
@@ -715,8 +719,6 @@ export function createComic2DScene(
       if (target.marker.hidden) target.marker.hidden = false;
       visible.push([px, py]);
     }
-    const hideHint = !visible.length;
-    if (markerHint.hidden !== hideHint) markerHint.hidden = hideHint;
   }
 
   function getBackdropElForZone(
@@ -797,7 +799,44 @@ export function createComic2DScene(
     }, clearMs);
   }
 
+  function playShopUpgradeTransition(seal: string, facadeTitle: string) {
+    if (!transitionVeilEl || reducedMotion.matches) return;
+    if (transitionSealEl) transitionSealEl.textContent = seal;
+    if (transitionTitleEl) transitionTitleEl.textContent = `铺面焕新 · ${facadeTitle}`;
+    window.clearTimeout(transitionTimer);
+    transitionVeilEl.dataset.dir = 'dawn';
+    transitionVeilEl.classList.remove('playing');
+    void transitionVeilEl.offsetWidth;
+    transitionVeilEl.classList.add('playing');
+    transitionTimer = window.setTimeout(() => {
+      transitionVeilEl.classList.remove('playing');
+    }, 960);
+  }
+
+  function preloadShopLevelImages(level: number) {
+    if (level < 2 || level > 12 || preloadedShopLevels.has(level)) return;
+    preloadedShopLevels.add(level);
+    const dayImg = new Image();
+    dayImg.src = getShopSceneSrc(level as SystemLevelId, 'day');
+    const nightImg = new Image();
+    nightImg.src = getShopSceneSrc(level as SystemLevelId, 'night');
+  }
+
   function syncBackdropLayer(state: GameState, night: boolean) {
+    const sysLv = computeSystemLevel(state);
+    const daySrc = getShopSceneSrc(sysLv.level, 'day');
+    const nightSrc = getShopSceneSrc(sysLv.level, 'night');
+    if (sceneBgDayEl && sceneBgDayEl.getAttribute('src') !== daySrc) {
+      sceneBgDayEl.setAttribute('src', daySrc);
+    }
+    if (sceneBgNightEl && sceneBgNightEl.getAttribute('src') !== nightSrc) {
+      sceneBgNightEl.setAttribute('src', nightSrc);
+    }
+    scenePanel.dataset.shopLevel = String(sysLv.level);
+    if (sysLv.nextDef) {
+      preloadShopLevelImages(sysLv.nextDef.level);
+    }
+
     const inStreet = !night && state.phase === 'day' && state.dayTab === 'street';
     const inStreetBack =
       inStreet && state.day >= GAMEPLAY_UNLOCK_DAYS.backStreet && state.streetZone === 'back';
@@ -809,14 +848,22 @@ export function createComic2DScene(
           ? 'shop_night'
           : 'shop_day';
 
-    if (lastBackdropZone && lastBackdropZone !== nextZone) {
+    const zoneChanged = Boolean(lastBackdropZone && lastBackdropZone !== nextZone);
+    if (zoneChanged && lastBackdropZone) {
       playSceneTransition(lastBackdropZone, nextZone);
       const nextPreset = pickCameraPreset(state);
       const goal = CAMERA_PRESETS[nextPreset];
       cam.cx = goal.cx;
       cam.cy = goal.cy;
       cam.zoom = goal.zoom;
+    } else if (
+      lastShopLevel !== null &&
+      sysLv.level > lastShopLevel &&
+      (nextZone === 'shop_day' || nextZone === 'shop_night')
+    ) {
+      playShopUpgradeTransition(sysLv.seal, sysLv.facadeTitle);
     }
+    lastShopLevel = sysLv.level;
     lastBackdropZone = nextZone;
 
     sceneBgDayEl?.classList.toggle('active', nextZone === 'shop_day');
@@ -830,10 +877,11 @@ export function createComic2DScene(
     const inStreet = !night && state.phase === 'day' && state.dayTab === 'street';
     const guestVariant = inStreet ? null : resolveGuestVariant(state, night);
     const guestCharId = inStreet ? null : resolveGuestCharacterId(state, night);
-    const trapOrder = night ? getScheduledTrapOrder(state.day) : null;
-    const isTrapSelected = Boolean(
-      night && state.phase === 'board' && trapOrder && state.selectedNightOrderId === trapOrder.id
-    );
+    const selectedNight =
+      night && state.phase === 'board' && state.selectedNightOrderId
+        ? getNightOrderById(state.selectedNightOrderId)
+        : undefined;
+    const isTrapSelected = Boolean(selectedNight?.isTrap);
     const asset = getPortraitForCharacter(guestCharId, guestVariant, isTrapSelected ? 'trap' : undefined);
     if (!asset) {
       if (!stageHeroEl.hidden) {
@@ -1362,11 +1410,8 @@ export function createComic2DScene(
           const RESIDENT_CHAR_IDS = new Set(['liu_tailor', 'helper_xiaoshuan', 'paper_boy']);
           let activeCharId: string | null = null;
           if (nightNow && state.selectedNightOrderId) {
-            const trapOrder = getScheduledTrapOrder(state.day);
             const activeNight =
-              state.selectedNightOrderId === trapOrder.id
-                ? trapOrder
-                : getNightOrderById(state.selectedNightOrderId) ?? getScheduledNightOrder(state.day, state.h);
+              getNightOrderById(state.selectedNightOrderId) ?? getScheduledNightOrder(state.day, state.h);
             activeCharId = getCharacterForNightOrder(activeNight).id;
           } else if (!nightNow && state.phase === 'day' && state.dayTab === 'orders' && state.selectedOrderId) {
             const dayOrder = ORDER_BY_ID[state.selectedOrderId];

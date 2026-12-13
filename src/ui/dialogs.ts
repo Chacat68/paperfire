@@ -713,7 +713,11 @@ export function createDialogsController(
           if (s.empty) {
             meta.innerHTML = '<span class="slot-empty-txt">暂无存档记录</span>';
           } else {
-            const dayText = s.endless ? `无尽 D${s.day}` : `第 ${s.day}/${s.maxDay} 日`;
+            const dayText = s.endless
+              ? `无尽 D${s.day}`
+              : s.maxDay <= 5
+                ? `第 ${s.day}/${s.maxDay} 日`
+                : `第 ${s.day} 日`;
             const phaseText = phaseNames[s.phase] ?? s.phase;
             meta.innerHTML = `<span>${dayText} · ${phaseText}</span><span class="slot-nums">现 ${s.m} · 功德 ${s.pts}</span>`;
           }
@@ -987,14 +991,14 @@ export function createDialogsController(
         ? `断供警告（${state.starveStreak}/2）· 工时 −1`
         : `已耗 1 份 · 余 ${state.ration} 份`;
       const dawnPassives: string[] = [];
-      if (state.upgrades.includes('jade_censer')) dawnPassives.push('沉香炉：阴气−1 洁净+1');
+      if (state.upgrades.includes('jade_censer')) dawnPassives.push('沉香炉：阴气−2');
       if (state.upgrades.includes('cinnabar_inkstone')) dawnPassives.push('朱砂压契砚：阴气−1');
       const censerBonus = dawnPassives.length > 0 ? `（${dawnPassives.join(' · ')}）` : '';
 
       const items: Array<[string, string, boolean?]> = [
         ['昨夜结账', outcomeText, prevOutcome === 'failed' || prevOutcome === 'fled'],
         ['生存口粮', rationText, starved || state.ration === 0],
-        ['铺面阴气 / 洁净', `阴气 ${state.h} · 洁净 ${state.c}${censerBonus}`, state.h >= 12],
+        ['铺面阴气', `阴气 ${state.h}${censerBonus}`, state.h >= 12],
         ['当前资产', `现金 ${state.m} · 功德 ${state.pts} · 纸料 ${state.s}`, false]
       ];
       byId('dawn-tally').innerHTML = items
@@ -1082,16 +1086,40 @@ export function createDialogsController(
       const cyclePill = document.getElementById('system-cycle-pill');
       if (cyclePill) {
         cyclePill.textContent = state.endless
-          ? `无尽 D${state.day}`
-          : `第 ${state.day}/${state.maxDay} 日`;
+          ? `无尽 · 第 ${state.day} 日`
+          : state.maxDay <= 5
+            ? `第 ${state.day}/${state.maxDay} 日`
+            : `第 ${state.day} 日`;
       }
       const meritValEl = document.getElementById('system-merit-val');
       if (meritValEl) {
         meritValEl.textContent = String(state.pts);
       }
+      const moodEl = document.getElementById('system-mood-meter');
+      if (moodEl) {
+        const barPct = Math.max(6, Math.min(100, unlocks.recognitionRevealed ? recog.pct : 12));
+        const moodStateText = unlocks.recognitionRevealed
+          ? `${recog.stageLabel} ${recog.pct}%`
+          : recogLevel === 'danger'
+            ? '反噬逼近'
+            : state.h >= 8
+              ? '躁动'
+              : '平静';
+        const moodTitle = unlocks.recognitionRevealed
+          ? `阿契情绪与反噬监测（承认度 ${recog.pct}%）：${recog.glitchWhisper ?? recog.comment}`
+          : `阿契情绪监测（防系统反噬）：${recog.comment}`;
+        moodEl.innerHTML = `
+          <div class="shm-cell shm-recog${recogLevel === 'danger' ? ' danger' : ''}" title="${moodTitle}">
+            <div class="shm-row">
+              <b>${unlocks.recognitionRevealed ? '契灵反噬' : '情绪监测'}</b>
+              <strong>${moodStateText}</strong>
+            </div>
+            <i class="shm-bar" aria-hidden="true"><em style="width:${barPct}%"></em></i>
+          </div>
+        `;
+      }
       const hostMetaEl = document.getElementById('system-host-meta');
       if (hostMetaEl) {
-        const barPct = Math.max(6, Math.min(100, unlocks.recognitionRevealed ? recog.pct : 12));
         const onLevelTab = activeSystemTab === 'level';
         hostMetaEl.innerHTML = `
           <button type="button" class="shm-level-btn${onLevelTab ? ' open' : ''}${lv.isMax ? ' max' : ''}" id="sys-level-toggle" aria-pressed="${onLevelTab}" title="点击切换至阿契等阶">
@@ -1102,13 +1130,6 @@ export function createDialogsController(
             </div>
             <i class="shm-lv-bar" aria-hidden="true"><em style="width:${lv.progressPct}%"></em></i>
           </button>
-          <div class="shm-cell shm-recog${recogLevel === 'danger' ? ' danger' : ''}" title="${recog.comment}">
-            <div class="shm-row">
-              <b>${unlocks.recognitionRevealed ? '阿契承认度' : '冥契监测'}</b>
-              <strong>${unlocks.recognitionRevealed ? `${recog.pct}%` : '平静'}</strong>
-            </div>
-            <i class="shm-bar" aria-hidden="true"><em style="width:${barPct}%"></em></i>
-          </div>
         `;
       }
 
@@ -1172,6 +1193,7 @@ export function createDialogsController(
               <strong>${def.title}</strong>
               <i class="sld-state">${statusLabel}</i>
             </div>
+            <p class="sld-facade"><b>铺面 · ${def.facadeTitle}</b><span>${def.facadeNote}</span></p>
             <ul class="sld-unlocks">${def.unlocks.map((u) => `<li>${u}</li>`).join('')}</ul>
           </div>`;
         }).join('');

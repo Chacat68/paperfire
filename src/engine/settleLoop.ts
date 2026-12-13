@@ -4,17 +4,19 @@ import type { ActionOption, GameState } from '../data/types';
 import { getEndlessWave, isEndlessPeakDay } from './endless';
 import { dawn, retireEndlessRun } from './nightLoop';
 import { hasSkill, hasToken, note } from './state';
-import { syncAndClaimDailyQuests } from './systemEngine';
+import { computeSystemLevel, syncAndClaimDailyQuests } from './systemEngine';
 import { getWeatherEffect } from './weather';
 
 export function buildSettleShopMoves(state: GameState): ActionOption[] {
-  const isLast = !state.endless && state.day >= state.maxDay;
-  if (isLast) {
+  const sysLv = computeSystemLevel(state);
+  const isShortEnd = !state.endless && state.maxDay <= 5 && state.day >= state.maxDay;
+  const isMaxLvEnd = !state.endless && sysLv.isMax;
+  if (isShortEnd || isMaxLvEnd) {
     return [
       {
         id: 'dawn',
-        title: '合账，盘点这场生死经营',
-        detail: '进入终局评级与系统清算',
+        title: isMaxLvEnd ? '阿契满阶 · 启封终局' : '合账，盘点这场生死经营',
+        detail: isMaxLvEnd ? `已臻满级 Lv.${sysLv.level} 掌灯破界 · 查看最终结局` : '进入终局评级与系统清算',
         primary: true,
         presentation: 'control',
         run: () => dawn(state)
@@ -38,8 +40,7 @@ export function buildSettleShopMoves(state: GameState): ActionOption[] {
   const hasWardHeart = hasSkill(state, 'ward_heart');
   const hasWardBadge = hasToken(state, 'ward_badge');
   const weather = getWeatherEffect(state.day);
-  const cleanGain = 2 + (hasWardBadge ? 1 : 0) + weather.cleanShopBonusC;
-  const cleanYinDrop = hasWardHeart ? 2 : 1;
+  const cleanYinDrop = 2 + (hasWardHeart ? 1 : 0) + (hasWardBadge ? 1 : 0) + weather.cleanShopBonusYin;
   const uneasyReady = state.uneasy && state.uneasyCleanDays >= 1;
 
   const moves: ActionOption[] = [
@@ -47,10 +48,10 @@ export function buildSettleShopMoves(state: GameState): ActionOption[] {
       id: 'settle_clean_shop',
       title: hasWardHeart ? '扫灰焚香净铺 · 护心倍降' : '扫灰焚香净铺',
       detail: uneasyReady
-        ? `【消煞就绪】纸料 −1 · 洁净 +${cleanGain} · 阴气 −${cleanYinDrop} · 立即清除「不对劲」`
+        ? `【消煞就绪】纸料 −1 · 阴气 −${cleanYinDrop} · 立即清除「不对劲」`
         : state.uneasy
-          ? `纸料 −1 · 洁净 +${cleanGain} · 阴气 −${cleanYinDrop}（消煞进度 0/1：需先稳过一晚常规夜或城隍堂上香）`
-          : `纸料 −1 · 洁净 +${cleanGain}${hasWardBadge ? '(通行牌+1)' : ''}${weather.cleanShopBonusC ? `(天象+${weather.cleanShopBonusC})` : ''} · 阴气 −${cleanYinDrop}`,
+          ? `纸料 −1 · 阴气 −${cleanYinDrop}（消煞进度 0/1：需先稳过一晚常规夜或城隍堂上香）`
+          : `纸料 −1 · 阴气 −${cleanYinDrop}${hasWardBadge ? '(通行牌额外−1)' : ''}${weather.cleanShopBonusYin ? `(天象额外−${weather.cleanShopBonusYin})` : ''}`,
       presentation: 'card',
       card: {
         kind: 'shop_chore',
@@ -59,11 +60,10 @@ export function buildSettleShopMoves(state: GameState): ActionOption[] {
           ? '消煞进度 1/1 · 今晚可彻底驱散不对劲'
           : state.uneasy
             ? '消煞进度 0/1 · 需先稳夜或城隍堂上香'
-            : '扫尽香灰 · 压阴回净',
+            : '扫尽香灰 · 强效驱阴镇铺',
         icon: 'broom',
         stats: [
           { label: '纸料', value: '−1', tone: 'cost' },
-          { label: '洁净', value: `+${cleanGain}`, tone: 'gain' },
           { label: '阴气', value: `−${cleanYinDrop}`, tone: 'pts' }
         ],
         statusStamp: stampFor('settle_clean_shop') ?? (uneasyReady ? '可消煞' : undefined)
@@ -71,19 +71,18 @@ export function buildSettleShopMoves(state: GameState): ActionOption[] {
       reason: choreReason('settle_clean_shop', state.s < 1 ? '纸料不足' : ''),
       run: chooseChore('settle_clean_shop', () => {
         state.s -= 1;
-        state.c += cleanGain;
         state.h = Math.max(0, state.h - cleanYinDrop);
         if (state.uneasy && state.uneasyCleanDays >= 1) {
           state.uneasy = false;
           state.uneasyCleanDays = 0;
           note(
             state,
-            `收尾扫净香灰并走完洁净仪轨（洁净 +${cleanGain}，阴气 −${cleanYinDrop}），铺里那股「不对劲」终于散尽。`
+            `收尾扫净香灰并走完净铺仪轨（阴气 −${cleanYinDrop}），铺里那股「不对劲」终于散尽。`
           );
         } else {
           note(
             state,
-            `收尾扫净柜台香灰并焚香净铺：洁净 +${cleanGain}${hasWardBadge ? '（三号病房通行牌 +1）' : ''}，阴气 −${cleanYinDrop}。`
+            `收尾扫净柜台香灰并焚香净铺：阴气 −${cleanYinDrop}${hasWardBadge ? '（三号病房通行牌额外 −1）' : ''}。`
           );
         }
       })
@@ -91,23 +90,23 @@ export function buildSettleShopMoves(state: GameState): ActionOption[] {
     {
       id: 'settle_tidy_free',
       title: '收拾残纸守铺',
-      detail: '无消耗 · 洁净 +1 · 省料稳妥收尾',
+      detail: '无消耗 · 阴气 −1 · 省料稳妥收尾',
       presentation: 'card',
       card: {
         kind: 'shop_chore',
         tag: '稳妥收尾',
-        client: '归拢纸边 · 零消耗保底',
+        client: '归拢纸边 · 零消耗压阴',
         icon: 'lantern',
         stats: [
           { label: '消耗', value: '免费', tone: 'pts' },
-          { label: '洁净', value: '+1', tone: 'gain' }
+          { label: '阴气', value: '−1', tone: 'gain' }
         ],
         statusStamp: stampFor('settle_tidy_free')
       },
       reason: choreReason('settle_tidy_free', ''),
       run: chooseChore('settle_tidy_free', () => {
-        state.c += 1;
-        note(state, '把散落纸屑扫进竹筐、理齐柜台工具，静候天明（洁净 +1）。');
+        state.h = Math.max(0, state.h - 1);
+        note(state, '把散落纸屑扫进竹筐、理齐柜台工具，静候天明（阴气 −1）。');
       })
     }
   ];
@@ -240,7 +239,7 @@ export function buildSettleShopMoves(state: GameState): ActionOption[] {
   }
 
   // 高阴气或传闻时：预约明晚闭门歇铺
-  const nextDayTarget = state.endless ? state.day + 1 : Math.min(state.maxDay, state.day + 1);
+  const nextDayTarget = state.day + 1;
   const nextNightPreview = getScheduledNightOrder(nextDayTarget, state.h);
   if (!nextNightPreview.peak && (state.h >= 10 || state.rumor)) {
     moves.push({
@@ -286,10 +285,9 @@ export function buildSettleShopMoves(state: GameState): ActionOption[] {
   moves.push({
     id: 'dawn',
     title: canRetireEndless ? '续守下一旬 · 迎接天明' : '迎接明日天明',
-    detail: done ? '核验今日存活 · 结算口粮' : '请先在左侧选定 1 项铺务决策',
-    primary: done,
+    detail: done ? '铺务已定 · 核验口粮迎明日' : '铺务可选 · 也可直接进入明日',
+    primary: true,
     presentation: 'control',
-    reason: done ? '' : '先择一项铺务收尾决策',
     run: () => dawn(state)
   });
 

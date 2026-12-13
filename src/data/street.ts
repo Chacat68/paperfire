@@ -5,7 +5,7 @@ export interface StreetSupplyDef {
   costAp: number;
   costM: number;
   gainS: number;
-  gainC: number;
+  dropYin: number;
   detail: string;
 }
 
@@ -17,7 +17,7 @@ export const STREET_SUPPLIES: StreetSupplyDef[] = [
     costAp: 1,
     costM: 10,
     gainS: 4,
-    gainC: 0,
+    dropYin: 0,
     detail: '工时 −1 · 现金 −10 · 纸料 +4'
   },
   {
@@ -27,18 +27,18 @@ export const STREET_SUPPLIES: StreetSupplyDef[] = [
     costAp: 1,
     costM: 22,
     gainS: 10,
-    gainC: 0,
+    dropYin: 0,
     detail: '工时 −1 · 现金 −22 · 纸料 +10'
   },
   {
     id: 'supply_lin_clean',
     vendor: '林医生诊所',
-    title: '林医生的洁净料包',
+    title: '特配药香纸料包',
     costAp: 1,
     costM: 18,
     gainS: 3,
-    gainC: 1,
-    detail: '工时 −1 · 现金 −18 · 纸料 +3 · 洁净 +1'
+    dropYin: 1,
+    detail: '工时 −1 · 现金 −18 · 纸料 +3 · 阴气 −1'
   }
 ];
 
@@ -103,7 +103,6 @@ export interface StreetCausalEchoDef {
   delta: {
     m?: number;
     s?: number;
-    c?: number;
     h?: number;
     f?: number;
     ty?: number;
@@ -146,8 +145,8 @@ export const STREET_CAUSAL_ECHOES: StreetCausalEchoDef[] = [
     minDay: 7,
     requiredSuccessDay: 6,
     title: '茉莉压惊茶',
-    narrative: '茶馆老板娘神色复杂地多斟了一盏滚热茉莉茶：“昨夜北巷那声唢呐……全街就你铺子的红灯没抖。”（阴气 −2 · 洁净 +1）',
-    delta: { h: -2, c: 1 }
+    narrative: '茶馆老板娘神色复杂地多斟了一盏滚热茉莉茶：“昨夜北巷那声唢呐……全街就你铺子的红灯没抖。”（阴气 −2 · 人情 +1）',
+    delta: { h: -2, f: 1 }
   },
   {
     id: 'echo_d8_tailor',
@@ -155,8 +154,8 @@ export const STREET_CAUSAL_ECHOES: StreetCausalEchoDef[] = [
     minDay: 9,
     requiredSuccessDay: 8,
     title: '柳裁缝的半卷净宣',
-    narrative: '柳裁缝指尖掠过你手背，停顿半秒轻声问：“这双手裁起纸来，是不是一点不疼？”临走塞给你两卷上好净宣（纸料 +2 · 洁净 +1）。',
-    delta: { s: 2, c: 1 }
+    narrative: '柳裁缝指尖掠过你手背，停顿半秒轻声问：“这双手裁起纸来，是不是一点不疼？”临走塞给你两卷上好净宣（纸料 +2 · 阴气 −1）。',
+    delta: { s: 2, h: -1 }
   },
   {
     id: 'echo_d10_temple',
@@ -182,7 +181,15 @@ export const STREET_CAUSAL_ECHOES: StreetCausalEchoDef[] = [
     minDay: 14,
     requiredSuccessDay: 13,
     title: '后台半张朱砂戏单',
-    narrative: '古戏楼后巷石阶上压着半张《游园惊梦》朱砂旧戏单，折痕里封着一缕安神沉香（功德 +12 · 洁净 +2）。',
-    delta: { pts: 12, c: 2 }
+    narrative: '古戏楼后巷石阶上压着半张《游园惊梦》朱砂旧戏单，折痕里封着一缕安神沉香（功德 +12 · 阴气 −2）。',
+    delta: { pts: 12, h: -2 }
+  },
+  {
+    id: 'echo_d14_liu_thread',
+    spot: 'tailor',
+    minDay: 14,
+    title: '左腕十年压线红绳',
+    narrative: '柳裁缝抬起老铁剪，亲手剪下左腕那截陪了她十年的沈清晏朱砂红线，细细系在你铺门门闩上：“十年前我没留住老沈，明夜换这条线替你压门。”（阴气 −3 · 人情 +1）',
+    delta: { h: -3, f: 1 }
   }
 ];

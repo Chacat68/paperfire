@@ -9,7 +9,7 @@ export const NIGHT_TRAP_ORDERS: Record<string, NightOrderDef> = {
     id: 'trap_d1_niece',
     day: 1,
     client: '自称「陈婶娘家侄女」的夜客',
-    title: '巷口急单 · 替陈婶送白纸马',
+    title: '老槐树急单 · 夜送白纸马',
     boardTitle: '提着红灯的「陈婶侄女」',
     boardDesc: '门外站着一位披青布衣的妇人，声称陈婶在巷尾崴了脚，愿出双倍现钱请你急送一匹白纸马过去。',
     siteTitle: '',
@@ -52,7 +52,7 @@ export const NIGHT_TRAP_ORDERS: Record<string, NightOrderDef> = {
     id: 'trap_d2_clerk',
     day: 2,
     client: '自称「镇府夜班办事员」',
-    title: '加急合规单 · 补按镇府红印',
+    title: '后巷旧公所 · 补按镇府红印',
     boardTitle: '穿中山装的「夜班办事员」',
     boardDesc: '门外立着一名戴圆框眼镜的干部模样来客，称吴支书派他来补办净宅手续，酬金高达 88 现金。',
     siteTitle: '',
@@ -95,7 +95,7 @@ export const NIGHT_TRAP_ORDERS: Record<string, NightOrderDef> = {
     id: 'trap_d3_cameraman',
     day: 3,
     client: '自称「阿杰的摄影搭档」',
-    title: '夜拍急单 · 替阿杰送大红灯',
+    title: '后院夜拍 · 急送大红纸灯',
     boardTitle: '举着黑屏手机的「摄影搭档」',
     boardDesc: '一名连帽衫青年急切拍门，说阿杰在后院枯井边拍到爆款素材，出高价请你亲送一盏大灯过去。',
     siteTitle: '',
@@ -138,7 +138,7 @@ export const NIGHT_TRAP_ORDERS: Record<string, NightOrderDef> = {
     id: 'trap_d4_ferryman',
     day: 4,
     client: '浑身滴水的「渡口挑夫」',
-    title: '渡口重金单 · 江边亲烧引路船',
+    title: '渡口翻船 · 江边急烧引路船',
     boardTitle: '留着反向湿脚印的「渡口挑夫」',
     boardDesc: '一名披蓑衣、浑身滴水的汉子拍门，称江口翻船急求你带纸船随他去水边亲手焚化，重金 90 现金。',
     siteTitle: '',
@@ -181,7 +181,7 @@ export const NIGHT_TRAP_ORDERS: Record<string, NightOrderDef> = {
     id: 'trap_d5_messenger',
     day: 5,
     client: '自称「邻铺跑腿小伙」',
-    title: '同行救急单 · 荒祠代抬纸轿',
+    title: '荒祠救急 · 搭手代抬大纸轿',
     boardTitle: '颊沾胭脂的「邻铺小伙」',
     boardDesc: '门外站着一名自称隔壁红白铺伙计的少年，称邻铺失火急缺人手，愿出 105 现钱请你去荒祠搭手抬纸轿。',
     siteTitle: '',
@@ -224,7 +224,7 @@ export const NIGHT_TRAP_ORDERS: Record<string, NightOrderDef> = {
     id: 'trap_d6_matchmaker',
     day: 6,
     client: '戴朱砂花的「夜迎喜婆」',
-    title: '重金喜单 · 巷口替轿点喜烛',
+    title: '北巷花轿熄火 · 续点龙凤烛',
     boardTitle: '脚不沾地的「迎亲喜婆」',
     boardDesc: '一名鬓插朱砂绒花的喜婆笑盈盈立在门外，称迎亲花轿停在巷口熄了烛，愿出 145 现钱请你出门点烛。',
     siteTitle: '',
@@ -267,7 +267,7 @@ export const NIGHT_TRAP_ORDERS: Record<string, NightOrderDef> = {
     id: 'trap_d10_drummer',
     day: 10,
     client: '自称「庙会催场锣手」',
-    title: '庙会急修单 · 城隍庙后台修龙头',
+    title: '城隍庙后台 · 抢修游神龙头',
     boardTitle: '提着无声铜锣的「催场锣手」',
     boardDesc: '一名戴古戏面的高大锣手急拍铺门，称庙会龙头断须，愿出 160 重金请你立刻随他去庙后抢修。',
     siteTitle: '',
@@ -310,7 +310,7 @@ export const NIGHT_TRAP_ORDERS: Record<string, NightOrderDef> = {
     id: 'trap_d14_system_mimic',
     day: 14,
     client: '自称「系统提前接引使」',
-    title: '【特批捷径】免终审提前离镇单',
+    title: '镇口白雾 · 免审提前离镇单',
     boardTitle: '手持空白红笺的「接引使」',
     boardDesc: '一名长衫老者手持仿若系统界面的朱砂红笺立于门外，声称你的生存指标已提前达标，今夜即可领赏回家。',
     siteTitle: '',
@@ -353,7 +353,7 @@ export const NIGHT_TRAP_ORDERS: Record<string, NightOrderDef> = {
     id: 'trap_d7_stagehand',
     day: 7,
     client: '自称「戏班后台掌镜管事」',
-    title: '戏班重金单 · 空戏楼修补古镜台',
+    title: '戏楼后台 · 补绘古镜台',
     boardTitle: '提戏灯的「后台管事」',
     boardDesc: '一名穿旧绸褂的管事站在门外，称戏班今夜丢了压台铜镜，愿出 108 现钱请你携纸偶去戏楼后台对镜点睛。',
     siteTitle: '',
@@ -396,7 +396,7 @@ export const NIGHT_TRAP_ORDERS: Record<string, NightOrderDef> = {
     id: 'trap_d8_seamstress',
     day: 8,
     client: '自称「柳记裁缝铺小学徒」',
-    title: '街坊急求 · 暗巷替柳裁缝量纸衣',
+    title: '巷尾赶工 · 急量纸寿衣',
     boardTitle: '抱生锈铁剪的「裁缝学徒」',
     boardDesc: '一名低头抱剪的瘦小身影急叩木门，称柳裁缝在街尾赶工扎伤了手，愿出 112 现金请你拿铁剪出门帮量寿衣尺寸。',
     siteTitle: '',
@@ -417,7 +417,7 @@ export const NIGHT_TRAP_ORDERS: Record<string, NightOrderDef> = {
       },
       {
         speaker: '「柳记学徒」',
-        cue: '你明明记得白天柳记裁缝铺向来只柳裁缝一人守店，何曾有过学徒。',
+        cue: '你明明记得柳裁缝虽收过一名白天跑腿的圆脸小徒弟，却立过死规矩绝不准她入夜碰剪刀与阴裁活儿。',
         line: '「师父说了，事急从权，给你 112 块现钱外加一卷上好朱砂线，只要你肯亲自走一趟就行。」'
       },
       {
@@ -426,12 +426,12 @@ export const NIGHT_TRAP_ORDERS: Record<string, NightOrderDef> = {
         line: '「**快把柜台那把老铁剪抓在手里，迈出门槛跟我进巷尾暗屋**——剪刀借我量一量你脖子的寸数，一剪子就合身……」'
       }
     ],
-    trapClueHint: '【识破破绽】柳裁缝向来独身守铺从无学徒，她指节反弯、颈带缝线，还诱你抓着铁剪进暗巷「量脖子寸数」——分明是拼尸诱杀诡！',
+    trapClueHint: '【识破破绽】柳裁缝严禁小徒弟入夜碰阴裁与铁剪，眼前人却指节反弯、颈带黑缝线，还诱你抓着铁剪进暗巷「量脖子寸数」——分明是拼尸诱杀诡！',
     trapKillTitle: '暗巷裁衣屋 · 诱杀毙命',
     trapKillNarrative: '你刚提剪踏入巷尾暗屋，那「学徒」的头颅便顺着颈间黑线滚落在地。四面墙上挂满大小不一的纸衣，冰冷剪刃瞬间朝你合拢……',
-    trapExposeText: '你冷声戳穿柳记铺子根本没收过学徒，更绝不持剪出门！那「学徒」周身黑线寸寸崩断，散成一地碎布残纸（识破诱杀：功德 +6，阴气 −1）。',
+    trapExposeText: '你冷声戳穿柳裁缝绝不让学徒夜里碰铁剪、更绝不持剪出门！那「学徒」周身黑线寸寸崩断，散成一地碎布残纸（识破诱杀：功德 +6，阴气 −1）。',
     intelHintUnverified: '系统提示｜熟悉镇上街坊底细，便能一眼戳穿伪装熟人的破绽。',
-    intelHintVerified: '已核实｜柳记裁缝铺并无学徒，凡抱铁剪诱你出门量身者必是诱杀诡！',
+    intelHintVerified: '已核实｜柳裁缝严禁小徒弟夜里碰阴裁铁剪，凡抱生锈大剪诱你出门量身者必是诱杀诡！',
     steps: [],
     failNote: ''
   },
@@ -439,7 +439,7 @@ export const NIGHT_TRAP_ORDERS: Record<string, NightOrderDef> = {
     id: 'trap_d9_watchman',
     day: 9,
     client: '自称「庙会巡夜打更人」',
-    title: '庙会急差 · 沿街换挂白纸灯',
+    title: '三更改令 · 沿街换挂白灯',
     boardTitle: '敲空梆子的「巡夜更夫」',
     boardDesc: '一名戴破毡帽的更夫在门外敲梆，称庙会前夜须撤下红灯换挂白灯，愿出 118 现钱请你出门一起沿街换灯。',
     siteTitle: '',
@@ -482,7 +482,7 @@ export const NIGHT_TRAP_ORDERS: Record<string, NightOrderDef> = {
     id: 'trap_d11_sweeper',
     day: 11,
     client: '自称「庙会清街扫灰老翁」',
-    title: '庙后净街单 · 镇外共倒积灰',
+    title: '清街补贴 · 镇外共倒旧香灰',
     boardTitle: '拎漏底竹筐的「扫灰翁」',
     boardDesc: '一名佝偻老翁拎着竹筐停在门外，称庙会后镇里统一清灰补贴 122 现金，请你抱着香炉随他去镇外倒净旧灰。',
     siteTitle: '',
@@ -525,7 +525,7 @@ export const NIGHT_TRAP_ORDERS: Record<string, NightOrderDef> = {
     id: 'trap_d12_boatman',
     day: 12,
     client: '自称「老船工家的儿子」',
-    title: '江雾急送单 · 码头亲手放纸船',
+    title: '老码头雾困 · 急送压浪纸船',
     boardTitle: '满鞋淤泥的「船工之子」',
     boardDesc: '一名披油布蓑的青年急拍铺门，称白天买船的老船工在江口被雾困住，出 128 现金请你扛纸船随他下码头试水。',
     siteTitle: '',
@@ -568,7 +568,7 @@ export const NIGHT_TRAP_ORDERS: Record<string, NightOrderDef> = {
     id: 'trap_d13_usher',
     day: 13,
     client: '自称「古戏园引座茶房」',
-    title: '堂会重金单 · 街心戏台点客开锣',
+    title: '街心大堂会 · 戏台监场开锣',
     boardTitle: '端凉茶盘的「戏园茶房」',
     boardDesc: '一名搭白毛巾的茶房笑盈盈立于门外，称街心大堂会缺纸偶监场，愿出 155 现金请你出门数清台下看客人数再开锣。',
     siteTitle: '',
@@ -611,7 +611,7 @@ export const NIGHT_TRAP_ORDERS: Record<string, NightOrderDef> = {
     id: 'trap_d15_old_keeper',
     day: 15,
     client: '自称「上一任纸火铺老掌柜」',
-    title: '【密道逃生】烧账脱身 · 避开终审',
+    title: '后巷密道 · 烧账避审脱身',
     boardTitle: '满身焦纸灰的「上任老掌柜」',
     boardDesc: '一名佝偻长衫老人急拍木门，自称这间老铺前任穿越者，称终审大账必死无疑，愿带你烧掉账本从后巷密道逃离小镇。',
     siteTitle: '',
@@ -653,19 +653,20 @@ export const NIGHT_TRAP_ORDERS: Record<string, NightOrderDef> = {
 };
 
 export function getScheduledTrapOrder(day: number): NightOrderDef {
-  if (day === 1) return NIGHT_TRAP_ORDERS.trap_d1_niece;
-  if (day === 2) return NIGHT_TRAP_ORDERS.trap_d2_clerk;
-  if (day === 3) return NIGHT_TRAP_ORDERS.trap_d3_cameraman;
-  if (day === 4) return NIGHT_TRAP_ORDERS.trap_d4_ferryman;
-  if (day === 5) return NIGHT_TRAP_ORDERS.trap_d5_messenger;
-  if (day === 6) return NIGHT_TRAP_ORDERS.trap_d6_matchmaker;
-  if (day === 7) return NIGHT_TRAP_ORDERS.trap_d7_stagehand;
-  if (day === 8) return NIGHT_TRAP_ORDERS.trap_d8_seamstress;
-  if (day === 9) return NIGHT_TRAP_ORDERS.trap_d9_watchman;
-  if (day === 10) return NIGHT_TRAP_ORDERS.trap_d10_drummer;
-  if (day === 11) return NIGHT_TRAP_ORDERS.trap_d11_sweeper;
-  if (day === 12) return NIGHT_TRAP_ORDERS.trap_d12_boatman;
-  if (day === 13) return NIGHT_TRAP_ORDERS.trap_d13_usher;
-  if (day === 14) return NIGHT_TRAP_ORDERS.trap_d14_system_mimic;
+  const d = day > 15 ? ((day - 1) % 15) + 1 : Math.max(1, day);
+  if (d === 1) return NIGHT_TRAP_ORDERS.trap_d1_niece;
+  if (d === 2) return NIGHT_TRAP_ORDERS.trap_d2_clerk;
+  if (d === 3) return NIGHT_TRAP_ORDERS.trap_d3_cameraman;
+  if (d === 4) return NIGHT_TRAP_ORDERS.trap_d4_ferryman;
+  if (d === 5) return NIGHT_TRAP_ORDERS.trap_d5_messenger;
+  if (d === 6) return NIGHT_TRAP_ORDERS.trap_d6_matchmaker;
+  if (d === 7) return NIGHT_TRAP_ORDERS.trap_d7_stagehand;
+  if (d === 8) return NIGHT_TRAP_ORDERS.trap_d8_seamstress;
+  if (d === 9) return NIGHT_TRAP_ORDERS.trap_d9_watchman;
+  if (d === 10) return NIGHT_TRAP_ORDERS.trap_d10_drummer;
+  if (d === 11) return NIGHT_TRAP_ORDERS.trap_d11_sweeper;
+  if (d === 12) return NIGHT_TRAP_ORDERS.trap_d12_boatman;
+  if (d === 13) return NIGHT_TRAP_ORDERS.trap_d13_usher;
+  if (d === 14) return NIGHT_TRAP_ORDERS.trap_d14_system_mimic;
   return NIGHT_TRAP_ORDERS.trap_d15_old_keeper;
 }

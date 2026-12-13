@@ -280,7 +280,7 @@ export function createSystemPanelController(): SystemPanelController {
     const unlockedDiaryIds = state.diaryPageIds ?? [];
     const todayOrder = getScheduledNightOrder(state.day, state.h);
     const todayTrap = getScheduledTrapOrder(state.day);
-    const hasNextDay = state.endless || nextDay <= state.maxDay;
+    const hasNextDay = state.endless || state.maxDay > 5 || nextDay <= state.maxDay;
     const tomorrowOrder = hasNextDay ? getScheduledNightOrder(nextDay, state.h) : null;
     const tomorrowMeta = hasNextDay ? getDayMeta(nextDay) : null;
     const scanCost = getIntelScanCost(state);
@@ -385,7 +385,7 @@ export function createSystemPanelController(): SystemPanelController {
 
       const forecastDisabledReason = !unlocks.canForecastNext
         ? `需 Lv.${SYSTEM_UNLOCK_LEVELS.forecastNext}`
-        : !state.endless && state.day >= state.maxDay
+        : !state.endless && state.maxDay <= 5 && state.day >= state.maxDay
           ? '已至终局日'
           : forecastedTomorrow
             ? '天机已演'
@@ -518,7 +518,7 @@ export function createSystemPanelController(): SystemPanelController {
               <span class="brc-trigram" aria-hidden="true">☵</span>
               <div class="brc-title-wrap">
                 <strong>起卦 · 照今夜破绽</strong>
-                <span class="brc-cost">${scanCost} 功德${hasEcho ? ' · 洁净+1' : ''}</span>
+                <span class="brc-cost">${scanCost} 功德${hasEcho ? ' · 阴气−1' : ''}</span>
               </div>
               <button type="button" class="bagua-cast-btn" data-action="intel_scan_trap" data-card-title="起卦照破绽" ${scanDisabledReason ? 'disabled' : ''}>
                 ${coinBtnIcon}

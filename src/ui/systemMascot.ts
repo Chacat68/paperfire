@@ -1,6 +1,5 @@
 import type { GameState } from '../data/types';
-import { resolveAqiPersonality } from '../data/immersion';
-import { computeRecognitionState, getSystemProgressUnlocks, isNightPhase } from '../engine';
+import { computeRecognitionState, getSystemProgressUnlocks, isNightPhase, resolveAqiPersonality } from '../engine';
 
 export type MascotMood = 'calm' | 'happy' | 'alert' | 'eerie' | 'night';
 

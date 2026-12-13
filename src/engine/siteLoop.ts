@@ -7,13 +7,11 @@ export function buildSiteMoves(state: GameState): ActionOption[] {
   const has = (step: string) => state.steps.includes(step);
   const boltBonus = state.upgrades.includes('iron_bolt') ? 1 : 0;
   const hasCraftMaster = hasSkill(state, 'craft_master');
-  const hasSightEye = hasSkill(state, 'sight_eye');
   const hasWardFlame = hasSkill(state, 'ward_flame');
   const hasWardHeart = hasSkill(state, 'ward_heart');
   const hasWardDecree = hasSkill(state, 'ward_decree');
   const hasWardSeal = hasSkill(state, 'ward_seal');
   const ritePaperCost = hasCraftMaster ? 0 : 1;
-  const needClean = (base: number) => Math.max(1, base - (hasSightEye ? 1 : 0));
   const usedSkill = (key: string) => Boolean(state.skillUsesTonight?.includes(key));
   const markSkillUsed = (key: string) => {
     state.skillUsesTonight ??= [];
@@ -100,7 +98,6 @@ export function buildSiteMoves(state: GameState): ActionOption[] {
       )
     ];
   } else if (order.id === 'n3_third_lamp') {
-    const reqC = needClean(4);
     const seatReason = () => {
       if (has('seated')) return '纸人已经安座';
       if (!has('lamp')) return '先稳住第三盏灯';
@@ -110,10 +107,9 @@ export function buildSiteMoves(state: GameState): ActionOption[] {
       siteAction(
         'use-strip',
         '用窄纸带封灯并安座',
-        '窄纸带 ×1 · 洁净 −1 · 局面 −2',
+        '窄纸带 ×1 · 局面 −2',
         () => {
           state.items.strip -= 1;
-          state.c -= 1;
           state.steps.push('lamp');
           recordStep('seated', '窄纸带锁住了开关，红袍纸人也顺势坐稳回凳。', 2);
         },
@@ -121,9 +117,7 @@ export function buildSiteMoves(state: GameState): ActionOption[] {
           ? '白天找柳裁缝打听后可备窄纸带'
           : state.turns !== order.turns
             ? '须用于第一手'
-            : state.c < reqC
-              ? `洁净至少需要 ${reqC}`
-              : ''
+            : ''
       ),
       siteAction(
         'guard',
@@ -135,12 +129,12 @@ export function buildSiteMoves(state: GameState): ActionOption[] {
       siteAction(
         'seat',
         '正统安座',
-        '洁净 −1 · 局面 −2',
+        `${ritePaperCost ? '纸料 −1 · ' : '鬼斧免料 · '}局面 −2`,
         () => {
-          state.c -= 1;
+          state.s -= ritePaperCost;
           recordStep('seated', '照正统手法压纸安座，纸人垂下了眼帘。', 2);
         },
-        seatReason() || (state.c < reqC ? `洁净至少需要 ${reqC}` : '')
+        seatReason() || (state.s < ritePaperCost ? '缺纸料' : '')
       ),
       siteAction(
         'improvise',
@@ -165,17 +159,15 @@ export function buildSiteMoves(state: GameState): ActionOption[] {
       )
     ];
   } else if (order.id === 'n4_cross_alley') {
-    const reqC = needClean(2);
     moves = [
       siteAction(
         'incense',
         '按旧例点定神香',
-        '洁净 −1 · 局面 −2',
+        '零消耗 · 局面 −2',
         () => {
-          state.c -= 1;
           recordStep('incense', '三支定神香立稳，门槛黑水不再往前漫。', 2);
         },
-        has('incense') ? '定神香已点' : state.c < reqC ? `洁净至少需要 ${reqC}` : ''
+        has('incense') ? '定神香已点' : ''
       ),
       siteAction(
         'escort',
@@ -197,19 +189,16 @@ export function buildSiteMoves(state: GameState): ActionOption[] {
       siteAction(
         'ward-door',
         '贴镇门敕令（不应答）',
-        `${ritePaperCost ? '纸料 −1 · ' : '鬼斧免料 · '}洁净 −1 · 局面 −${2 + boltBonus}`,
+        `${ritePaperCost ? '纸料 −1 · ' : '鬼斧免料 · '}局面 −${2 + boltBonus}`,
         () => {
           state.s -= ritePaperCost;
-          state.c -= 1;
           recordStep('ward_door', '你一声未吭，把镇门敕令拍死在门缝上。', 2 + boltBonus);
         },
         has('ward_door')
           ? '镇门敕令已贴'
           : state.s < ritePaperCost
             ? '缺纸料'
-            : state.c < 1
-              ? '洁净不足'
-              : ''
+            : ''
       ),
       siteAction(
         'seal',
@@ -220,16 +209,17 @@ export function buildSiteMoves(state: GameState): ActionOption[] {
       )
     ];
   } else if (order.id === 'n5_old_account' || order.id === 'n15_final_ledger') {
-    const reqC = needClean(2);
+    const isFinale = order.id === 'n15_final_ledger';
+    const hasAllDiaries = isFinale && (state.diaryPageIds?.length ?? 0) >= 5;
     moves = [
       siteAction(
         'audit-ledger',
-        order.id === 'n15_final_ledger' ? '呈交十五日阴阳总账' : '摊开五日夜账对簿',
+        isFinale ? '呈交十五日阴阳总账' : '摊开五日夜账对簿',
         '局面 −2 · 如实核对',
         () =>
           recordStep(
             'audit_ledger',
-            order.id === 'n15_final_ledger'
+            isFinale
               ? '你把十五日活人与诡异两本账一齐摊开，纸马童微微颔首。'
               : '你把五天来的阴阳两页摊在灯下，阴差点头认账。',
             2
@@ -239,40 +229,64 @@ export function buildSiteMoves(state: GameState): ActionOption[] {
       siteAction(
         'calm-flame',
         '定住柜台平安烛火',
-        '洁净 −1 · 局面 −2',
+        '零消耗 · 局面 −2',
         () => {
-          state.c -= 1;
           recordStep('calm_flame', '蜡芯剪齐，柜台平安蜡烛与檐下「纸」「火」双红灯一齐稳亮。', 2);
         },
         has('calm_flame')
           ? '烛火已稳'
           : !has('audit_ledger')
             ? '先摊账对簿'
-            : state.c < reqC
-              ? `洁净至少需要 ${reqC}`
-              : ''
+            : ''
       ),
+      ...(hasAllDiaries
+        ? [
+            {
+              ...siteAction(
+                'burn-five-diaries',
+                '终局破契 · 焚五页绝笔残笺',
+                '零消耗 · 局面 −3 · 阴气 −2（唤出沈清晏残魂直面阿契）',
+                () => {
+                  state.h = Math.max(0, state.h - 2);
+                  recordStep(
+                    'burned_diaries',
+                    '你摊开五篇沈清晏绝笔投入平安烛火！梁上契灵阿契冷笑骤凝：「区区人心也敢焚祖契？」火光中柜角红袍纸人悄然起身，替你挡下最后一道梁木反噬（局面 −3，阴气 −2）！',
+                    3
+                  );
+                },
+                has('burned_diaries') ? '五页绝笔已燃作破契真火' : ''
+              ),
+              primary: !has('burned_diaries'),
+              skill: true
+            }
+          ]
+        : []),
       siteAction(
         'deliver',
-        order.id === 'n15_final_ledger' ? '落朱砂总印通关' : '盖章结清五日旧账',
+        isFinale
+          ? has('burned_diaries') || hasAllDiaries
+            ? '以人心破契 · 落印化人通关'
+            : '落朱砂总印通关'
+          : '盖章结清五日旧账',
         '完成交付',
         () =>
           recordStep(
             'done',
-            order.id === 'n15_final_ledger'
-              ? '朱砂总印落下，初始系统弹出「十五日考核通过」金红篆文！'
+            isFinale
+              ? has('burned_diaries') || hasAllDiaries
+                ? '朱砂总印落在灰烬与香火之上，百年死契应声崩裂！柜角红袍纸人深深一揖化作青烟，你听见左胸口响起第一声清晰有力的心跳！'
+                : '朱砂总印落下，阿契面板弹出「十五日考核通过」金红篆文！'
               : '朱砂印落定，旧账阴差收单告辞。'
           ),
         finishReason('calm_flame', '先定住灯火')
       )
     ];
   } else if (order.id === 'n6_peak_bride') {
-    const reqC = needClean(3);
     moves = [
       siteAction(
         'peak-veil-ward',
         '挂朱砂红帐隔目（避讳奇策）',
-        `${ritePaperCost ? '纸料 −1 · ' : '鬼斧免料 · '}局面 −2 · 阴气 −1（不耗洁净）`,
+        `${ritePaperCost ? '纸料 −1 · ' : '鬼斧免料 · '}局面 −2 · 阴气 −1`,
         () => {
           state.s -= ritePaperCost;
           state.h = Math.max(0, state.h - 1);
@@ -283,24 +297,21 @@ export function buildSiteMoves(state: GameState): ActionOption[] {
       siteAction(
         'rite-orthodox',
         '垂目敬香 · 献素纸花轿',
-        `${ritePaperCost ? '纸料 −1 · ' : '鬼斧免料 · '}洁净 −1 · 局面 −3（不视盖头）`,
+        `${ritePaperCost ? '纸料 −1 · ' : '鬼斧免料 · '}局面 −3（不视盖头）`,
         () => {
           state.s -= ritePaperCost;
-          state.c -= 1;
           recordStep('rite_main', '你全程垂目不视红盖头，焚三炷安魂香将素纸花轿隔台献出。', 3);
         },
         has('rite_main')
           ? '已完成「垂目敬香献轿」'
           : state.s < ritePaperCost
             ? '缺纸料'
-            : state.c < reqC
-              ? `正统仪轨需洁净 ≥ ${reqC}`
-              : ''
+            : ''
       ),
       siteAction(
         'rite-improvise',
         '低头急糊替轿（歪办）',
-        hasWardHeart ? '局面 −1 · 纸火护心免增阴气' : '局面 −1 · 阴气 +1（低洁净兜底）',
+        hasWardHeart ? '局面 −1 · 纸火护心免增阴气' : '局面 −1 · 阴气 +1（缺料兜底）',
         () => {
           if (!hasWardHeart) state.h += 1;
           recordStep('rite_main', '勉强低头糊出一顶素替轿递出，门外无声唢呐愈发刺耳。', 1);
@@ -316,28 +327,24 @@ export function buildSiteMoves(state: GameState): ActionOption[] {
       )
     ];
   } else if (order.id === 'n10_temple_fair_peak') {
-    const reqLampC = needClean(2);
-    const reqC = needClean(3);
     moves = [
       siteAction(
         'peak-trim-lamps',
         '挑亮平安烛与双红灯',
-        '洁净 −1 · 局面 −2（护火抗神威，后续正统仪轨免阴气反噬）',
+        '零消耗 · 局面 −2（护火抗神威，后续正统仪轨额外阴气 −1）',
         () => {
-          state.c -= 1;
           recordStep('lamps_lit', '你稳手挑亮柜台平安蜡烛与门楣「纸」「火」双灯，火舌一涨，硬生生顶住门外百戏神威。', 2);
         },
-        has('lamps_lit') ? '平安烛与双红灯已稳亮' : state.c < reqLampC ? `洁净至少需要 ${reqLampC}` : ''
+        has('lamps_lit') ? '平安烛与双红灯已稳亮' : ''
       ),
       siteAction(
         'rite-orthodox',
         '焚高香 · 献三牲纸扎',
         has('lamps_lit')
-          ? `${ritePaperCost ? '纸料 −1 · ' : '鬼斧免料 · '}洁净 −1 · 局面 −3 · 护灯加成阴气 −1`
-          : `${ritePaperCost ? '纸料 −1 · ' : '鬼斧免料 · '}洁净 −1 · 局面 −3（不呼神讳）`,
+          ? `${ritePaperCost ? '纸料 −1 · ' : '鬼斧免料 · '}局面 −3 · 护灯加成阴气 −1`
+          : `${ritePaperCost ? '纸料 −1 · ' : '鬼斧免料 · '}局面 −3（不呼神讳）`,
         () => {
           state.s -= ritePaperCost;
-          state.c -= 1;
           if (has('lamps_lit')) state.h = Math.max(0, state.h - 1);
           recordStep(
             'rite_main',
@@ -351,14 +358,12 @@ export function buildSiteMoves(state: GameState): ActionOption[] {
           ? '已完成「亮灯献三牲纸扎」'
           : state.s < ritePaperCost
             ? '缺纸料'
-            : state.c < reqC
-              ? `正统仪轨需洁净 ≥ ${reqC}`
-              : ''
+            : ''
       ),
       siteAction(
         'rite-improvise',
         '急摆素纸牲（歪办）',
-        hasWardHeart ? '局面 −1 · 纸火护心免增阴气' : '局面 −1 · 阴气 +1（低洁净兜底）',
+        hasWardHeart ? '局面 −1 · 纸火护心免增阴气' : '局面 −1 · 阴气 +1（缺料兜底）',
         () => {
           if (!hasWardHeart) state.h += 1;
           recordStep('rite_main', '仓促摆出素纸牲顶数，门外鼓点沉了一拍，屋里阴气加重。', 1);
@@ -374,7 +379,6 @@ export function buildSiteMoves(state: GameState): ActionOption[] {
       )
     ];
   } else if (order.id === 'n13_peak_empty_chair') {
-    const reqC = needClean(3);
     moves = [
       siteAction(
         'peak-avert-chair',
@@ -386,24 +390,21 @@ export function buildSiteMoves(state: GameState): ActionOption[] {
       siteAction(
         'rite-orthodox',
         '目不斜视 · 摆三折纸戏偶',
-        `${ritePaperCost ? '纸料 −1 · ' : '鬼斧免料 · '}洁净 −1 · 局面 −3`,
+        `${ritePaperCost ? '纸料 −1 · ' : '鬼斧免料 · '}局面 −3`,
         () => {
           state.s -= ritePaperCost;
-          state.c -= 1;
           recordStep('rite_main', '你目不斜视把生旦净丑三折纸戏偶依次摆在灯前，水袖戏腔顿时柔和下来。', 3);
         },
         has('rite_main')
           ? '已完成「献三折纸戏偶」'
           : state.s < ritePaperCost
             ? '缺纸料'
-            : state.c < reqC
-              ? `正统仪轨需洁净 ≥ ${reqC}`
-              : ''
+            : ''
       ),
       siteAction(
         'rite-improvise',
         '匆忙摆替偶（歪办）',
-        hasWardHeart ? '局面 −1 · 纸火护心免增阴气' : '局面 −1 · 阴气 +1（低洁净兜底）',
+        hasWardHeart ? '局面 −1 · 纸火护心免增阴气' : '局面 −1 · 阴气 +1（缺料兜底）',
         () => {
           if (!hasWardHeart) state.h += 1;
           recordStep('rite_main', '手忙脚乱摆上素纸替偶凑完堂会，空椅边阴风顿起。', 1);
@@ -419,10 +420,9 @@ export function buildSiteMoves(state: GameState): ActionOption[] {
       )
     ];
   } else {
-    // D7–D14 常规诡异履约 + 6 位「异闻奇客」专属破局招式（正统/歪办分流）
+    // D7–D14 常规诡异履约 + 7 位「异闻奇客」专属破局招式（正统/歪办分流）
     const mainStep = order.steps[0];
     const doneStep = order.steps[order.steps.length - 1];
-    const reqC = needClean(order.peak ? 3 : 2);
     const viralSpecialMove: ActionOption | null = (() => {
       if (order.id === 'n_vir_courier') {
         return siteAction(
@@ -440,10 +440,10 @@ export function buildSiteMoves(state: GameState): ActionOption[] {
         return siteAction(
           'vir-refuse-pill',
           '奇策 · 拒吞白药隔台验单',
-          '零消耗 · 局面 −2 · 洁净 +1（推回试吃药片，立破三号病房威压）',
+          '零消耗 · 局面 −2 · 阴气 −1（推回试吃药片，立破三号病房威压）',
           () => {
-            state.c += 1;
-            recordStep('vir_tactic', '你用纸镊把白药片原封推回柜外，笑面诡医眯眼赞了声「警觉」，收起手术刀（局面 −2，洁净 +1）。', 2);
+            state.h = Math.max(0, state.h - 1);
+            recordStep('vir_tactic', '你用纸镊把白药片原封推回柜外，笑面诡医眯眼赞了声「警觉」，收起手术刀（局面 −2，阴气 −1）。', 2);
           },
           has('vir_tactic') ? '已拒药立规' : ''
         );
@@ -520,24 +520,21 @@ export function buildSiteMoves(state: GameState): ActionOption[] {
       siteAction(
         'rite-orthodox',
         `正统仪轨 · ${mainStep.label}`,
-        `${ritePaperCost ? '纸料 −1 · ' : '鬼斧免料 · '}洁净 −1 · 局面 −${order.peak ? 3 : 2}`,
+        `${ritePaperCost ? '纸料 −1 · ' : '鬼斧免料 · '}局面 −${order.peak ? 3 : 2}`,
         () => {
           state.s -= ritePaperCost;
-          state.c -= 1;
           recordStep('rite_main', `你严守「${order.taboo}」，以正统仪轨办妥「${mainStep.label}」。`, order.peak ? 3 : 2);
         },
         has('rite_main')
           ? `已完成「${mainStep.label}」`
           : state.s < ritePaperCost
             ? '缺纸料'
-            : state.c < reqC
-              ? `正统仪轨需洁净 ≥ ${reqC}`
-              : ''
+            : ''
       ),
       siteAction(
         'rite-improvise',
         `应急歪办 · ${mainStep.label}`,
-        hasWardHeart ? '局面 −1 · 纸火护心免增阴气' : '局面 −1 · 阴气 +1（洁净不足时兜底）',
+        hasWardHeart ? '局面 −1 · 纸火护心免增阴气' : '局面 −1 · 阴气 +1（缺料兜底）',
         () => {
           if (!hasWardHeart) state.h += 1;
           recordStep('rite_main', `勉强以歪办糊弄完「${mainStep.label}」，屋里阴气沉了一截。`, 1);
@@ -554,17 +551,17 @@ export function buildSiteMoves(state: GameState): ActionOption[] {
     ];
   }
 
-  // 主动技能 1：初阶 · 借火定神（每夜限 1 次，零消耗，局面 -2 · 洁净 +1）
+  // 主动技能 1：初阶 · 借火定神（每夜限 1 次，零消耗，局面 -2 · 阴气 -1）
   if (hasWardFlame) {
     const flameAction = siteAction(
       'skill-ward-flame',
       '技 · 借灯定神',
-      '零消耗 · 每夜 1 次 · 局面 −2 · 洁净 +1',
+      '零消耗 · 每夜 1 次 · 局面 −2 · 阴气 −1',
       () => {
         markSkillUsed('ward_flame');
-        state.c += 1;
+        state.h = Math.max(0, state.h - 1);
         lowerThreat(2);
-        note(state, '【借火定神】你抬手引柜台平安蜡烛与檐下「纸」「火」双灯阳火定神，诡影气焰立退两分（局面 −2，洁净 +1）！');
+        note(state, '【借火定神】你抬手引柜台平安蜡烛与檐下「纸」「火」双灯阳火定神，诡影气焰立退两分（局面 −2，阴气 −1）！');
       },
       usedSkill('ward_flame') ? '今夜已施展过「借灯定神」' : state.threat <= 0 ? '局面已稳' : ''
     );
@@ -572,53 +569,65 @@ export function buildSiteMoves(state: GameState): ActionOption[] {
     moves.push(flameAction);
   }
 
-  // 主动技能 2：宗师 · 阴阳敕令（每夜限 1 次，零消耗，直接推进当前核心前置步骤 + 局面 -3）
+  // 主动技能 2：宗师 · 阴阳敕令（每夜限 1 次，耗纸料 1；常规夜直推核心步骤且局面 -3，顶格夜煞威护体仅压局 -3 仍须亲行正仪）
   if (hasWardDecree) {
     const pendingStep = order.steps.find((st) => st.key !== 'done' && !has(st.key));
+    const canSkipStep = Boolean(pendingStep && !order.peak);
     const decreeAction = siteAction(
       'skill-ward-decree',
       '技 · 阴阳敕令',
-      pendingStep
-        ? `零消耗 · 每夜 1 次 · 直推「${pendingStep.label}」且局面 −3`
-        : '零消耗 · 每夜 1 次 · 局面 −3（全步骤已备）',
+      canSkipStep
+        ? `纸料 −1 · 每夜 1 次 · 直推「${pendingStep!.label}」且局面 −3`
+        : order.peak
+          ? '纸料 −1 · 每夜 1 次 · 局面 −3（顶格须亲行核心仪轨）'
+          : '纸料 −1 · 每夜 1 次 · 局面 −3（全步骤已备）',
       () => {
         markSkillUsed('ward_decree');
-        if (pendingStep) {
+        state.s = Math.max(0, state.s - 1);
+        if (canSkipStep && pendingStep) {
           state.steps.push(pendingStep.key);
         }
         lowerThreat(3);
         note(
           state,
-          `【阴阳敕令】朱砂总敕凌空一压，${pendingStep ? `直接稳妥办妥「${pendingStep.label}」并` : ''}镇灭三分煞气（局面 −3）！`
+          canSkipStep && pendingStep
+            ? `【阴阳敕令】耗纸料 1 请出朱砂总敕，稳妥办妥「${pendingStep.label}」并镇灭三分煞气（局面 −3）！`
+            : `【阴阳敕令】耗纸料 1 请出朱砂总敕凌空一压，镇灭三分煞气（局面 −3${order.peak ? '；顶格大煞仍须亲行正统仪轨' : ''}）！`
         );
       },
       usedSkill('ward_decree')
         ? '今夜已施展过「阴阳敕令」'
-        : !pendingStep && state.threat <= 0
-          ? '局面与步骤均已稳妥'
-          : ''
+        : state.s < 1
+          ? '纸料至少需要 1'
+          : !canSkipStep && state.threat <= 0
+            ? '局面与步骤均已稳妥'
+            : ''
     );
     decreeAction.skill = true;
     moves.push(decreeAction);
   }
 
-  // 主动技能 3：秘传 · 双灯封界（每夜限 1 次，零消耗，局面 -3、阴气 -1、洁净 +2）
+  // 主动技能 3：秘传 · 双灯封界（每夜限 1 次，耗纸料 1 燃界，局面 -3、阴气 -2）
   if (hasWardSeal) {
     const sealAction = siteAction(
       'skill-ward-seal',
       '秘 · 双灯封界',
-      '零消耗 · 每夜 1 次 · 局面 −3 · 阴气 −1 · 洁净 +2',
+      '纸料 −1 · 每夜 1 次 · 局面 −3 · 阴气 −2',
       () => {
         markSkillUsed('ward_seal');
+        state.s = Math.max(0, state.s - 1);
         lowerThreat(3);
-        state.h = Math.max(0, state.h - 1);
-        state.c += 2;
+        state.h = Math.max(0, state.h - 2);
         note(
           state,
-          '【双灯封界】门楣「纸」「火」双灯齐焰成界，门外阴煞寸步难进（局面 −3，阴气 −1，洁净 +2）！'
+          '【双灯封界】耗净纸 1 引燃门楣「纸」「火」双灯结界，门外阴煞寸步难进（局面 −3，阴气 −2）！'
         );
       },
-      usedSkill('ward_seal') ? '今夜已施展过「双灯封界」' : ''
+      usedSkill('ward_seal')
+        ? '今夜已施展过「双灯封界」'
+        : state.s < 1
+          ? '缺纸料'
+          : ''
     );
     sealAction.skill = true;
     moves.push(sealAction);

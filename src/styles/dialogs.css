@@ -1026,6 +1026,18 @@ dialog::backdrop{background:rgba(7,6,7,.76);backdrop-filter:blur(3px)}
 }
 .sld-card.unlocked .sld-state{color:#b7dfb7}
 .sld-card.current .sld-state{color:#ffd2b0}
+.sld-facade{
+  margin:4px 0 6px;padding:5px 7px;
+  display:flex;flex-direction:column;gap:2px;
+  background:rgba(234,178,111,.07);
+  border-left:2px solid rgba(234,178,111,.55);
+}
+.sld-facade b{
+  font:700 .72rem var(--serif);color:#f3d29b;letter-spacing:.03em;
+}
+.sld-facade span{
+  font-size:.69rem;line-height:1.38;color:rgba(223,208,182,.82);
+}
 .sld-unlocks{
   list-style:none;margin:0;padding:0;
   display:flex;flex-direction:column;gap:4px;
@@ -2077,7 +2089,7 @@ body.ending-active #guide-ribbon{
 .es-token-empty{font-size:.74rem;color:var(--muted)}
 
 .es-collection{
-  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;
 }
 .es-col-item{
   padding:6px 4px;text-align:center;

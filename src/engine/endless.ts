@@ -29,8 +29,8 @@ export const ENDLESS_EDICTS: Record<EndlessEdictId, EndlessEdictDef> = {
   damp_paper: {
     id: 'damp_paper',
     name: '纸贵潮湿',
-    shortTag: '进货+5现·天明净−1',
-    detail: '本旬前街正规进货价格 +5 现金，且每日天明受潮洁净额外 −1。'
+    shortTag: '进货+5现·天明阴+1',
+    detail: '本旬前街正规进货价格 +5 现金，且每日天明受潮阴气额外 +1。'
   },
   hungry_yin: {
     id: 'hungry_yin',

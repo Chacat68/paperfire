@@ -31,6 +31,8 @@ interface EndingPresentationMeta {
 
 const MAIN_ENDINGS: Array<{ id: EndingId; seal: string; name: string }> = [
   { id: 'true_ending', seal: '真', name: '阴阳两安' },
+  { id: 'street_patron', seal: '烟', name: '老街灯火' },
+  { id: 'folklore_warden', seal: '诡', name: '百诡共契' },
   { id: 'steady_foot', seal: '镇', name: '永安镇魂' },
   { id: 'barely_open', seal: '破', name: '焚铺游方' },
   { id: 'debt_left', seal: '冥', name: '冥墟易主' }
@@ -54,43 +56,65 @@ function buildPresentationMeta(kind: EpilogueKind, state: GameState): EndingPres
   if (kind === 'true_ending') {
     return {
       seal: '真',
-      badge: '真结局 · 01 / 04',
+      badge: '真结局 · 01 / 06',
       title: '阴阳两安 · 纸火长明',
       subtitle: '五页焚断百年契，血肉活人掌双灯',
       story:
-        '你摊开前任老板留下的五篇日记残页，以活人街坊的真心信赖与满街亡魂的善缘香火冲破了「镇魂契约残灵」的死局。柜角红袍纸人微笑躬身、化作一缕青烟散入晨风，脑海中的系统承认度轰然归零——从此你不再是替身纸偶，而是真正以活人之身立于阴阳缝口的永安掌柜。',
+        '纸火契灵满阶之刻，你摊开前任老板留下的五篇日记残页，以活人街坊的真心信赖与满街亡魂的善缘香火冲破了「镇魂契约残灵」的死局。柜角红袍纸人微笑躬身、化作一缕青烟散入晨风，脑海中的系统承认度轰然归零——从此你不再是替身纸偶，而是真正以活人之身立于阴阳缝口的永安掌柜。',
       theme: 'dawn'
+    };
+  }
+  if (kind === 'street_patron') {
+    const echoCount = state.triggeredEchoIds?.length ?? 0;
+    return {
+      seal: '烟',
+      badge: '烟火结局 · 02 / 06',
+      title: '老街灯火 · 众望成锚',
+      subtitle: '满街情义胜符敕，红灯不灭护烟火',
+      story: `历时 ${state.day} 日晋至系统满阶，你与老街街坊结下的 ${echoCount} 段温热回响凝作不灭阳火。陈婶、林医生、柳裁缝、老船工与小栓守在双红灯外替你挡回冷雾——人间情义成了最牢不可破的锚点，永安纸扎铺从此长驻烟火人间。`,
+      theme: 'dawn'
+    };
+  }
+  if (kind === 'folklore_warden') {
+    const trapsCount = (state.visitRecords ?? []).filter((r) => r.result === 'trap_exposed').length;
+    return {
+      seal: '诡',
+      badge: '异闻结局 · 03 / 06',
+      title: '百诡共契 · 掌灯执规',
+      subtitle: '奇客信物齐鸣夜，十里阴市共尊灯',
+      story: `你收存了 ${state.tokens.length} 件异闻与两界信物、识破 ${trapsCount} 次门外诱杀，从午夜四点四十四分骑手到十二生肖「人羊」皆服你立下的规矩。纸火满阶落印之时，十里阴市共推你为阴阳掌灯执契人，百诡过街皆须先礼后行。`,
+      theme: 'retreat'
     };
   }
   if (kind === 'steady_foot') {
     return {
       seal: '镇',
-      badge: '宿命结局 · 02 / 04',
+      badge: '宿命结局 · 04 / 06',
       title: '永安镇魂 · 百年轮回',
       subtitle: '系统承认度 100%，静候下一个雨夜推门人',
-      story: `十五日终审稳稳过关，但你仅解开 ${diaryCount}/${DIARY_PAGES.length} 篇前任日记残页，未能看破镇魂契约的真正代价。系统承认度悄然跃至 100%——你亲手替老镇封固了百年阵眼，自身魂影却坐进了柜角竹凳。许多年后的冷雨子夜，木门再启，你轻轻推去了一支沾满朱砂的毛笔……`,
+      story: `纸火系统满阶顺遂合账，但你仅解开 ${diaryCount}/${DIARY_PAGES.length} 篇前任日记残页，未能看破镇魂契约的真正代价。系统承认度悄然跃至 100%——你亲手替老镇封固了百年阵眼，自身魂影却坐进了柜角竹凳。许多年后的冷雨子夜，木门再启，你轻轻推去了一支沾满朱砂的毛笔……`,
       theme: 'rain'
     };
   }
   if (kind === 'barely_open') {
     return {
       seal: '破',
-      badge: '破局结局 · 03 / 04',
+      badge: '破局结局 · 05 / 06',
       title: '焚铺游方 · 柳火断契',
       subtitle: '不作笼中替身偶，孤灯夜雾自成规',
       story:
-        '你不愿被困死在永安阵眼与冰冷规矩里，趁终审交接的缝隙点起柳木真火，一把烧断了旧账死契。朱砂烈焰映亮满屋纸马，你拎起半捆净纸与一盏不灭红灯踏入茫茫夜雾——从此诡异长街上多了一位来去无踪的游方纸扎匠。',
+        '纸火满阶之时，你不愿被困死在永安阵眼与冰冷规矩里，点起柳木真火一把烧断了旧账死契。朱砂烈焰映亮满屋纸马，你拎起半捆净纸与一盏不灭红灯踏入茫茫夜雾——从此诡异长街上多了一位来去无踪的游方纸扎匠。',
       theme: 'embers'
     };
   }
   if (kind === 'debt_left') {
     return {
       seal: '冥',
-      badge: '沉沦结局 · 04 / 04',
+      badge: '沉沦结局 · 06 / 06',
       title: '冥墟易主 · 鬼市据铺',
       subtitle: '五更未至双灯转青，纸马自列迎百鬼',
       story:
-        '终审失衡，铺内阴气彻底压过阳火。门楣「纸」「火」双红灯齐齐褪赤转作幽森青白，架上素白纸马自行踏地出列，浓雾中无面长衫群影鱼贯入铺——永安纸扎铺失去活人锚定，暂别尘世烟火，沦为冥墟鬼市新据点。',
+        '满阶清算失衡，铺内阴气彻底压过阳火。门楣「纸」「火」双红灯齐齐褪赤转作幽森青白，架上素白纸马自行踏地出列，浓雾中无面长衫群影鱼贯入铺——永安纸扎铺失去活人锚定，暂别尘世烟火，沦为冥墟鬼市新据点。',
       theme: 'spectral'
     };
   }
@@ -267,7 +291,7 @@ export function createEndingScreenController(
         const diffLabel = state.difficulty === 'strict' ? ' · 加严' : '';
         cycleTagEl.textContent = isEndless
           ? `无尽长夜 · 第 ${state.day} 日 · 第 ${state.endlessWave ?? getEndlessWave(state.day)} 旬${diffLabel}`
-          : `第 ${state.day} / ${state.maxDay} 日${isBad ? ' · 凶兆清算' : ' · 终审落印'}${diffLabel}`;
+          : `历时 ${state.day} 日${isBad ? ' · 凶兆清算' : ' · 阿契满阶落印'}${diffLabel}`;
       }
       if (sealEl) sealEl.textContent = pres.seal;
       if (badgeEl) badgeEl.textContent = pres.badge;
@@ -288,11 +312,11 @@ export function createEndingScreenController(
               { label: '功德', value: `${state.pts}` },
               { label: '结余现金', value: `${state.m} 块` },
               { label: '阳信 / 夜誉', value: `${state.ty} / ${state.tn}` },
-              { label: '阴气 / 洁净', value: `${state.h} / ${state.c}` },
+              { label: '铺面阴气', value: `${state.h}` },
               { label: '账上把柄', value: state.handle > 0 ? `${state.handle} 笔` : '已清零' }
             ]
           : [
-              { label: '守铺进度', value: `D${state.day} / D${state.maxDay}`, accent: true },
+              { label: '守铺历时', value: `第 ${state.day} 日`, accent: true },
               { label: '功德', value: `${state.pts}`, accent: true },
               { label: '结余现金', value: `${state.m} 块` },
               { label: '阳间信任', value: `${state.ty}` },

@@ -13,8 +13,8 @@ export interface WeatherEffect {
   trapExposeBonusPts: number;
   /** 雾天后街老槐巷拾遗额外功德 */
   alleyBonusPts: number;
-  /** 返潮/细雨天收尾净铺额外洁净 */
-  cleanShopBonusC: number;
+  /** 返潮/细雨天收尾净铺额外降阴气 */
+  cleanShopBonusYin: number;
   /** 返潮/细雨天夜履约成功额外现金 */
   nightSuccessBonusCash: number;
   /** 煞风/血月/阴市/终审夜履约成功额外功德 */
@@ -38,7 +38,7 @@ export function getWeatherEffect(day: number): WeatherEffect {
       detail: '【天象·阴阳交昼】终审大日：白天活人单现钱回款 +5，今夜履约成功功德额外 +6。',
       trapExposeBonusPts: 0,
       alleyBonusPts: 0,
-      cleanShopBonusC: 0,
+      cleanShopBonusYin: 0,
       nightSuccessBonusCash: 0,
       nightSuccessBonusPts: 6,
       streetCalmBonusYin: 0,
@@ -51,11 +51,11 @@ export function getWeatherEffect(day: number): WeatherEffect {
       day,
       label,
       category: 'damp',
-      shortRule: '净铺洁净+1 · 夜胜现+5',
-      detail: `【天象·${label}】湿气重：收尾「扫灰焚香净铺」洁净额外 +1；今夜履约成功额外加酬 +5 现金。`,
+      shortRule: '净铺阴气−1 · 夜胜现+5',
+      detail: `【天象·${label}】湿气重：收尾「扫灰焚香净铺」额外降阴气 −1；今夜履约成功额外加酬 +5 现金。`,
       trapExposeBonusPts: 0,
       alleyBonusPts: 0,
-      cleanShopBonusC: 1,
+      cleanShopBonusYin: 1,
       nightSuccessBonusCash: 5,
       nightSuccessBonusPts: 0,
       streetCalmBonusYin: 0,
@@ -75,7 +75,7 @@ export function getWeatherEffect(day: number): WeatherEffect {
         : `【天象·${label}】初雾笼街：白天去后街老槐巷拾遗可额外收获 +2 功德。`,
       trapExposeBonusPts: trapBonus,
       alleyBonusPts: 2,
-      cleanShopBonusC: 0,
+      cleanShopBonusYin: 0,
       nightSuccessBonusCash: 0,
       nightSuccessBonusPts: 0,
       streetCalmBonusYin: 0,
@@ -94,7 +94,7 @@ export function getWeatherEffect(day: number): WeatherEffect {
     detail: `【天象·${label}】诡气压境、险中求赏：今夜履约成功额外 +${nightPts} 功德；白天去后街茶楼或城隍香火堂额外降阴气 −1。`,
     trapExposeBonusPts: 0,
     alleyBonusPts: 0,
-    cleanShopBonusC: 0,
+    cleanShopBonusYin: 0,
     nightSuccessBonusCash: 0,
     nightSuccessBonusPts: nightPts,
     streetCalmBonusYin: 1,

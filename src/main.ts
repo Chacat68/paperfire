@@ -1,6 +1,6 @@
 import './styles/game.css';
 import { getBodyAnomalyForDay } from './data/immersion';
-import { getDayMeta, getScheduledNightOrder, getScheduledTrapOrder } from './data/night';
+import { getDayMeta, getNightOrderById, getScheduledNightOrder } from './data/night';
 import { GAMEPLAY_UNLOCK_DAYS } from './data/systemShop';
 import type { ActionOption, GameState } from './data/types';
 import {
@@ -18,6 +18,7 @@ import {
   getPhaseDurationSec,
   getStageView,
   hasEndlessEdict,
+  hasSkill,
   importBackupCode,
   infuseSystemExp,
   learnSystemSkill,
@@ -39,6 +40,7 @@ import { createPrologueController } from './ui/prologue';
 import { createRosterController } from './ui/roster';
 import { renderStage } from './ui/stage';
 import { createSystemMascotController } from './ui/systemMascot';
+import { createTitleScreenController } from './ui/titleScreen';
 
 const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -61,6 +63,42 @@ const systemMascot = createSystemMascotController(() => {
   dialogs.openSystemShop(state);
   syncClockHud();
 });
+const titleScreen = createTitleScreenController({
+  onContinue: () => {
+    sfx.paper();
+    syncAmbientAudio();
+    syncClockHud();
+    syncGuideRibbon();
+    document.getElementById('stage-title')?.focus({ preventScroll: true });
+  },
+  onNewGame: (difficulty) => {
+    startFreshRun({ difficulty }, true);
+  },
+  onEndless: () => {
+    clearSavedRun();
+    state = createRun('d16_endless');
+    state.introSeen = true;
+    hud.resetDeltas();
+    dialogs.markLogSeen(state.log.length);
+    sfx.stamp();
+    render();
+    byId('stage').scrollTop = 0;
+  },
+  onOpenSettings: () => {
+    sfx.paper();
+    dialogs.openSettings(state);
+    syncClockHud();
+  },
+  onReplayPrologue: () => {
+    prologue.play(() => {
+      state.introSeen = true;
+      saveRun(state);
+      syncClockHud();
+      syncGuideRibbon();
+    });
+    syncClockHud();
+  }
+});
 document.getElementById('aqi-live-strip')?.addEventListener('click', (event) => {
   if ((event.target as HTMLElement).closest('#guide-dismiss')) return;
   const strip = event.currentTarget as HTMLElement;
@@ -74,7 +112,6 @@ const sceneCtrl = createComic2DScene(
   byId('game-world'),
   byId('scene'),
   byId('world-markers'),
-  byId('world-hint'),
   (kind) => {
     if (kind === 'door_knock') sfx.knock();
     else if (kind === 'cold_draft') sfx.gust();
@@ -187,7 +224,7 @@ function buildClockView(paused: boolean, pauseTag?: string): ClockView {
 }
 
 function isModalPaused(): boolean {
-  return prologue.isOpen() || epilogue.isOpen() || Boolean(dialogs.isAnyOpen()) || document.hidden;
+  return titleScreen.isOpen() || prologue.isOpen() || epilogue.isOpen() || Boolean(dialogs.isAnyOpen()) || document.hidden;
 }
 
 function isReadingDialogue(): boolean {
@@ -211,6 +248,7 @@ function syncClockHud() {
 }
 
 function startFreshRun(options: CreateRunOptions = {}, playPrologue = true) {
+  titleScreen.close();
   clearSavedRun();
   state = createRun('d1_full', options);
   if (!playPrologue) {
@@ -319,6 +357,9 @@ const dialogs = createDialogsController(
         if (res.leveledUp) {
           sfx.stamp();
           sfx.reward();
+          if (res.level >= 12 && !state.endless) {
+            state.message = '【阿契满阶】纸火系统已臻满级 Lv.12「掌灯破界」！随时可点右侧「阿契满阶 · 启封终局」或迎接天明揭晓结局。';
+          }
         } else {
           sfx.paper();
         }
@@ -334,9 +375,11 @@ const dialogs = createDialogsController(
       roster.sync(st);
     },
     onStartConfiguredRun: (options) => {
+      titleScreen.close();
       startFreshRun(options, false);
     },
     onStartEndlessRun: (options) => {
+      titleScreen.close();
       clearSavedRun();
       state = createRun('d16_endless', options);
       state.introSeen = true;
@@ -347,6 +390,7 @@ const dialogs = createDialogsController(
       byId('stage').scrollTop = 0;
     },
     onStartScenario: (scenarioId) => {
+      titleScreen.close();
       state = createRun(scenarioId);
       hud.resetDeltas();
       dialogs.markLogSeen(state.log.length);
@@ -355,6 +399,7 @@ const dialogs = createDialogsController(
       byId('stage').scrollTop = 0;
     },
     onSwitchSaveSlot: (slot) => {
+      titleScreen.close();
       setActiveSaveSlot(slot);
       state = loadRun(slot);
       hud.resetDeltas();
@@ -367,10 +412,12 @@ const dialogs = createDialogsController(
       saveRun(state, slot);
       sfx.stamp();
       state.message = `当前进度已存入「存档槽 ${slot}」。`;
+      titleScreen.refresh(state);
       render();
     },
     onClearSaveSlot: (slot) => {
       clearSavedRun(slot);
+      titleScreen.refresh(state);
       sfx.paper();
     },
     onImportBackup: (code) => {
@@ -379,6 +426,7 @@ const dialogs = createDialogsController(
         sfx.warn();
         return { ok: false, message: res.error };
       }
+      titleScreen.close();
       state = res.state;
       hud.resetDeltas();
       dialogs.markLogSeen(state.log.length);
@@ -437,7 +485,7 @@ const dialogs = createDialogsController(
 
   function maybeShowBodyAnomaly() {
     if (!anomalyBannerEl || !anomalyTagEl || !anomalyTextEl) return;
-    if (prologue.isOpen() || epilogue.isOpen() || endingScreen.isActive()) return;
+    if (titleScreen.isOpen() || prologue.isOpen() || epilogue.isOpen() || endingScreen.isActive()) return;
     if (state.phase === 'site' || state.phase === 'end' || state.phase === 'bad_end') return;
     if (seenAnomalyDays.has(state.day)) return;
     const beat = getBodyAnomalyForDay(state.day);
@@ -602,18 +650,35 @@ function runMove(move: ActionOption) {
   } else if (prevPhase === 'day' && state.phase === 'board') {
     sfx.lock();
     const nextNight = getScheduledNightOrder(state.day, state.h);
+    const atm = state.nightAtmosphere;
     hud.showTransition(
-      nextNight.peak ? '顶' : '夜',
+      atm === 'quiet' ? '静' : nextNight.peak ? '顶' : '夜',
       '日落酉时 · 落锁入夜',
-      nextNight.peak ? '顶格诡异与诱杀并至' : '活人散尽，诡影叩门',
-      nextNight.peak ? '系统警报：请先听清来意，谨防骗你出门的诱杀诡' : '灯火低一寸，听清经过再决定接不接单'
+      atm === 'quiet'
+        ? state.todayNightOrders.length === 0
+          ? '风平雾静 · 今夜无诡叩门'
+          : '静夜无新诡 · 待清旧夜账'
+        : atm === 'single'
+          ? '长街寂然 · 独客叩门'
+          : nextNight.peak
+            ? '顶格诡异与诱杀并至'
+            : '活人散尽，诡影叩门',
+      atm === 'quiet'
+        ? state.tonightEvent?.detail ?? '门外并无异响，可安稳落闩歇夜'
+        : nextNight.peak
+          ? '系统警报：请先听清来意，谨防骗你出门的诱杀诡'
+          : '灯火低一寸，听清经过再决定接单、挂账或拒接'
     );
   } else if (prevPhase === 'board' && state.phase === 'site') {
     sfx.omen();
     const meta = getDayMeta(state.day);
     hud.showTransition('局', '夜深履约 · 守住禁忌', meta.title, '守住禁忌，局面归零方可领赏');
   } else if (prevPhase !== 'settle' && state.phase === 'settle') {
-    if (state.outcomes[state.day] === 'success' || state.outcomes[state.day] === 'rested') {
+    if (
+      state.outcomes[state.day] === 'success' ||
+      state.outcomes[state.day] === 'rested' ||
+      state.outcomes[state.day] === 'quiet'
+    ) {
       sfx.reward();
     } else {
       sfx.omen();
@@ -628,6 +693,16 @@ function runMove(move: ActionOption) {
       byId('stage').scrollTop = 0;
     });
     return;
+  } else if (move.id.startsWith('defer_night_') && state.pts > prevPts) {
+    sfx.reward();
+    sfx.gust();
+    triggerStageFx('banish', '破');
+  } else if (
+    move.id.startsWith('accept_later_') ||
+    move.id.startsWith('extend_day_') ||
+    move.id.startsWith('defer_night_')
+  ) {
+    sfx.stamp();
   } else if (move.id.startsWith('reject_night_') && state.pts > prevPts) {
     sfx.reward();
     sfx.gust();
@@ -637,24 +712,32 @@ function runMove(move: ActionOption) {
     triggerStageFx('omen', '忌');
   } else if (move.id.startsWith('inspect_red_thread_')) {
     sfx.redThreadSnap();
-    const isTrap = move.id.endsWith(getScheduledTrapOrder(state.day).id);
+    const targetOrderId = move.id.slice('inspect_red_thread_'.length);
+    const isTrap = Boolean(getNightOrderById(targetOrderId)?.isTrap);
     sceneCtrl?.triggerInspectFx('red_thread', isTrap);
   } else if (move.id.startsWith('inspect_bronze_mirror_')) {
     sfx.mirrorReveal();
-    const isTrap = move.id.endsWith(getScheduledTrapOrder(state.day).id);
+    const targetOrderId = move.id.slice('inspect_bronze_mirror_'.length);
+    const isTrap = Boolean(getNightOrderById(targetOrderId)?.isTrap);
     sceneCtrl?.triggerInspectFx('bronze_mirror', isTrap);
   } else if (move.id.startsWith('pick_night_')) {
-    const trapOrder = getScheduledTrapOrder(state.day);
+    const targetOrderId = move.id.slice('pick_night_'.length);
+    const pickedOrder = getNightOrderById(targetOrderId);
     const mainOrder = getScheduledNightOrder(state.day, state.h);
+    const canSenseTrapSound = hasSkill(state, 'sight_echo') || (state.scannedTrapDays ?? []).includes(state.day);
     if (viralAudio) sfx.viralCue(viralAudio);
-    else if (move.id === `pick_night_${trapOrder.id}`) {
+    else if (pickedOrder?.isTrap && canSenseTrapSound) {
       sfx.knock();
       window.setTimeout(() => sfx.creak(), 160);
-    } else if (mainOrder.peak && move.id === `pick_night_${mainOrder.id}`) {
+    } else if (mainOrder.peak && (pickedOrder?.peak || pickedOrder?.isTrap)) {
       sfx.omen();
     } else {
       sfx.knock();
     }
+  } else if (move.id === 'burn-five-diaries') {
+    sfx.stamp();
+    sfx.reward();
+    triggerStageFx('banish', '破');
   } else if (move.id.startsWith('vir-') && viralAudio) {
     sfx.viralCue(viralAudio);
     sfx.stamp();
@@ -737,10 +820,18 @@ function tickPhaseClock() {
     );
     render();
   } else if (state.phase === 'board') {
-    const mainOrder = getScheduledNightOrder(state.day, state.h);
-    const promised = mainOrder.promisedKey === 'wu_d2' && state.promiseWu;
-    settleNight(state, promised ? 'failed' : 'refused');
-    sfx.omen();
+    if (state.todayNightOrders.length === 0) {
+      settleNight(state, 'quiet');
+      sfx.reward();
+    } else {
+      const mainOrder = getScheduledNightOrder(state.day, state.h);
+      const promised =
+        state.todayNightOrders.includes(mainOrder.id) &&
+        mainOrder.promisedKey === 'wu_d2' &&
+        state.promiseWu;
+      settleNight(state, promised ? 'failed' : 'refused');
+      sfx.omen();
+    }
     render();
   } else if (state.phase === 'site') {
     settleNight(state, 'failed');
@@ -826,7 +917,7 @@ byId('stage').addEventListener('click', (event) => {
 });
 
 document.addEventListener('keydown', (event) => {
-  if (prologue.isOpen() || epilogue.isOpen()) return;
+  if (titleScreen.isOpen() || prologue.isOpen() || epilogue.isOpen()) return;
   if (byId('transition-curtain').classList.contains('show')) hud.hideTransition();
   if (event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
   const openDialog = dialogs.isAnyOpen();
@@ -933,13 +1024,5 @@ dialogs.markLogSeen(state.log.length);
 hud.syncAudioUI(sfx);
 render();
 window.setInterval(tickPhaseClock, 1000);
-if (!state.introSeen && state.day === 1) {
-  prologue.play(() => {
-    state.introSeen = true;
-    saveRun(state);
-    syncClockHud();
-    syncGuideRibbon();
-  });
-  syncClockHud();
-  syncGuideRibbon();
-}
+titleScreen.open(state);
+syncClockHud();

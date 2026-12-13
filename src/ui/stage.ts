@@ -29,6 +29,8 @@ const CARD_ICONS: Record<CardIconKind, string> = {
 
 const CONTROL_ICONS: Record<string, string> = {
   night: '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="4" y="8" width="10" height="7.5" rx="1"/><path d="M6.5 8V5.8a2.5 2.5 0 0 1 5 0V8"/><circle cx="9" cy="11.8" r="1" fill="currentColor"/></svg>',
+  pass_day: '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3.5 9h10M9.5 5l4 4-4 4"/><path d="M14.5 5v8"/></svg>',
+  trigger_max_ending: '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="9" cy="9" r="5.5"/><path d="M9 5.2v7.6M5.2 9h7.6"/></svg>',
   skip: '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 9h12M6 4v10M12 4v10"/></svg>',
   dawn: '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 13h12M9 4v2.2M5 6.5l1.5 1.5M13 6.5 11.5 8"/><path d="M5.5 13a3.5 3.5 0 0 1 7 0"/></svg>',
   street_go_back: '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4.5 9h9M9.5 5l4 4-4 4"/></svg>',
@@ -60,6 +62,10 @@ function inferActionCardTag(move: ActionOption): string {
   if (move.id.startsWith('craft_fine_')) return '精工';
   if (move.id.startsWith('craft_rush_')) return '赶工';
   if (move.id.startsWith('craft_std_')) return '正办';
+  if (move.id.startsWith('accept_later_')) return '挂账';
+  if (move.id.startsWith('extend_day_')) return '宽限';
+  if (move.id.startsWith('decline_day_')) return '婉拒';
+  if (move.id.startsWith('defer_night_')) return '延办';
   if (move.id.startsWith('inspect_')) return '勘验';
   if (move.id.startsWith('accept_night_')) return '接单';
   if (move.id.startsWith('reject_night_')) return '拒接';
@@ -71,7 +77,7 @@ function inferActionCardTag(move: ActionOption): string {
 
 function classifyDetailChipTone(text: string): 'cost' | 'gain' | 'pts' | 'warn' | '' {
   if (/阴气[+＋]|把柄[+＋]|夜局面[+＋]|胆量[−\-]/.test(text)) return 'warn';
-  if (/功德|纸火|洁净[+＋]|信任[+＋]|人情[+＋]/.test(text)) return 'pts';
+  if (/功德|纸火|信任[+＋]|人情[+＋]/.test(text)) return 'pts';
   if (/现[+＋]|尾款[+＋]|局面[−\-]|阴气[−\-]|免耗|免料|免扣|零消耗|自带/.test(text)) return 'gain';
   if (/[−\-]\d|×\d|工时|纸料|料/.test(text)) return 'cost';
   return '';
@@ -245,6 +251,18 @@ function makeOrderCard(
   tag.className = 'oc-tag';
   tag.textContent = meta.tag;
   head.append(tag);
+
+  if (meta.timeMeta && meta.timeMeta.length > 0) {
+    const timeWrap = document.createElement('div');
+    timeWrap.className = 'oc-time-group';
+    for (const tm of meta.timeMeta) {
+      const pill = document.createElement('span');
+      pill.className = `oc-time-pill${tm.tone ? ` tone-${tm.tone}` : ''}`;
+      pill.textContent = tm.text;
+      timeWrap.append(pill);
+    }
+    head.append(timeWrap);
+  }
 
   const iconWrap = document.createElement('span');
   iconWrap.className = 'oc-icon';

@@ -1,6 +1,7 @@
 import { NIGHT_ORDERS, getDayMeta, getScheduledNightOrder } from '../data/night';
 import type { GameState, StageView } from '../data/types';
 import {
+  computeSystemLevel,
   formatEndlessEdictsSummary,
   getEndlessWave,
   getWeatherEffect,
@@ -14,13 +15,12 @@ const STAT_ICONS: Record<string, string> = {
   f: '<svg class="stat-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M8 3.2 12.2 8 8 12.8 3.8 8 8 3.2Z"/><circle cx="8" cy="8" r="1.4" fill="currentColor" stroke="none"/></svg>',
   m: '<svg class="stat-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/><rect x="6.2" y="6.2" width="3.6" height="3.6"/></svg>',
   s: '<svg class="stat-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M3.5 4.5 8 2.5l4.5 2v7L8 13.5l-4.5-2v-7Z"/><path d="M3.5 7.5 8 9.5l4.5-2"/></svg>',
-  c: '<svg class="stat-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M8 2.4c2.4 3 4 5.1 4 7.1a4 4 0 1 1-8 0c0-2 1.6-4.1 4-7.1Z"/></svg>',
   h: '<svg class="stat-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M8.4 2.2c.2 2.4-2.2 3.4-2.2 5.7 0 1.4 1 2.4 2.1 2.4 1.2 0 2.1-1 2.1-2.5 1.3 1 2.1 2.3 2.1 3.7a4.5 4.5 0 0 1-9 0c0-2.6 1.9-5.3 4.9-9.3Z"/></svg>',
   pts: '<svg class="stat-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M8 2.2 13 5v6l-5 2.8L3 11V5l5-2.8Z"/><circle cx="8" cy="8" r="1.7"/></svg>',
   ration: '<svg class="stat-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M3 8.5h10a5 5 0 0 1-10 0Z"/><path d="M5.5 6.2c0-1.4 1.2-2.2 2.5-3.2 1.3 1 2.5 1.8 2.5 3.2"/></svg>'
 };
 
-type StatSnapshot = Record<'ap' | 'f' | 'm' | 's' | 'c' | 'h' | 'pts' | 'ration', number>;
+type StatSnapshot = Record<'ap' | 'f' | 'm' | 's' | 'h' | 'pts' | 'ration', number>;
 
 export interface ClockView {
   periodText: string;
@@ -221,7 +221,7 @@ export function createHudController(): HudController {
       displayedPts = current.pts;
       return;
     }
-    const keys: Array<keyof StatSnapshot> = ['ap', 'f', 'm', 's', 'c', 'h', 'pts', 'ration'];
+    const keys: Array<keyof StatSnapshot> = ['ap', 'f', 'm', 's', 'h', 'pts', 'ration'];
     for (const key of keys) {
       const diff = current[key] - prevStats[key];
       if (!diff) continue;
@@ -371,7 +371,14 @@ export function createHudController(): HudController {
       }
       const progEl = document.getElementById('almanac-day-progress');
       if (progEl) {
-        progEl.textContent = state.endless ? `无尽` : `${state.day}/${state.maxDay}`;
+        const sysLv = computeSystemLevel(state);
+        progEl.textContent = state.endless
+          ? '无尽'
+          : state.maxDay <= 5
+            ? `${state.day}/${state.maxDay}`
+            : sysLv.isMax
+              ? '满阶'
+              : `Lv.${sysLv.level}/12`;
       }
 
       const rawYi = state.phase === 'end' ? '宜 盘账·休业' : nighttime ? meta.yiNight : meta.yiDay;
@@ -429,7 +436,6 @@ export function createHudController(): HudController {
         ['ration', '口粮', state.ration],
         ['m', '现金', state.m],
         ['s', '纸料', state.s],
-        ['c', '洁净', state.c],
         ['h', '阴气', state.h],
         ['ty', '镇民信任', state.ty],
         ['tn', '夜口碑', state.tn]
@@ -438,21 +444,38 @@ export function createHudController(): HudController {
         tally.push(['nerve', '小栓胆量', `${state.helper.nerve}/10`]);
       }
 
+      const STAT_GROUP: Record<string, { group: 'core' | 'shop' | 'aura'; tip: string }> = {
+        ap: { group: 'core', tip: '核心行动 · 今日剩余工时' },
+        f: { group: 'core', tip: '核心行动 · 老街人情（夜履约压下 / 宽限工期）' },
+        pts: { group: 'core', tip: '核心系统 · 阿契功德（兑换口粮、技能与升阶）' },
+        ration: { group: 'shop', tip: '店铺物资 · 生存口粮（每日天亮耗 1）' },
+        m: { group: 'shop', tip: '店铺物资 · 铺面现金' },
+        s: { group: 'shop', tip: '店铺物资 · 纸扎纸料库存' },
+        h: { group: 'aura', tip: '阴阳气场 · 铺面阴气（≥12 易遭盯上，≥20 熄灯清算）' },
+        ty: { group: 'shop', tip: '街坊声望 · 镇民信任' },
+        tn: { group: 'aura', tip: '夜街声望 · 夜口碑' },
+        nerve: { group: 'shop', tip: '伙计状态 · 小栓胆量' }
+      };
+
       const renderStat = (index: number, withIcon: boolean) => {
         const [key, name, value] = tally[index];
+        const metaInfo = STAT_GROUP[key] ?? { group: 'shop', tip: name };
+        const isGroupStart = key === 'ration' || key === 'h';
         const classes = [
+          `res-group-${metaInfo.group}`,
+          isGroupStart ? 'res-group-start' : '',
           key === 'ap' || key === 'f' || key === 'pts' ? 'primary' : '',
           (key === 'h' && state.h >= 10) || (key === 'ration' && state.ration === 0) ? 'stat-yin-high' : ''
         ]
           .filter(Boolean)
           .join(' ');
-        return `<div data-stat="${key}"${classes ? ` class="${classes}"` : ''}>${withIcon ? (STAT_ICONS[key] ?? '') : ''}<span class="stat-text"><dt>${name}</dt><dd>${value}</dd></span></div>`;
+        return `<div data-stat="${key}" class="${classes}" title="${metaInfo.tip}">${withIcon ? (STAT_ICONS[key] ?? '') : ''}<span class="stat-text"><dt>${name}</dt><dd>${value}</dd></span></div>`;
       };
 
       byId('resources').innerHTML = tally.map((_, i) => renderStat(i, false)).join('');
 
-      // 顶栏快捷资源：包含洁净 c，并在键值不变时就地更新节点，避免打断正在播出的 .delta-pop 飘字与 pts 滚数
-      const quickIndices = [0, 1, 2, 3, 4, 5, 6];
+      // 顶栏 6 大核心资源（工时/人情、功德 ｜ 口粮、现金、纸料 ｜ 阴气），就地更新避免打断飘字动画
+      const quickIndices = [0, 1, 2, 3, 4, 5];
       const quickSignature = quickIndices.map((i) => tally[i][0]).join(',');
       const quickEl = byId('quick-resources');
       if (quickSignature !== lastQuickSignature || quickEl.children.length !== quickIndices.length) {
@@ -482,7 +505,6 @@ export function createHudController(): HudController {
         f: state.f,
         m: state.m,
         s: state.s,
-        c: state.c,
         h: state.h,
         pts: state.pts,
         ration: state.ration

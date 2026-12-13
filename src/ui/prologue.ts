@@ -135,8 +135,8 @@ const PROLOGUE_BEATS: PrologueBeat[] = [
     imageSrc: './prologue/beat-3.jpg',
     speaker: '纸火契灵 · 阿契',
     lines: [
-      '「叮——宿主已接入永安纸扎铺，初始【系统承认度：12%】。老街入夜即滑入冥墟叠界，唯有守在双红灯与平安烛界碑之内，方能避过子时百鬼。」',
-      '「镇上饭菜解不了你的饿。每日卯时天明须服 1 份【阳气锚定剂（生存口粮）】，唯有赚取【功德】向阿契兑换——阿契会一直陪着新掌柜哦。」'
+      '「叮——宿主已接入永安纸扎铺。老街入夜即滑入冥墟叠界，唯有守在双红灯与平安烛界碑内，将契火修至满阶【掌灯破界】，方能重开镇门。」',
+      '「镇上饭菜解不了你的饿。每晨须服 1 份【生存口粮】，唯以【功德】向阿契兑换；切记稳住【情绪监控】，莫令阴气反噬——阿契会一直陪着你哦。」'
     ],
     sfx: 'reward',
     buttonText: '翻看《永安店规》',
@@ -149,7 +149,7 @@ const PROLOGUE_BEATS: PrologueBeat[] = [
         style: 'system',
         speaker: '梁上契灵 · 阿契',
         sealChar: '契',
-        text: '「叮——宿主已接入永安纸扎铺，初始【系统承认度：12%】。老街入夜即滑入冥墟叠界，唯有守在双红灯与平安烛界碑之内，方能避过子时百鬼。」',
+        text: '「叮——宿主已接入永安纸扎铺。老街入夜即滑入冥墟叠界，唯有守在双红灯与平安烛界碑内，将契火修至满阶【掌灯破界】，方能重开镇门。」',
         threadTo: [338, 260],
         delay: 0.14
       },
@@ -160,7 +160,7 @@ const PROLOGUE_BEATS: PrologueBeat[] = [
         style: 'system',
         speaker: '梁上契灵 · 口粮铁律',
         sealChar: '粮',
-        text: '「镇上饭菜解不了你的饿。每日卯时天明须服 1 份【阳气锚定剂（生存口粮）】，唯有赚取【功德】向阿契兑换——阿契会一直陪着新掌柜哦。」',
+        text: '「镇上饭菜解不了你的饿。每晨须服 1 份【生存口粮】，唯以【功德】向阿契兑换；切记稳住【情绪监控】，莫令阴气反噬——阿契会一直陪着你哦。」',
         threadTo: [622, 264],
         delay: 0.34
       }
@@ -175,8 +175,8 @@ const PROLOGUE_BEATS: PrologueBeat[] = [
     imageSrc: './prologue/beat-4.jpg',
     speaker: '纸马童 · 暗处递笔',
     lines: [
-      '「白昼开门做活人生意，攒现钱、备净料、逛老街打听旧忌；酉时落锁翻开阴页，依《永安店规》接待夜客——切记，绝不可被门外诱杀诡骗出铺门！」',
-      '柜台阴影里，矮小纸童静静推来一支沾满朱砂的旧毛笔，乌黑眼瞳定定望着你，压低了嗓音：「新掌柜，暗格里藏着沈东家留下的五篇绝笔……无论柜台边那小东西怎么哄你，别让承认度走到 100%。」'
+      '「白昼迎活人单、可挂账亦可静养，备纸料、逛老街探听旧忌；入夜听风辨客，有静夜亦有诡客叩门——切记，绝不可被门外诱杀诡骗出铺门！」',
+      '柜台阴影里，矮小纸童静静推来一支沾满朱砂的旧毛笔，乌黑眼瞳定定望着你，压低了嗓音：「新掌柜，暗格里留着旧东家的零星残页……契火修满之日，是破界归去还是长留老铺，全看你一路记下了什么。」'
     ],
     sfx: 'knock',
     buttonText: '接过朱砂笔',
@@ -189,7 +189,7 @@ const PROLOGUE_BEATS: PrologueBeat[] = [
         style: 'system',
         speaker: '梁上契灵 · 阴阳两账',
         sealChar: '规',
-        text: '「白昼开门做活人生意，攒现钱、备净料、逛老街打听旧忌；酉时落锁翻开阴页，依《永安店规》接待夜客——切记，绝不可被门外诱杀诡骗出铺门！」',
+        text: '「白昼迎活人单、可挂账亦可静养，备纸料、逛老街探听旧忌；入夜听风辨客，有静夜亦有诡客叩门——切记，绝不可被门外诱杀诡骗出铺门！」',
         delay: 0.08
       },
       {
@@ -199,7 +199,7 @@ const PROLOGUE_BEATS: PrologueBeat[] = [
         style: 'boy',
         speaker: '纸马童 · 压低声音',
         leadText: '柜台阴影里，矮小纸童静静推来一支沾满朱砂的旧毛笔，乌黑眼瞳定定望着你：',
-        text: '「新掌柜，暗格里藏着沈东家留下的五篇绝笔……无论柜台边那小东西怎么哄你，别让承认度走到 100%。」',
+        text: '「新掌柜，暗格里留着旧东家的零星残页……契火修满之日，是破界归去还是长留老铺，全看你一路记下了什么。」',
         tailTo: [564, 428],
         delay: 0.3
       }
@@ -210,12 +210,12 @@ const PROLOGUE_BEATS: PrologueBeat[] = [
     id: 'beat-5',
     seal: '伍',
     chapter: '序幕 · 其五',
-    title: '十五日契 · 落印开张',
+    title: '契火初燃 · 落印开张',
     imageSrc: './prologue/beat-5.jpg',
     speaker: '纸火契灵 · 落印开张',
     lines: [
       '你接过那支沉甸甸的朱砂笔——奇怪的是，指节竟像练过十年般自然落印在账簿扉页。门楣双红灯微暖，窗外青雾缓缓退作晨光。',
-      '「十五日守铺周期开启。守住四条店规、压稳阴气、按 S 可随时唤出契灵换粮或查访沈清晏绝笔——欢迎来到永安镇，新掌柜。」'
+      '「永安守铺契约已立，日夜流转由你定夺。守住店规、压稳阴气，按 S 可随时唤出阿契换粮升阶——欢迎来到永安镇，新掌柜。」'
     ],
     sfx: 'stamp',
     buttonText: '落印开铺 · 开始第 1 日营业',
@@ -236,7 +236,7 @@ const PROLOGUE_BEATS: PrologueBeat[] = [
         style: 'system',
         speaker: '梁上契灵 · 契成',
         sealChar: '開',
-        text: '「十五日守铺周期开启。守住四条店规、压稳阴气、按 S 可随时唤出契灵换粮或查访沈清晏绝笔——欢迎来到永安镇，新掌柜。」',
+        text: '「永安守铺契约已立，日夜流转由你定夺。守住店规、压稳阴气，按 S 可随时唤出阿契换粮升阶——欢迎来到永安镇，新掌柜。」',
         delay: 0.28
       }
     ],
@@ -254,7 +254,7 @@ interface StyledChar {
   accent: boolean;
 }
 
-const HIGHLIGHT_RE = /(【[^】]+】|《[^》]+》|「(?:永安纸扎铺|纸|火)」|99%|100%|12%|按 S)/g;
+const HIGHLIGHT_RE = /(【[^】]+】|《[^》]+》|「(?:永安纸扎铺|纸|火)」|99%|按 S)/g;
 
 function tokenizeRichText(text: string): StyledChar[] {
   const out: StyledChar[] = [];
@@ -1067,11 +1067,11 @@ function drawBeat3WebNovelSystemHud(
   ctx.fillStyle = '#f8efe0';
   ctx.fillText('永安纸扎铺', rowX + 132, y + 41);
 
-  // Row 2: 周期 + 每日硬耗
+  // Row 2: 目标 + 每日硬耗
   ctx.fillStyle = '#bfa686';
-  ctx.fillText('周期', rowX, y + 63);
+  ctx.fillText('目标', rowX, y + 63);
   ctx.fillStyle = '#ffcf86';
-  ctx.fillText('守铺 15 日', rowX + 30, y + 63);
+  ctx.fillText('修满 12 阶', rowX + 30, y + 63);
 
   ctx.fillStyle = '#bfa686';
   ctx.fillText('硬耗', rowX + 102, y + 63);
@@ -1086,13 +1086,13 @@ function drawBeat3WebNovelSystemHud(
   ctx.lineTo(x + w - 12, y + 77);
   ctx.stroke();
 
-  // Row 3: 阿契承认度 segmented bar (12%)
+  // Row 3: 情绪监控 segmented bar (防反噬)
   ctx.fillStyle = '#e5a474';
-  ctx.fillText('阿契承认度', rowX, y + 93);
-  ctx.font = '700 11.5px ui-monospace, SFMono-Regular, Menlo, monospace';
+  ctx.fillText('情绪监控', rowX, y + 93);
+  ctx.font = `700 11px ${SERIF_FONT}`;
   ctx.fillStyle = '#ffcf86';
   ctx.textAlign = 'right';
-  ctx.fillText('12%  [监测中]', x + w - 13, y + 93);
+  ctx.fillText('平静 [防反噬]', x + w - 13, y + 93);
 
   // 10-segment eerie progress track
   const segCount = 10;

@@ -28,10 +28,11 @@ import {
 } from './endless';
 import { evaluateEnding } from './meta';
 import { buildNightBoardMoves, enterEndlessMode, getNightInspectionFeedback } from './nightLoop';
+import { getDayOrderDueDays, getNightOrderDueDays } from './nightRandom';
 import { buildSettleShopMoves } from './settleLoop';
 import { buildSiteMoves } from './siteLoop';
 import { OUTCOME_LABELS, hasSkill } from './state';
-import { rollbackToLastDay } from './systemEngine';
+import { computeSystemLevel, rollbackToLastDay } from './systemEngine';
 import { getWeatherEffect } from './weather';
 
 export { MAX_DIALOGUE_LINE_CHARS, paginateDialogueBeats, splitDialogueLine, visibleDialogueLength };
@@ -80,11 +81,22 @@ export {
   type DayOneGuideTip
 } from './tutorial';
 export { getWeatherEffect, type WeatherCategory, type WeatherEffect } from './weather';
-export { fulfillDayOrder, flipToNight, findPendingStreetEcho, tryTriggerStreetEcho } from './dayLoop';
+export {
+  fulfillDayOrder,
+  acceptDayOrderLater,
+  declineDayOrder,
+  extendDayOrderDeadline,
+  passDayDirectly,
+  flipToNight,
+  findPendingStreetEcho,
+  tryTriggerStreetEcho,
+  MAX_ACTIVE_DAY_ORDERS
+} from './dayLoop';
 export {
   startSite,
   settleNight,
   dawn,
+  triggerMaxLevelEnding,
   enterEndlessMode,
   retireEndlessRun,
   computeThreatBreakdown,
@@ -92,10 +104,18 @@ export {
   triggerNightTrap,
   exposeNightTrap,
   rejectRealNightOrder,
+  deferNightOrder,
   inspectNightGuest,
   getNightInspectionFeedback,
-  MAX_NIGHT_TOOL_USES
+  MAX_NIGHT_TOOL_USES,
+  MAX_PENDING_NIGHT_ORDERS
 } from './nightLoop';
+export {
+  getDayOrderDueDays,
+  getNightOrderDueDays,
+  rollTonightNightPlan,
+  type RolledNightPlan
+} from './nightRandom';
 export {
   ENDLESS_EDICTS,
   ENDLESS_EDICT_LIST,
@@ -112,6 +132,12 @@ export {
   getEndlessRankTitle,
   type EndlessEdictDef
 } from './endless';
+export {
+  resolveAqiPersonality,
+  buildPeepholeObservation,
+  type AqiPersonalityView,
+  type PeepholeObservation
+} from './immersionEngine';
 export {
   syncAndClaimDailyQuests,
   syncCodexMilestones,
@@ -252,6 +278,15 @@ export function getStageView(
                   : '已听完对方全部说辞。确认无诱杀破绽后再决定接单、拒接，或先听另一位来客。';
 
       const profile = getCharacterForNightOrder(selectedNight);
+      const pendingNightRec = (state.pendingNightOrders ?? []).find((p) => p.orderId === selectedNight.id);
+      const nightDueDays = getNightOrderDueDays(selectedNight, state.day, state.maxDay, state.endless);
+      const nightDueText = pendingNightRec
+        ? pendingNightRec.deadlineDay <= state.day
+          ? '今夜截止'
+          : `最迟第 ${pendingNightRec.deadlineDay} 夜`
+        : nightDueDays > 1
+          ? `可宽限 ${nightDueDays} 晚`
+          : '须今夜即办';
       return {
         title: selectedNight.boardTitle,
         description: selectedNight.boardDesc,
@@ -269,7 +304,7 @@ export function getStageView(
           finished,
           eerie: true,
           summaryNote: finished
-            ? `诉求摘要：${selectedNight.title}（承诺 ${selectedNight.pay} 现金 · 功德 +${selectedNight.ptsReward}）`
+            ? `诉求摘要：${selectedNight.title}（承诺 ${selectedNight.pay} 现金 · 功德 +${selectedNight.ptsReward} · ${nightDueText}）`
             : undefined
         },
         moves: buildNightBoardMoves(state)
@@ -279,16 +314,27 @@ export function getStageView(
     const mainOrder =
       (state.activeNightOrderId && NIGHT_ORDERS[state.activeNightOrderId]) ||
       getScheduledNightOrder(state.day, state.h);
+    const isQuietEmpty = state.todayNightOrders.length === 0;
     const allHandled =
       state.todayNightOrders.length > 0 &&
       state.todayNightOrders.every((id) => state.rejectedNightOrderIds.includes(id));
-    const boardNotice = allHandled
-      ? '今夜门外来客均已打发，点击右侧「落闩收摊」进入收尾结账。'
-      : informed
-        ? mainOrder.intelHintVerified
-        : '点卡听来意，谨防骗你出门的诱杀诡。';
+    const eventPrefix = state.tonightEvent
+      ? `【${state.tonightEvent.title}】${state.tonightEvent.detail} `
+      : '';
+    const boardTitle = isQuietEmpty
+      ? '今夜 · 平安静夜'
+      : state.nightAtmosphere === 'single'
+        ? '今夜 · 独客偶访'
+        : state.nightAtmosphere === 'quiet'
+          ? '今夜 · 静夜清账'
+          : '今夜 · 门外叩门来客';
+    const boardNotice = isQuietEmpty
+      ? `${eventPrefix}今夜无新诡叩门，可直接落闩安稳歇夜。`
+      : allHandled
+        ? '今夜门外来客均已处置，点击右侧「落闩收摊」进入收尾结账。'
+        : `${eventPrefix}${informed ? mainOrder.intelHintVerified : '点卡听来意，可接单、记入跨夜待办或识破诱杀诡。'}`;
     return {
-      title: '今夜 · 门外叩门来客',
+      title: boardTitle,
       description: '',
       notice: boardNotice,
       moves: buildNightBoardMoves(state)
@@ -297,19 +343,24 @@ export function getStageView(
 
   if (state.phase === 'settle') {
     const outcome = state.outcomes[state.day];
-    const isLast = !state.endless && state.day >= state.maxDay;
+    const sysLv = computeSystemLevel(state);
+    const isLast =
+      !state.endless &&
+      ((state.maxDay <= 5 && state.day >= state.maxDay) || sysLv.isMax);
     const summaryPrefix = state.lastSettleSummary ? `${state.lastSettleSummary} ` : '';
     const rationWarn =
       !isLast && state.ration <= 0
-        ? '【口粮告急】现余 0 份！请先点左上角纸火契灵 (S) 换粮，并择 1 项铺务收尾。'
+        ? '【口粮告急】现余 0 份！请先点左上角纸火契灵 (S) 换粮，铺务整理可自愿选择。'
         : !isLast
           ? state.settleChoreDone
-            ? `铺务收尾已定，天亮将耗 1 份口粮（余 ${state.ration} 份）。点右侧迎接天明！`
-            : `${summaryPrefix}每日收尾：请先选定 1 项铺务整理决策，方可进入下一天。`
-          : `${summaryPrefix}纸火大账已至收束，合账查看终局评级。`;
+            ? `铺务整理已定，天亮将耗 1 份口粮（余 ${state.ration} 份）。点右侧迎接明日！`
+            : `${summaryPrefix}每日收尾：可自愿选 1 项铺务整理，也可直接点右侧「迎接明日天明」进入下一天。`
+          : sysLv.isMax
+            ? `${summaryPrefix}纸火契灵已晋升满级 Lv.${sysLv.level}「掌灯破界」，合账启封你的专属结局！`
+            : `${summaryPrefix}纸火大账已至收束，合账查看终局评级。`;
     return {
       title: isLast
-        ? `${OUTCOME_LABELS[outcome] ?? '夜账已结'} · 终审收官`
+        ? `${OUTCOME_LABELS[outcome] ?? '夜账已结'} · ${sysLv.isMax ? '满阶终局' : '终审收官'}`
         : `每日收尾 · 铺务整理（${OUTCOME_LABELS[outcome] ?? '夜账已结'}）`,
       description: state.lastSettleSummary || state.message,
       notice: rationWarn,
@@ -357,24 +408,33 @@ export function getStageView(
 
     const endingId = evaluateEnding(state);
     const diaryCount = state.diaryPageIds?.length ?? 0;
+    const echoCount = state.triggeredEchoIds?.length ?? 0;
 
     const title =
       endingId === 'true_ending'
         ? '【真结局 · 阴阳两安】焚契超度 · 纸火长明'
-        : endingId === 'steady_foot'
-          ? '【宿命结局 · 永安镇魂】承认度 100% · 百年守铺'
-          : endingId === 'barely_open'
-            ? '【破局结局 · 焚铺游方】柳火断契 · 独行夜雾'
-            : '【沉沦结局 · 冥墟易主】红灯尽暗 · 鬼市据铺';
+        : endingId === 'street_patron'
+          ? '【烟火结局 · 老街灯火】人间情义 · 长街不散'
+          : endingId === 'folklore_warden'
+            ? '【异闻结局 · 百诡共契】奇客执契 · 冥市共尊'
+            : endingId === 'steady_foot'
+              ? '【宿命结局 · 永安镇魂】承认度 100% · 百年守铺'
+              : endingId === 'barely_open'
+                ? '【破局结局 · 焚铺游方】柳火断契 · 独行夜雾'
+                : '【沉沦结局 · 冥墟易主】红灯尽暗 · 鬼市据铺';
 
     const storyBranch =
       endingId === 'true_ending'
-        ? '你摊开前任老板留下的五篇日记残页，以活人街坊的真心信赖与满街亡魂的善缘香火冲破了「镇魂契约残灵」的死局。角落那尊红袍纸人化作一缕青烟微笑散去，系统承认度轰然归零——你不再是替身纸偶，而是真正以血肉活人之身执掌永安纸扎铺的灯火掌柜。'
-        : endingId === 'steady_foot'
-          ? `十五日终审稳稳过关，但你未能集齐全部前任日记残页（已阅 ${diaryCount}/${DIARY_PAGES.length}）识破契约真相。脑海里的系统承认度悄然跳至 100%——你亲手替老镇封固了冥墟阵眼百年，自身魂影却坐进了柜角竹凳。许多年后的一个雨夜，又有一位迷茫的「穿越者」推开了永安纸扎铺的木门……`
-          : endingId === 'barely_open'
-            ? '你不愿被困死在永安阵眼与红灯规矩里，趁终审交接的缝隙点起柳木真火焚断旧账，拎起半捆朱砂纸料踏入茫茫夜雾。从此老镇少了一位守铺掌柜，诡异长街上却多了一位来去无踪的游方纸扎匠。'
-            : '终审失衡、阴气压过阳火，门楣「纸」「火」双红灯在五更前齐齐转青。永安纸扎铺失去活人锚定，沦为冥墟鬼市在人间的新据点。';
+        ? '纸火系统臻至满阶之际，你摊开前任老板留下的五篇日记残页，以活人街坊的真心信赖与满街亡魂的善缘香火冲破了「镇魂契约残灵」的死局。角落红袍纸人化作一缕青烟微笑散去，系统承认度轰然归零——你以血肉活人之身真正执掌永安纸扎铺。'
+        : endingId === 'street_patron'
+          ? `纸火满阶之夜，你虽未独自焚断冥契，却在老街种下了 ${echoCount} 段温热因果回响。陈婶、林医生、柳裁缝、老船工与小栓守在双红灯外替你撑起满街人间烟火——浓雾退散三里，整条骑楼老街成了你最牢不可破的阳间锚点。`
+          : endingId === 'folklore_warden'
+            ? `历时 ${state.day} 日，你收存了 ${state.tokens.length} 件两界信物、识破重重诱杀，连四点四十四分骑手、三号病房诡医与十二生肖「人羊」都对你伏首称规。系统满阶落印时，十里阴市共推你为阴阳掌灯执契人，百诡过街皆须先礼后行。`
+            : endingId === 'steady_foot'
+              ? `系统满阶顺遂合账，但你仅解开 ${diaryCount}/${DIARY_PAGES.length} 篇前任日记残页，未能识破镇魂契约的真正代价。承认度悄然跃至 100%——你亲手替老镇封固了百年阵眼，自身魂影却坐进了柜角竹凳，静候许多年后的雨夜推门人……`
+              : endingId === 'barely_open'
+                ? '系统满阶瞬间，你不愿被困死在永安阵眼与红灯规矩里，点起柳木真火焚断旧账，拎起半捆朱砂纸料踏入茫茫夜雾。从此老镇少了一位守铺掌柜，诡异长街上却多了一位来去无踪的游方纸扎匠。'
+                : '系统满阶时阴气压过阳火，门楣「纸」「火」双红灯在五更前齐齐转青。永安纸扎铺失去活人锚定，沦为冥墟鬼市在人间的新据点。';
 
     const handleLine =
       state.handle > 0 ? `账上尚留 ${state.handle} 笔把柄。` : '账上把柄已清。';
@@ -383,13 +443,13 @@ export function getStageView(
         ? `收存信物：${state.tokens.map((t) => t.name).join('、')}。`
         : '';
 
-    const canContinueEndless = state.maxDay >= 15 && endingId !== 'debt_left';
+    const canContinueEndless = state.maxDay > 5 && endingId !== 'debt_left';
     const endMoves: StageView['moves'] = [];
     if (canContinueEndless) {
       endMoves.push({
         id: 'enter_endless',
-        title: '续燃纸火 · 踏入无尽长夜 (D16+)',
-        detail: '保留本局全部设施、技能与信物，直面五日一旬冥墟潮汐与律令挑战',
+        title: '续燃纸火 · 继续自由守铺',
+        detail: '保留本局全部设施、技能与信物，开启无尽长夜与冥墟律令挑战',
         primary: true,
         run: () => enterEndlessMode(state)
       });
@@ -420,8 +480,8 @@ export function getStageView(
 
     return {
       title,
-      description: `${storyBranch} ${handleLine}${tokenLine}（日记 ${diaryCount}/${DIARY_PAGES.length} · 功德 ${state.pts} · 现金 ${state.m} · 信任 ${state.ty} · 夜口碑 ${state.tn}）`,
-      notice: `${state.maxDay} 日永安周期已收束。${endingId !== 'true_ending' ? '提示：集齐 5 篇《前任老板日记残页》并达成五项硬指标可解锁【真结局 · 阴阳两安】。' : '已达成完美真结局，可「续燃纸火」进入 D16+ 无尽守铺，或在系统「信息收集」查看永久总卷！'}`,
+      description: `${storyBranch} ${handleLine}${tokenLine}（历时 ${state.day} 日 · 日记 ${diaryCount}/${DIARY_PAGES.length} · 回响 ${echoCount} · 功德 ${state.pts} · 信任 ${state.ty} · 夜口碑 ${state.tn}）`,
+      notice: `阿契系统已达满阶（共 6 种事件驱动结局）。不同路线事件（集齐五篇日记 / 深耕老街回响 / 收齐异闻信物与破诡 / 稳健镇魂 / 焚铺游方）将导向截然不同的终局！`,
       moves: endMoves
     };
   }
@@ -490,6 +550,15 @@ export function getStageView(
             : '白天活人单无性命之虞，最多费些工时料子。选择工艺档位接单，或放回柜台。';
 
     const dayProfile = getCharacterForDayOrder(order);
+    const pendingDayRec = (state.activeDayOrders ?? []).find((p) => p.orderId === order.id);
+    const dayDueDays = getDayOrderDueDays(order, state.day, state.maxDay, state.endless);
+    const dayDueText = pendingDayRec
+      ? pendingDayRec.deadlineDay <= state.day
+        ? '今日截止'
+        : `最迟第 ${pendingDayRec.deadlineDay} 日`
+      : dayDueDays > 1
+        ? `工期 ${dayDueDays} 日内`
+        : '当日须办';
     return {
       title: `登门主顾 · ${order.title}`,
       description: order.summary,
@@ -507,30 +576,42 @@ export function getStageView(
         finished,
         eerie: false,
         summaryNote: finished
-          ? `单子要点：工时 ${order.apCost} · 纸料 ${order.needS}${order.needC ? ` · 需洁净 ≥ ${order.needC}` : ''} · 报酬 ${order.dayToNight ? `订金 ${order.dayToNight.deposit}` : `${order.payBase} 现金`}`
+          ? `单子要点：工时 ${order.apCost} · 纸料 ${order.needS}${order.maxH !== undefined ? ` · 忌阴气>${order.maxH}` : ''} · 报酬 ${order.dayToNight ? `订金 ${order.dayToNight.deposit}` : `${order.payBase} 现金`} · ${dayDueText}`
           : undefined
       },
       moves: buildDayOrderMoves(state)
     };
   }
 
+  const pendingDayCount = (state.activeDayOrders ?? []).length;
+  const pendingDayIds = new Set((state.activeDayOrders ?? []).map((p) => p.orderId));
+  const extraPendingCount = (state.activeDayOrders ?? []).filter(
+    (p) => !state.todayOrders.includes(p.orderId)
+  ).length;
   const doneCount = state.completedOrders.length;
-  const totalCount = state.todayOrders.length;
+  const totalCount = state.todayOrders.length + extraPendingCount;
+  const urgentDayCount = (state.activeDayOrders ?? []).filter((p) => p.deadlineDay <= state.day).length;
   const dayNotice =
     state.ration === 0
       ? '【生存警报】当前口粮为 0！请点左上角阿契 (S) 用功德换取口粮，避免明早断供！'
-      : state.audit && state.day === 3
-        ? '余波｜镇里抽查生效中，普通白单回款减少。'
-        : state.rumor && state.day === 4
-          ? state.calmDone
-            ? '已请阿杰在镇群圆场。今天少掉的那张单仍记在账上。'
-            : '余波｜镇群传闻导致今日少 1 张普通单，可推开老木门（或按 G）去街巷请阿杰圆场。'
-          : informedToday
-            ? nightOrder.intelHintVerified
-            : nightOrder.intelHintUnverified;
+      : urgentDayCount > 0
+        ? `【待办提醒】尚有 ${urgentDayCount} 笔跨日活人委托今日落锁到期，可按期交付或托人情宽限 1 日。`
+        : state.audit && state.day === 3
+          ? '余波｜镇里抽查生效中，普通白单回款减少。'
+          : state.rumor && state.day === 4
+            ? state.calmDone
+              ? '已请阿杰在镇群圆场。今天少掉的那张单仍记在账上。'
+              : '余波｜镇群传闻导致今日少 1 张普通单，可推开老木门（或按 G）去街巷请阿杰圆场。'
+            : informedToday
+              ? nightOrder.intelHintVerified
+              : nightOrder.intelHintUnverified;
+  void pendingDayIds;
 
   return {
-    title: `白天柜台 · 已办 ${doneCount}/${totalCount}`,
+    title:
+      pendingDayCount > 0
+        ? `白天柜台 · 已办 ${doneCount}/${totalCount} · 待办 ${pendingDayCount}`
+        : `白天柜台 · 已办 ${doneCount}/${totalCount}`,
     description: '',
     notice: dayNotice,
     moves: buildDayOrderMoves(state)
@@ -602,6 +683,25 @@ export function buildLedgerNotes(state: GameState): Array<[string, string]> {
   if (state.promiseWu && !state.outcomes[2]) {
     lines.push(['已承诺', '借面诡客替身纸牌 · 今夜须交差，否则次日抽查']);
   }
+  for (const p of state.activeDayOrders ?? []) {
+    const ord = ORDER_BY_ID[p.orderId];
+    const rem = p.deadlineDay - state.day;
+    lines.push([
+      '活人待办',
+      `${ord?.title ?? p.orderId} · 最迟第 ${p.deadlineDay} 日交货（${rem <= 0 ? '今日截止' : `余 ${rem + 1} 日`}）`
+    ]);
+  }
+  for (const p of state.pendingNightOrders ?? []) {
+    const ord = getNightOrderById(p.orderId);
+    const rem = p.deadlineDay - state.day;
+    lines.push([
+      '夜账待办',
+      `${ord?.title ?? p.orderId} · 最迟第 ${p.deadlineDay} 夜履约（${rem <= 0 ? '今夜截止' : `余 ${rem + 1} 晚`}）`
+    ]);
+  }
+  if (state.tonightEvent) {
+    lines.push(['今夜奇遇', `${state.tonightEvent.title} · ${state.tonightEvent.detail}`]);
+  }
   if (state.informedDays.includes(state.day)) {
     const n = getScheduledNightOrder(state.day, state.h);
     lines.push(['今夜忌', n.taboo]);
@@ -622,8 +722,8 @@ export function buildLedgerNotes(state: GameState): Array<[string, string]> {
   if (state.handle > 0) {
     lines.push(['把柄', `还留着 ${state.handle} 笔暗债，可在每晚收尾「铺务整理」花钱洗掉`]);
   }
-  const startD = state.endless ? Math.max(1, state.day - 14) : 1;
-  const endD = state.endless ? state.day : state.maxDay;
+  const startD = Math.max(1, state.day - 14);
+  const endD = state.day;
   for (let d = startD; d <= endD; d++) {
     const out = state.outcomes[d];
     if (out) {

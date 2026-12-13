@@ -81,7 +81,8 @@ export const OUTCOME_LABELS: Record<string, string> = {
   refused: '未接这笔单',
   pressed: '压下·留了把柄',
   fled: '中途离开',
-  rested: '歇铺闭门'
+  rested: '歇铺闭门',
+  quiet: '静夜无事'
 };
 
 export function note(state: GameState, text: string): void {
@@ -131,8 +132,8 @@ export function refreshDayOrders(state: GameState): void {
     if (idx !== -1) recentQueue.splice(idx, 1);
     recentQueue.push(id);
   }
-  // 保留最近 6 笔非固定来客，确保连续多日自然轮换
-  const trimmedRecent = recentQueue.slice(-6);
+  // 保留最近 8 笔非固定来客，配合扩充后的大任务池让每日抽单更丰富不重样
+  const trimmedRecent = recentQueue.slice(-8);
   const completedHistory = state.completedDayHistory ?? {};
 
   const ENDLESS_EXCLUDED_DAY_ORDERS = new Set([
@@ -149,48 +150,57 @@ export function refreshDayOrders(state: GameState): void {
     isEndlessDay
       ? !o.reliefOnly && !ENDLESS_EXCLUDED_DAY_ORDERS.has(o.id)
       : !o.fixedDay && !o.reliefOnly && state.day >= o.dayMin && state.day <= o.dayMax
-  ).sort((a, b) => {
+  );
+
+  // 为每张候选单分配一次性随机扰动，避免跨局永远抽到同一批固定顺序，同时严守连日去重冷却
+  const jitterMap = new Map<string, number>();
+  for (const o of pool) {
+    jitterMap.set(o.id, hashOrderForDay(o.id, state.day) + Math.random() * 44);
+  }
+
+  pool.sort((a, b) => {
     const score = (o: (typeof DAY_ORDERS)[number]): number => {
-      let s = (o.priority ?? 0) * 4;
-      // 刚在昨日出现过：重度冷却，避免连日刷同单
-      if (prevNonFixed.includes(o.id)) s -= 160;
+      let s = (o.priority ?? 0) * 3;
+      // 刚在昨日出现过：重度冷却，杜绝连日刷同单
+      if (prevNonFixed.includes(o.id)) s -= 260;
       else {
         const recIdx = trimmedRecent.indexOf(o.id);
-        if (recIdx !== -1) s -= 45 + recIdx * 12;
+        if (recIdx !== -1) s -= 65 + recIdx * 10;
       }
-      // 近期已完成的单子降低优先级，让未做过的新街坊优先露面
+      // 近期已完成的单子大幅降低优先级，让未体验过的新委托优先随机刷出
       const lastDoneDay = completedHistory[o.id];
       if (typeof lastDoneDay === 'number') {
         const gap = Math.max(0, state.day - lastDoneDay);
-        s -= gap <= 2 ? 120 : gap <= 4 ? 55 : 20;
+        s -= gap <= 2 ? 140 : gap <= 5 ? 65 : 22;
       }
-      // 刚刚解锁的当期单子加权优先亮相
-      if (!isEndlessDay && state.day === o.dayMin) s += 24;
+      // 当期新解锁委托小幅加权，但仍保有随机性
+      if (!isEndlessDay && state.day === o.dayMin && state.day > 1) s += 14;
       // 无尽旬末大煞日优先抬升一笔高酬大单助备战
-      if (isEndlessDay && isEndlessPeakDay(state.day) && o.payBase >= 32) s += 32;
-      // 确定性日序微扰，保证单测可复现且多日不死板
-      s += hashOrderForDay(o.id, state.day);
+      if (isEndlessDay && isEndlessPeakDay(state.day) && o.payBase >= 32) s += 28;
+      s += jitterMap.get(o.id) ?? 0;
       return s;
     };
     return score(b) - score(a);
   });
 
-  // 对齐设计稿 4.3 节：Ty 0–6 基础 2 单，Ty 7+（或无尽模式）升到 3 单；镇群传闻余波少 1 张普通单
+  // 每日刷新单数：D1 保持 2 单新手聚焦，D2+ 默认 3 单供玩家自由挑选（传闻日减 1 单）
+  const baseCount = state.day === 1 ? (state.ty >= 7 ? 3 : 2) : 3;
   const targetCount = isEndlessDay
     ? 3
-    : Math.max(1, (state.ty >= 7 ? 3 : 2) - (state.rumor && state.day === 4 ? 1 : 0));
+    : Math.max(1, baseCount - (state.rumor && state.day === 4 ? 1 : 0));
+  const activePendingIds = new Set((state.activeDayOrders ?? []).map((a) => a.orderId));
   const picked: string[] = [];
 
   for (const o of fixed) {
-    picked.push(o.id);
+    if (!activePendingIds.has(o.id)) picked.push(o.id);
   }
   for (const o of pool) {
     if (picked.length >= targetCount) break;
-    if (!picked.includes(o.id)) picked.push(o.id);
+    if (!picked.includes(o.id) && !activePendingIds.has(o.id)) picked.push(o.id);
   }
 
   // 空仓止损单独立于普通刷新数量（设计稿 4.6 节 QA-07）
-  if (state.reliefEligible) {
+  if (state.reliefEligible && !activePendingIds.has('d4_relief_self')) {
     picked.push('d4_relief_self');
   }
 
@@ -198,6 +208,7 @@ export function refreshDayOrders(state: GameState): void {
   state.completedDayHistory = completedHistory;
   state.todayOrders = picked;
   state.completedOrders = [];
+  state.declinedDayOrderIds = [];
   state.selectedOrderId = null;
   state.dialogueStep = 0;
   state.listenedOrderIds = [];
@@ -221,7 +232,6 @@ export function createRun(mode: ScenarioId = 'd1_full', options: CreateRunOption
     apMax: 6,
     m: 60,
     s: 9,
-    c: 7,
     h: 3,
     f: 2,
     ty: 4,
@@ -243,10 +253,15 @@ export function createRun(mode: ScenarioId = 'd1_full', options: CreateRunOption
 
     todayOrders: [],
     completedOrders: [],
+    activeDayOrders: [],
+    declinedDayOrderIds: [],
     recentDayOrderIds: [],
     completedDayHistory: {},
     todayNightOrders: [],
     rejectedNightOrderIds: [],
+    pendingNightOrders: [],
+    nightAtmosphere: undefined,
+    tonightEvent: null,
     usedProxyToday: false,
     streetSupplyUses: 0,
     streetIntelUses: 0,
@@ -307,7 +322,6 @@ export function createRun(mode: ScenarioId = 'd1_full', options: CreateRunOption
       day: 2,
       m: 48,
       s: 7,
-      c: 6,
       h: 3,
       f: 2,
       ty: 4,
@@ -324,7 +338,6 @@ export function createRun(mode: ScenarioId = 'd1_full', options: CreateRunOption
       ap: 2,
       m: 68,
       s: 6,
-      c: 6,
       h: mode === 'd3_tight' ? 12 : 6,
       f: 2,
       ty: 5,
@@ -342,7 +355,6 @@ export function createRun(mode: ScenarioId = 'd1_full', options: CreateRunOption
       ap: 6,
       m: 0,
       s: 0,
-      c: 0,
       f: 0,
       h: 13,
       ty: 2,
@@ -362,7 +374,6 @@ export function createRun(mode: ScenarioId = 'd1_full', options: CreateRunOption
       ap: 6,
       m: 54,
       s: 5,
-      c: 5,
       h: 11,
       f: 2,
       ty: 5,
@@ -382,7 +393,6 @@ export function createRun(mode: ScenarioId = 'd1_full', options: CreateRunOption
       ap: 6,
       m: 92,
       s: 8,
-      c: 7,
       h: 6,
       f: 3,
       ty: 6,
@@ -404,7 +414,6 @@ export function createRun(mode: ScenarioId = 'd1_full', options: CreateRunOption
       apMax: 6,
       m: 112,
       s: 9,
-      c: 8,
       h: 5,
       f: 3,
       ty: 7,
@@ -429,7 +438,6 @@ export function createRun(mode: ScenarioId = 'd1_full', options: CreateRunOption
       apMax: 7,
       m: 140,
       s: 10,
-      c: 8,
       h: 7,
       f: 4,
       ty: 8,
@@ -465,12 +473,12 @@ export function createRun(mode: ScenarioId = 'd1_full', options: CreateRunOption
       apMax: 7,
       m: 210,
       s: 12,
-      c: 10,
       h: 5,
       f: 5,
       ty: 11,
       tn: 9,
       pts: 110,
+      sysExpBonus: 780,
       ration: 4,
       upgrades: ['copper_bell', 'jade_censer', 'iron_bolt', 'tall_cabinet'],
       unlockedTools: ['red_thread', 'bronze_mirror'],
@@ -517,7 +525,6 @@ export function createRun(mode: ScenarioId = 'd1_full', options: CreateRunOption
       apMax: 7,
       m: difficulty === 'strict' ? 95 : 135,
       s: difficulty === 'strict' ? 8 : 11,
-      c: 8,
       h: 5,
       f: 4,
       ty: 10,
@@ -635,6 +642,10 @@ function parseSavedState(raw: string | null): GameState | null {
       parsed.listenedOrderIds ??= [];
       parsed.todayNightOrders ??= [];
       parsed.rejectedNightOrderIds ??= [];
+      parsed.activeDayOrders ??= [];
+      parsed.declinedDayOrderIds ??= [];
+      parsed.pendingNightOrders ??= [];
+      parsed.tonightEvent ??= null;
       parsed.recentDayOrderIds ??= [];
       parsed.completedDayHistory ??= {};
       parsed.tutorialDismissed ??= parsed.day > 1;

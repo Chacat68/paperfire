@@ -3,9 +3,60 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>纸火｜纸扎铺经营试玩</title>
+<meta name="description" content="《纸火》— 2D 民国黑白水墨中式诡异民俗经营生存游戏。白天满足活人街坊需求，子夜辨明真假诡异履约，自由守铺升阶破界，揭开永安纸扎铺真相。">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='8' fill='%23120f0e'/%3E%3Crect x='6' y='6' width='52' height='52' rx='5' fill='%23b52a20' stroke='%23e8c488' stroke-width='2'/%3E%3Ctext x='32' y='44' text-anchor='middle' font-size='32' font-family='serif' font-weight='700' fill='%23faf2e3'%3E%E7%81%AB%3C/text%3E%3C/svg%3E">
+<title>纸火｜永安纸扎铺</title>
 </head>
 <body>
+<section class="title-screen" id="title-screen" hidden aria-label="纸火开场封面">
+  <div class="ts-backdrop" aria-hidden="true">
+    <img src="./scenes/shop-night.jpg" alt="" decoding="async">
+    <div class="ts-vignette"></div>
+    <div class="ts-lantern-glow left"></div>
+    <div class="ts-lantern-glow right"></div>
+  </div>
+  <div class="ts-frame">
+    <header class="ts-hero">
+      <div class="ts-seal-col" aria-hidden="true">
+        <span class="ts-seal">紙火</span>
+        <i class="ts-rule-line"></i>
+        <span class="ts-era">民國廿四年</span>
+      </div>
+      <div class="ts-brand">
+        <p class="ts-kicker">永安纸扎铺 · 民国诡异民俗经营生存</p>
+        <h1 class="ts-title">纸 火</h1>
+        <p class="ts-subtitle">白昼迎活人 · 子夜辨诡客 · 修满契火掌灯破界</p>
+      </div>
+    </header>
+
+    <div class="ts-archive" id="ts-archive-strip">终局 0/6 · 人物卷 3/58 · 信物 0/12</div>
+
+    <nav class="ts-menu" aria-label="主菜单">
+      <button type="button" id="ts-continue" class="ts-btn primary" hidden>
+        <strong>继续守铺</strong>
+        <small id="ts-continue-meta">读取最近存档</small>
+      </button>
+      <button type="button" id="ts-new-game" class="ts-btn">
+        <strong>新开一周目 · 推门入铺</strong>
+        <small>观看五幕水墨序幕，从第一日清晨开张</small>
+      </button>
+      <button type="button" id="ts-diff-toggle" class="ts-diff-pill">难度：常规守铺（点击切换加严）</button>
+      <button type="button" id="ts-endless" class="ts-btn" hidden>
+        <strong>长夜永安 · 直入无尽守铺 (D16+)</strong>
+        <small>五日一旬冥墟潮汐与律令挑战</small>
+      </button>
+      <div class="ts-secondary-row">
+        <button type="button" id="ts-settings" class="ts-sub-btn">存档槽位 · 设置 (O)</button>
+        <button type="button" id="ts-prologue" class="ts-sub-btn">重看水墨序幕</button>
+      </div>
+    </nav>
+
+    <footer class="ts-foot">
+      <span>V1.0.0 正式版</span>
+      <span>快捷键：L 账本 · S 阿契 · G 街巷 · R 人物卷 · M 静音</span>
+    </footer>
+  </div>
+</section>
 <main class="shell">
   <section class="scene" id="scene" aria-labelledby="scene-name">
     <div class="scene-backdrop" id="scene-backdrop" aria-hidden="true">
@@ -130,7 +181,6 @@
           <kbd aria-hidden="true">O</kbd>
         </button>
       </div>
-      <p class="scene-note" id="world-hint" hidden>点场景物件可行动</p>
     </div>
   </header>
 
@@ -183,7 +233,7 @@
           <div class="ending-title-row">
             <span class="ending-seal" id="ending-seal" aria-hidden="true">真</span>
             <div class="ending-heading">
-              <span class="ending-badge" id="ending-badge">真结局 · 01 / 04</span>
+              <span class="ending-badge" id="ending-badge">真结局 · 01 / 06</span>
               <h1 id="ending-title">阴阳两安 · 纸火长明</h1>
               <p class="ending-subtitle" id="ending-subtitle">五页焚断百年契，血肉活人掌双灯</p>
             </div>
@@ -206,7 +256,7 @@
             <div class="es-tokens" id="ending-tokens"></div>
           </div>
           <div class="es-section">
-            <div class="es-section-title">四卷主结局印鉴</div>
+            <div class="es-section-title">六卷主结局印鉴</div>
             <div class="es-collection" id="ending-collection"></div>
           </div>
         </aside>
@@ -462,15 +512,20 @@
   <div class="sys-stage-flex">
   <div class="sys-shell">
     <aside class="sys-sidebar" aria-label="阿契导航">
-      <div class="sys-brand-block">
-        <img class="sys-brand-avatar" src="./portraits/09-system-mascot.jpg" alt="" decoding="async">
-        <div class="sys-brand-meta">
-          <h2 id="system-shop-title">阿契</h2>
-          <div class="sys-brand-sub">
-            <span class="sys-cycle-pill" id="system-cycle-pill">第 1/15 日</span>
-            <span class="sys-live-badge" id="system-live-badge">契约中</span>
+      <div class="sys-brand-card">
+        <div class="sys-brand-block">
+          <img class="sys-brand-avatar" src="./portraits/09-system-mascot.jpg" alt="" decoding="async">
+          <div class="sys-brand-meta">
+            <div class="sys-brand-title-row">
+              <h2 id="system-shop-title">阿契</h2>
+              <span class="sys-live-badge" id="system-live-badge">契约中</span>
+            </div>
+            <div class="sys-brand-sub">
+              <span class="sys-cycle-pill" id="system-cycle-pill">第 1 日</span>
+            </div>
           </div>
         </div>
+        <div class="sys-mood-slot" id="system-mood-meter"></div>
       </div>
 
       <div class="sys-tabs" id="system-tabs" role="tablist" aria-label="阿契模块">
@@ -481,7 +536,7 @@
         <button type="button" role="tab" class="sys-tab" data-sys-tab="skills" aria-selected="false">
           <span class="sys-tab-idx" hidden>贰</span>
           <span class="sys-tab-name">技能研习</span>
-          <i class="sys-tab-count" id="sys-count-skills">0/9</i>
+          <i class="sys-tab-count" id="sys-count-skills">0/12</i>
         </button>
         <button type="button" role="tab" class="sys-tab" data-sys-tab="intel" aria-selected="false">
           <span class="sys-tab-idx" hidden>叁</span>
