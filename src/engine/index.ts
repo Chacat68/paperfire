@@ -5,6 +5,7 @@ import {
 } from '../data/characters';
 import { NIGHT_ORDERS, getDayMeta, getNightOrderById, getScheduledNightOrder } from '../data/night';
 import { ORDER_BY_ID } from '../data/orders';
+import { STREET_SHOP_META } from '../data/streetDialogues';
 import {
   DIARY_PAGES,
   FAVOR_CARDS,
@@ -90,6 +91,8 @@ export {
   flipToNight,
   findPendingStreetEcho,
   tryTriggerStreetEcho,
+  openStreetShop,
+  leaveStreetShop,
   MAX_ACTIVE_DAY_ORDERS
 } from './dayLoop';
 export {
@@ -492,38 +495,93 @@ export function getStageView(
 
   if (state.dayTab === 'street') {
     const backUnlocked = state.day >= GAMEPLAY_UNLOCK_DAYS.backStreet;
-    const isBack = backUnlocked && state.streetZone === 'back';
+    const activeShop = state.activeStreetShop ?? null;
+    const isBack = activeShop
+      ? STREET_SHOP_META[activeShop].zone === 'back'
+      : backUnlocked && state.streetZone === 'back';
     const visitedCount = (state.streetVisitedToday ?? []).length;
+
+    let streetDialogue: StageView['dialogue'] = undefined;
+    if (activeShop && STREET_SHOP_META[activeShop]) {
+      const meta = STREET_SHOP_META[activeShop];
+      const profile = CHARACTER_PROFILES[meta.characterId];
+      const reply =
+        state.streetShopReply && state.streetShopReply.shopId === activeShop
+          ? state.streetShopReply
+          : { ...meta.greet(state), shopId: activeShop, topicId: 'greet', seq: 0 };
+      streetDialogue = {
+        speaker: meta.speaker,
+        roleTag: meta.roleTag,
+        identity: profile?.bubbleIdentity,
+        traits: profile?.bubbleTraits,
+        characterId: meta.characterId,
+        cue: reply.cue,
+        line: reply.line,
+        playerLine: reply.playerLine,
+        mood: reply.mood,
+        seq: reply.seq,
+        step: 1,
+        total: 1,
+        finished: true,
+        eerie: Boolean(reply.eerie)
+      };
+    } else if (state.streetShopReply && STREET_SHOP_META[state.streetShopReply.shopId]) {
+      const reply = state.streetShopReply;
+      const meta = STREET_SHOP_META[reply.shopId];
+      const profile = CHARACTER_PROFILES[meta.characterId];
+      streetDialogue = {
+        speaker: meta.speaker,
+        roleTag: meta.roleTag,
+        identity: profile?.bubbleIdentity,
+        traits: profile?.bubbleTraits,
+        characterId: meta.characterId,
+        cue: reply.cue,
+        line: reply.line,
+        playerLine: reply.playerLine,
+        mood: reply.mood,
+        seq: reply.seq,
+        step: 1,
+        total: 1,
+        finished: true,
+        eerie: Boolean(reply.eerie)
+      };
+    } else if (!isBack && informedToday) {
+      streetDialogue = {
+        speaker: '柳裁缝',
+        roleTag: '柳记裁缝铺',
+        identity: CHARACTER_PROFILES.liu_tailor.bubbleIdentity,
+        traits: CHARACTER_PROFILES.liu_tailor.bubbleTraits,
+        characterId: 'liu_tailor',
+        cue: '她捏着一截朱砂红线凑到门檐下，朝你压低了嗓音。',
+        line: `「今夜那位来客最忌一件事：**${nightOrder.taboo}** ${nightOrder.intelHintVerified.replace(/^已核实｜/, '')}」`,
+        mood: 'wary',
+        step: 1,
+        total: 1,
+        finished: true,
+        eerie: false
+      };
+    }
+
+    const activeMeta = activeShop ? STREET_SHOP_META[activeShop] : null;
     return {
-      title: isBack
-        ? `老镇深街 · 民俗旧坊 · 已探 ${visitedCount}/4`
-        : `老镇前街 · 骑楼市集 · 进货 ${state.streetSupplyUses}/2 · 打听 ${state.streetIntelUses}/2`,
+      title: activeMeta
+        ? `入店会客 · ${activeMeta.shopName}`
+        : isBack
+          ? `老镇深街 · 民俗旧坊 · 已探 ${visitedCount}/4`
+          : `老镇前街 · 骑楼市集 · 进货 ${state.streetSupplyUses}/2 · 打听 ${state.streetIntelUses}/2`,
       description: '',
-      notice: isBack
-        ? '可逛德昌茶楼叙旧、墨香书肆翻县志、城隍香火堂上香或老槐巷拾遗（按 ← / A 折返前街）。'
-        : informedToday
-          ? backUnlocked
-            ? `柳裁缝已点破今夜禁忌｜${nightOrder.taboo}（按 → / D 可往深街旧坊探索）`
-            : `柳裁缝已点破今夜禁忌｜${nightOrder.taboo}`
-          : backUnlocked
-            ? '点骑楼各店铺备料问忌，或往右侧深街旧坊继续探索（支持 ←/→ 或 A/D 巡街）。'
-            : '点骑楼各店铺补货备料，或向柳裁缝打听今夜禁忌。',
-      dialogue:
-        !isBack && informedToday
-          ? {
-              speaker: '柳裁缝',
-              roleTag: '柳记裁缝铺',
-              identity: CHARACTER_PROFILES.liu_tailor.bubbleIdentity,
-              traits: CHARACTER_PROFILES.liu_tailor.bubbleTraits,
-              characterId: 'liu_tailor',
-              cue: '她捏着一截朱砂红线凑到门檐下，朝你压低了嗓音。',
-              line: `「今夜那位来客最忌一件事：**${nightOrder.taboo}** ${nightOrder.intelHintVerified.replace(/^已核实｜/, '')}」`,
-              step: 1,
-              total: 1,
-              finished: true,
-              eerie: false
-            }
-          : undefined,
+      notice: activeMeta
+        ? `与${activeMeta.speaker}面对面交谈：可免费搭话打听风声，也可当面谈买卖办正事。`
+        : isBack
+          ? '点店铺门面入店与老板交谈，或直接选下方卡办事（按 ← / A 折返前街）。'
+          : informedToday
+            ? backUnlocked
+              ? `柳裁缝已点破今夜禁忌｜${nightOrder.taboo}（点骑楼门面可入店与老板细谈）`
+              : `柳裁缝已点破今夜禁忌｜${nightOrder.taboo}`
+            : backUnlocked
+              ? '点骑楼各店铺门面推门与老板交谈，或往右侧深街旧坊探索（支持 ←/→ 或 A/D 巡街）。'
+              : '点骑楼各店铺门面推门与老板交谈，也可直接点下方卡补货问忌。',
+      dialogue: streetDialogue,
       moves: buildStreetMoves(state)
     };
   }

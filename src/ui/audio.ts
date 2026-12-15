@@ -49,6 +49,13 @@ export interface SfxEngine {
   badEnd(): void;
   redThreadSnap(): void;
   mirrorReveal(): void;
+  bellChime(): void;
+  flameFlare(): void;
+  incenseTap(): void;
+  woodTap(): void;
+  lanternSway(): void;
+  abacus(): void;
+  teaPour(): void;
   viralCue(kind: ViralAudioKind): void;
 }
 
@@ -574,6 +581,69 @@ export function createSfx(): SfxEngine {
         tone(ac, 'sine', 880, 868, 0.45, 0.028, 0);
         tone(ac, 'triangle', 1320, 1296, 0.36, 0.018, 0.04);
         tone(ac, 'sine', 440, 434, 0.52, 0.022, 0.08);
+      });
+    },
+    bellChime() {
+      runOrQueue((ac) => {
+        // 镇魂铜铃：清脆古铜泛音叠鸣（微失谐古铃质感）
+        tone(ac, 'sine', 1318.5, 1312, 0.72, 0.032, 0);
+        tone(ac, 'sine', 2637, 2618, 0.44, 0.016, 0);
+        tone(ac, 'triangle', 1975.5, 1952, 0.38, 0.014, 0.015);
+        noise(ac, 0.035, 3400, 3.2, 0.018, 0);
+      });
+    },
+    flameFlare() {
+      runOrQueue((ac) => {
+        // 挑亮煤油灯 / 平安烛：火舌轻窜呼声 + 细微灯花噼啪
+        noise(ac, 0.24, 620, 1.0, 0.036, 0);
+        tone(ac, 'sine', 260, 410, 0.14, 0.016, 0.01);
+        noise(ac, 0.035, 2900, 2.8, 0.024, 0.06);
+        noise(ac, 0.025, 3600, 3.1, 0.016, 0.14);
+      });
+    },
+    incenseTap() {
+      runOrQueue((ac) => {
+        // 铜香炉拨灰续香：古铜器轻鸣 + 青烟细丝微响
+        tone(ac, 'sine', 740, 732, 0.42, 0.024, 0);
+        tone(ac, 'triangle', 1480, 1456, 0.22, 0.012, 0.01);
+        noise(ac, 0.28, 2200, 1.6, 0.02, 0.04);
+      });
+    },
+    woodTap() {
+      runOrQueue((ac) => {
+        // 轻叩老榆木柜台：厚实中空木案轻响
+        tone(ac, 'triangle', 186, 108, 0.075, 0.055, 0);
+        tone(ac, 'sine', 340, 220, 0.055, 0.024, 0);
+        noise(ac, 0.04, 780, 2.4, 0.026, 0);
+      });
+    },
+    lanternSway() {
+      runOrQueue((ac) => {
+        // 轻触红灯笼：竹骨微吱 + 薄宣纸壳轻沙声
+        tone(ac, 'sine', 420, 355, 0.11, 0.014, 0);
+        noise(ac, 0.16, 1680, 1.35, 0.032, 0.01);
+        noise(ac, 0.12, 1280, 1.1, 0.02, 0.11);
+      });
+    },
+    abacus() {
+      runOrQueue((ac) => {
+        // 杂货铺红木算盘珠三连清脆拨响
+        for (const [d, f] of [
+          [0, 1420],
+          [0.055, 1680],
+          [0.115, 1520]
+        ] as Array<[number, number]>) {
+          tone(ac, 'triangle', f, f * 0.62, 0.032, 0.036, d);
+          noise(ac, 0.025, 2200, 2.8, 0.022, d);
+        }
+      });
+    },
+    teaPour() {
+      runOrQueue((ac) => {
+        // 德昌茶楼：青花瓷盏轻碰 + 热茶微涌
+        tone(ac, 'sine', 2093, 2060, 0.28, 0.018, 0);
+        tone(ac, 'sine', 3136, 3090, 0.18, 0.01, 0.01);
+        noise(ac, 0.24, 1450, 1.4, 0.022, 0.05);
       });
     },
     viralCue(kind: ViralAudioKind) {

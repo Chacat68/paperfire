@@ -1,8 +1,9 @@
 import './styles/game.css';
 import { getBodyAnomalyForDay } from './data/immersion';
 import { getDayMeta, getNightOrderById, getScheduledNightOrder } from './data/night';
+import { STREET_SHOP_META } from './data/streetDialogues';
 import { GAMEPLAY_UNLOCK_DAYS } from './data/systemShop';
-import type { ActionOption, GameState } from './data/types';
+import type { ActionOption, GameState, StreetShopId } from './data/types';
 import {
   buyInspectionTool,
   buyShopUpgrade,
@@ -22,7 +23,9 @@ import {
   importBackupCode,
   infuseSystemExp,
   learnSystemSkill,
+  leaveStreetShop,
   loadRun,
+  openStreetShop,
   redeemSystemSupply,
   saveRun,
   scanTonightTrapIntel,
@@ -31,6 +34,7 @@ import {
   type CreateRunOptions
 } from './engine';
 import { createComic2DScene } from './scene/comic2dScene';
+import { actionIdToShopFx } from './scene/shopInteractFx';
 import { createSfx, resolveAmbientScene, type FolkPreviewKind, type ViralAudioKind } from './ui/audio';
 import { createDialogsController } from './ui/dialogs';
 import { createEndingScreenController } from './ui/endingScreen';
@@ -124,6 +128,27 @@ const sceneCtrl = createComic2DScene(
     state.dialogueStep = 0;
     sfx.creak();
     sfx.paper();
+    render();
+  },
+  (propSfx) => {
+    if (propSfx === 'lantern') sfx.lanternSway();
+    else if (propSfx === 'incense') sfx.incenseTap();
+    else if (propSfx === 'flame') sfx.flameFlare();
+    else if (propSfx === 'bell') sfx.bellChime();
+    else if (propSfx === 'wood') sfx.woodTap();
+    else if (propSfx === 'creak') sfx.creak();
+    else sfx.paper();
+  },
+  (shopId: StreetShopId) => {
+    if (state.phase !== 'day' || state.dayTab !== 'street') return;
+    openStreetShop(state, shopId);
+    const meta = STREET_SHOP_META[shopId];
+    if (meta?.enterSfx === 'abacus') sfx.abacus();
+    else if (meta?.enterSfx === 'tea') sfx.teaPour();
+    else if (meta?.enterSfx === 'bell') sfx.bellChime();
+    else if (meta?.enterSfx === 'incense') sfx.incenseTap();
+    else if (meta?.enterSfx === 'wood') sfx.woodTap();
+    else sfx.paper();
     render();
   }
 );
@@ -230,6 +255,7 @@ function isModalPaused(): boolean {
 function isReadingDialogue(): boolean {
   return (
     (state.phase === 'day' && state.dayTab === 'orders' && Boolean(state.selectedOrderId)) ||
+    (state.phase === 'day' && state.dayTab === 'street' && Boolean(state.activeStreetShop)) ||
     (state.phase === 'board' && Boolean(state.selectedNightOrderId))
   );
 }
@@ -284,6 +310,8 @@ const dialogs = createDialogsController(
   (upgradeId) => {
     if (buyShopUpgrade(state, upgradeId)) {
       sfx.stamp();
+      sfx.bellChime();
+      sceneCtrl?.triggerShopActionFx('upgrade');
       render();
       return true;
     }
@@ -346,6 +374,7 @@ const dialogs = createDialogsController(
       if (buyInspectionTool(state, toolId)) {
         sfx.stamp();
         sfx.reward();
+        sceneCtrl?.triggerShopActionFx('upgrade');
         render();
         return true;
       }
@@ -357,6 +386,8 @@ const dialogs = createDialogsController(
         if (res.leveledUp) {
           sfx.stamp();
           sfx.reward();
+          sfx.bellChime();
+          sceneCtrl?.triggerShopActionFx('upgrade');
           if (res.level >= 12 && !state.endless) {
             state.message = '【阿契满阶】纸火系统已臻满级 Lv.12「掌灯破界」！随时可点右侧「阿契满阶 · 启封终局」或迎接天明揭晓结局。';
           }
@@ -649,6 +680,7 @@ function runMove(move: ActionOption) {
     return;
   } else if (prevPhase === 'day' && state.phase === 'board') {
     sfx.lock();
+    sceneCtrl?.triggerShopActionFx('door_ward');
     const nextNight = getScheduledNightOrder(state.day, state.h);
     const atm = state.nightAtmosphere;
     hud.showTransition(
@@ -697,6 +729,7 @@ function runMove(move: ActionOption) {
     sfx.reward();
     sfx.gust();
     triggerStageFx('banish', '破');
+    sceneCtrl?.triggerShopActionFx('bell_ring');
   } else if (
     move.id.startsWith('accept_later_') ||
     move.id.startsWith('extend_day_') ||
@@ -707,9 +740,11 @@ function runMove(move: ActionOption) {
     sfx.reward();
     sfx.gust();
     triggerStageFx('banish', '破');
+    sceneCtrl?.triggerShopActionFx('bell_ring');
   } else if (move.id.startsWith('reject_night_')) {
     sfx.omen();
     triggerStageFx('omen', '忌');
+    sceneCtrl?.triggerShopActionFx('omen_chill');
   } else if (move.id.startsWith('inspect_red_thread_')) {
     sfx.redThreadSnap();
     const targetOrderId = move.id.slice('inspect_red_thread_'.length);
@@ -738,17 +773,48 @@ function runMove(move: ActionOption) {
     sfx.stamp();
     sfx.reward();
     triggerStageFx('banish', '破');
+    sceneCtrl?.triggerShopActionFx('bell_ring');
   } else if (move.id.startsWith('vir-') && viralAudio) {
     sfx.viralCue(viralAudio);
     sfx.stamp();
     triggerStageFx('seal', '契');
+    sceneCtrl?.triggerShopActionFx('bell_ring');
   } else if (move.id === 'advance_night_dialogue') {
     sfx.creak();
+  } else if (move.id === 'leave_street_shop') {
+    sfx.creak();
+  } else if (move.id.startsWith('enter_shop_')) {
+    const sid = move.id.slice('enter_shop_'.length) as StreetShopId;
+    const meta = STREET_SHOP_META[sid];
+    if (meta?.enterSfx === 'abacus') sfx.abacus();
+    else if (meta?.enterSfx === 'tea') sfx.teaPour();
+    else if (meta?.enterSfx === 'bell') sfx.bellChime();
+    else if (meta?.enterSfx === 'incense') sfx.incenseTap();
+    else sfx.woodTap();
+  } else if (move.id.startsWith('chat_street_')) {
+    const mood = state.streetShopReply?.mood;
+    if (mood === 'eerie') sfx.creak();
+    else if (mood === 'pleased') sfx.woodTap();
+    else sfx.paper();
+  } else if (move.id === 'supply_small' || move.id === 'supply_large') {
+    sfx.abacus();
+  } else if (move.id === 'explore_teahouse') {
+    sfx.teaPour();
+  } else if (move.id === 'explore_shrine') {
+    sfx.bellChime();
+  } else if (move.id === 'incense_dirty_supply' || move.id === 'incense_shift_heat') {
+    sfx.incenseTap();
   } else if (move.id === 'return_to_shop') {
     sfx.creak();
     sfx.paper();
   } else if (state.pts > prevPts) {
-    if (move.id.startsWith('craft_')) playCraftRitualToast();
+    if (move.id.startsWith('craft_')) {
+      playCraftRitualToast();
+      sceneCtrl?.triggerShopActionFx('craft');
+    } else {
+      const shopFxKind = actionIdToShopFx(move.id);
+      if (shopFxKind) sceneCtrl?.triggerShopActionFx(shopFxKind);
+    }
     sfx.reward();
   } else if (
     move.id.startsWith('craft_') ||
@@ -765,16 +831,24 @@ function runMove(move: ActionOption) {
       'peak-trim-lamps',
       'peak-avert-chair',
       'skill-ward-flame',
-      'skill-ward-decree'
+      'skill-ward-decree',
+      'incense',
+      'calm-flame',
+      'place-horse'
     ].includes(move.id)
   ) {
     if (move.id.startsWith('craft_')) {
       playCraftRitualToast();
+      sceneCtrl?.triggerShopActionFx('craft');
     } else {
       triggerStageFx('seal', move.id === 'deliver' ? '交' : move.id === 'seal' ? '封' : '镇');
+      const shopFxKind = actionIdToShopFx(move.id);
+      if (shopFxKind) sceneCtrl?.triggerShopActionFx(shopFxKind);
     }
     sfx.stamp();
   } else {
+    const shopFxKind = actionIdToShopFx(move.id);
+    if (shopFxKind) sceneCtrl?.triggerShopActionFx(shopFxKind);
     sfx.paper();
   }
 
@@ -962,10 +1036,17 @@ document.addEventListener('keydown', (event) => {
       }
       syncClockHud();
     }
+  } else if (k === 'escape' && !openDialog && state.phase === 'day' && state.dayTab === 'street' && state.activeStreetShop) {
+    event.preventDefault();
+    leaveStreetShop(state);
+    sfx.creak();
+    render();
   } else if (k === 'g' && !openDialog && state.phase === 'day' && !state.selectedOrderId) {
     event.preventDefault();
     state.dayTab = state.dayTab === 'street' ? 'orders' : 'street';
     state.streetZone = 'front';
+    state.activeStreetShop = null;
+    state.streetShopReply = null;
     state.dialogueStep = 0;
     sfx.creak();
     sfx.paper();
@@ -974,11 +1055,13 @@ document.addEventListener('keydown', (event) => {
     !openDialog &&
     state.phase === 'day' &&
     state.dayTab === 'street' &&
+    !state.activeStreetShop &&
     (event.key === 'ArrowRight' || k === 'd')
   ) {
     if (state.day >= GAMEPLAY_UNLOCK_DAYS.backStreet && state.streetZone !== 'back') {
       event.preventDefault();
       state.streetZone = 'back';
+      state.streetShopReply = null;
       state.message = '你穿过骑楼拱廊，步入烟火深处的后街旧坊。';
       sfx.paper();
       render();
@@ -987,11 +1070,13 @@ document.addEventListener('keydown', (event) => {
     !openDialog &&
     state.phase === 'day' &&
     state.dayTab === 'street' &&
+    !state.activeStreetShop &&
     (event.key === 'ArrowLeft' || k === 'a')
   ) {
     if (state.streetZone === 'back') {
       event.preventDefault();
       state.streetZone = 'front';
+      state.streetShopReply = null;
       state.message = '你沿着骑楼廊道走回前街市集。';
       sfx.paper();
       render();

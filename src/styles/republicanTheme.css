@@ -5580,3 +5580,269 @@ body.ending-active .dialogue-dock {
     grid-template-columns: 1fr;
   }
 }
+
+/* ============================================================================
+   店铺实景物件交互浮签（悬停微标 + 点击轻语 + 热点微弹反馈）
+   ============================================================================ */
+.scene[data-renderer="comic2d"] .hotspot:active {
+  transform: translate(-50%, -48%) scale(0.96);
+}
+
+.shop-prop-hint {
+  position: absolute;
+  z-index: 3;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px 4px 8px;
+  background: rgba(8, 13, 17, 0.82);
+  border: 1px solid rgba(110, 162, 163, 0.38);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.58), inset 0 0 0 1px rgba(236, 224, 200, 0.06);
+  backdrop-filter: blur(8px);
+  color: #efe5d4;
+  font: 600 0.72rem/1.2 var(--serif);
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+  animation: shopHintFade 0.16s ease-out both;
+}
+.shop-prop-hint::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  flex-shrink: 0;
+  background: var(--amber);
+  transform: rotate(45deg);
+  box-shadow: 0 0 8px rgba(233, 190, 128, 0.75);
+}
+.night .shop-prop-hint {
+  border-color: rgba(219, 60, 48, 0.42);
+  background: rgba(14, 11, 14, 0.86);
+}
+.night .shop-prop-hint::before {
+  background: var(--cinnabar-glow);
+  box-shadow: 0 0 8px rgba(219, 60, 48, 0.8);
+}
+@keyframes shopHintFade {
+  from {
+    opacity: 0;
+    transform: translate(-50%, calc(-50% + 4px)) scale(0.96);
+  }
+  to {
+    opacity: 0.94;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+
+.shop-prop-whisper {
+  position: absolute;
+  z-index: 4;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  width: max-content;
+  max-width: min(290px, calc(100vw - 32px));
+  padding: 8px 13px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  background: linear-gradient(150deg, rgba(11, 18, 22, 0.92) 0%, rgba(7, 11, 14, 0.88) 100%);
+  border: 1px solid rgba(110, 162, 163, 0.42);
+  border-left: 2.5px solid var(--amber);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.72), inset 0 0 0 1px rgba(236, 224, 200, 0.06);
+  backdrop-filter: blur(10px);
+}
+.shop-prop-whisper.eerie {
+  background: linear-gradient(150deg, rgba(24, 12, 14, 0.94) 0%, rgba(8, 11, 15, 0.9) 100%);
+  border-color: rgba(219, 60, 48, 0.42);
+  border-left-color: var(--cinnabar-glow);
+  box-shadow: 0 14px 38px rgba(0, 0, 0, 0.78), 0 0 22px rgba(156, 31, 24, 0.22);
+}
+.shop-prop-whisper.pop {
+  animation: shopWhisperRise 2.8s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.spw-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.spw-dot {
+  width: 5px;
+  height: 5px;
+  background: var(--amber);
+  transform: rotate(45deg);
+  box-shadow: 0 0 7px rgba(233, 190, 128, 0.8);
+}
+.shop-prop-whisper.eerie .spw-dot {
+  background: var(--cinnabar-glow);
+  box-shadow: 0 0 8px rgba(219, 60, 48, 0.85);
+}
+.spw-head strong {
+  font: 700 0.7rem/1.2 var(--serif);
+  letter-spacing: 0.14em;
+  color: var(--accent-bright);
+}
+.shop-prop-whisper.eerie .spw-head strong {
+  color: #f4aca0;
+}
+.spw-text {
+  margin: 0;
+  font: 500 0.78rem/1.55 var(--serif);
+  letter-spacing: 0.03em;
+  color: #f2e8d8;
+}
+.shop-prop-whisper.eerie .spw-text {
+  color: #f0dad4;
+}
+@keyframes shopWhisperRise {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, calc(-50% + 8px)) scale(0.96);
+  }
+  10% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  82% {
+    opacity: 1;
+    transform: translate(-50%, calc(-50% - 2px)) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, calc(-50% - 10px)) scale(0.98);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shop-prop-hint,
+  .shop-prop-whisper.pop {
+    animation: none !important;
+  }
+}
+
+/* ============================================================================
+   老板面对面交谈：双向发言条、逐字打字机光韵、立绘即时神态反应、搭话签牌样式
+   ============================================================================ */
+.sb-player-line {
+  margin: 0;
+  padding: 5px 10px;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  background: rgba(110, 162, 163, 0.08);
+  border-left: 2px solid rgba(110, 162, 163, 0.56);
+  font: 500 0.78rem/1.45 var(--serif);
+  color: #bcd2d3;
+  animation: sbPlayerSlide 0.2s ease-out both;
+}
+.sb-player-line[hidden] {
+  display: none !important;
+}
+.sb-player-line .sbp-you {
+  flex-shrink: 0;
+  padding: 0 5px;
+  font: 700 0.64rem/1.5 var(--serif);
+  letter-spacing: 0.08em;
+  color: #e4f2f2;
+  background: rgba(110, 162, 163, 0.24);
+  border: 1px solid rgba(110, 162, 163, 0.48);
+}
+.sb-player-line .sbp-say {
+  color: #d7e4e4;
+  letter-spacing: 0.02em;
+}
+.speech-bubble.eerie .sb-player-line {
+  background: rgba(219, 60, 48, 0.08);
+  border-left-color: rgba(219, 60, 48, 0.55);
+}
+.speech-bubble.eerie .sb-player-line .sbp-you {
+  color: #ffd9ce;
+  background: rgba(156, 31, 24, 0.34);
+  border-color: rgba(219, 60, 48, 0.52);
+}
+@keyframes sbPlayerSlide {
+  from {
+    opacity: 0;
+    transform: translateX(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.sb-line.is-typing::after {
+  content: "▍";
+  display: inline-block;
+  margin-left: 2px;
+  color: var(--amber);
+  font-size: 0.85em;
+  animation: sbCaretBlink 0.65s steps(2, end) infinite;
+}
+.speech-bubble.eerie .sb-line.is-typing::after {
+  color: var(--cinnabar-glow);
+}
+@keyframes sbCaretBlink {
+  0%, 100% { opacity: 0.9; }
+  50% { opacity: 0.15; }
+}
+
+/* 立绘随交谈内容即时产生微神态反应（点头/喜悦/警惕/阴寒） */
+.stage-hero.reacting[data-react="warm"] .hero-portrait-box {
+  animation: heroReactWarm 0.48s cubic-bezier(0.22, 1, 0.36, 1) forwards, heroBreath 6.6s ease-in-out 0.48s infinite;
+}
+.stage-hero.reacting[data-react="pleased"] .hero-portrait-box {
+  animation: heroReactPleased 0.52s cubic-bezier(0.22, 1, 0.36, 1) forwards, heroBreath 6.6s ease-in-out 0.52s infinite;
+}
+.stage-hero.reacting[data-react="wary"] .hero-portrait-box {
+  animation: heroReactWary 0.5s cubic-bezier(0.22, 1, 0.36, 1) forwards, heroBreath 6.6s ease-in-out 0.5s infinite;
+}
+.stage-hero.reacting[data-react="eerie"] .hero-portrait-box {
+  animation: heroReactEerie 0.54s ease-out forwards, heroBreath 6.6s ease-in-out 0.54s infinite;
+}
+@keyframes heroReactWarm {
+  0% { transform: translateY(0) scale(1); }
+  38% { transform: translateY(4px) scale(1.015); }
+  100% { transform: translateY(0) scale(1); }
+}
+@keyframes heroReactPleased {
+  0% { transform: translateY(0) scale(1); filter: brightness(1); }
+  36% { transform: translateY(-7px) scale(1.028); filter: brightness(1.08); }
+  100% { transform: translateY(0) scale(1); filter: brightness(1); }
+}
+@keyframes heroReactWary {
+  0% { transform: translateX(0) scale(1); }
+  28% { transform: translateX(-6px) scale(0.992); }
+  66% { transform: translateX(3px) scale(1); }
+  100% { transform: translateX(0) scale(1); }
+}
+@keyframes heroReactEerie {
+  0% { transform: translate3d(0, 0, 0); filter: contrast(1.03); }
+  22% { transform: translate3d(-4px, -2px, 0) scale(1.012); filter: contrast(1.14) brightness(0.92); }
+  52% { transform: translate3d(4px, 1px, 0) scale(1.008); filter: contrast(1.1); }
+  100% { transform: translate3d(0, 0, 0) scale(1); filter: contrast(1.03); }
+}
+
+/* 街巷入店「搭话」对话卡区分风格（青瓷对话边线） */
+.action-card.chat-move {
+  border-color: rgba(110, 162, 163, 0.44);
+  border-left: 3px solid var(--mist-light);
+  background: linear-gradient(145deg, rgba(18, 34, 38, 0.92), rgba(10, 18, 22, 0.95));
+}
+.action-card.chat-move .ac-tag {
+  border-color: rgba(110, 162, 163, 0.56);
+  background: rgba(76, 132, 134, 0.24);
+  color: #d6f0f0;
+}
+.action-card.chat-move:not(:disabled):hover,
+.action-card.chat-move:not(:disabled):focus-visible {
+  border-color: #9ed4d6;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.62), 0 0 16px rgba(110, 162, 163, 0.28);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sb-player-line,
+  .sb-line.is-typing::after,
+  .stage-hero.reacting .hero-portrait-box {
+    animation: none !important;
+  }
+}

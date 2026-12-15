@@ -9,8 +9,9 @@ import {
   type StreetCausalEchoDef,
   type StreetEchoSpot
 } from '../data/street';
+import { STREET_SHOP_META, getShopActionReaction } from '../data/streetDialogues';
 import { GAMEPLAY_UNLOCK_DAYS, TOWN_INTEL_DOCS } from '../data/systemShop';
-import type { ActionOption, CardIconKind, CraftMode, DayOrderDef, GameState } from '../data/types';
+import type { ActionOption, CardIconKind, CraftMode, DayOrderDef, GameState, StreetShopId } from '../data/types';
 import { paginateDialogueBeats } from './dialogue';
 import { getPhaseDurationSec, hasSkill, hasToken, markCharacterMet, note, recordVisit } from './state';
 import { hasEndlessEdict } from './endless';
@@ -300,6 +301,8 @@ export function passDayDirectly(state: GameState): void {
 
   state.selectedOrderId = null;
   state.selectedNightOrderId = null;
+  state.activeStreetShop = null;
+  state.streetShopReply = null;
   state.dialogueStep = 0;
   state.outcomes[state.day] = 'rested';
   state.lastSettleSummary = `第 ${state.day} 日静度休整，提前闭门落闩，安稳度过至次日天明。`;
@@ -332,6 +335,8 @@ export function flipToNight(state: GameState, options?: { roll?: number }): void
   );
   state.selectedOrderId = null;
   state.selectedNightOrderId = null;
+  state.activeStreetShop = null;
+  state.streetShopReply = null;
   state.dialogueStep = 0;
   state.rejectedNightOrderIds = [];
   state.inspectedNightOrderIds = {};
@@ -394,11 +399,17 @@ export function buildDayOrderMoves(state: GameState): ActionOption[] {
       const finished = stepIdx >= totalBeats - 1;
 
       if (!finished) {
+        const replyPrompt =
+          stepIdx === 0
+            ? '「请讲，这单有何讲究？」'
+            : stepIdx === totalBeats - 2
+              ? '「还有什么忌讳或要求？」'
+              : '「我记下了，往下说」';
         return [
           {
             id: 'advance_dialogue',
-            title: '继续听下去',
-            detail: '听完经过后再决定接不接单',
+            title: replyPrompt,
+            detail: '回应主顾 · 听完经过再定接不接单',
             primary: true,
             run: () => {
               state.dialogueStep = Math.min(totalBeats - 1, state.dialogueStep + 1);
@@ -738,11 +749,165 @@ export function buildDayOrderMoves(state: GameState): ActionOption[] {
   return moves;
 }
 
+function nextStreetSeq(state: GameState): number {
+  return (state.streetShopReply?.seq ?? 0) + 1;
+}
+
+function setShopActionReply(state: GameState, shopId: StreetShopId, actionId: string) {
+  const rx = getShopActionReaction(shopId, actionId, state);
+  state.streetShopReply = {
+    shopId,
+    topicId: actionId,
+    playerLine: rx.playerLine,
+    cue: rx.cue,
+    line: rx.line,
+    mood: rx.mood,
+    eerie: rx.eerie,
+    seq: nextStreetSeq(state)
+  };
+}
+
+export function openStreetShop(state: GameState, shopId: StreetShopId): void {
+  const meta = STREET_SHOP_META[shopId];
+  if (!meta) return;
+  if (shopId === 'incense' && state.day < GAMEPLAY_UNLOCK_DAYS.incenseRival) return;
+  if (meta.zone === 'back' && state.day < GAMEPLAY_UNLOCK_DAYS.backStreet) return;
+  state.dayTab = 'street';
+  state.streetZone = meta.zone;
+  state.activeStreetShop = shopId;
+  markCharacterMet(state, meta.characterId);
+  const g = meta.greet(state);
+  state.streetShopReply = {
+    shopId,
+    topicId: 'greet',
+    cue: g.cue,
+    line: g.line,
+    mood: g.mood,
+    eerie: g.eerie,
+    seq: nextStreetSeq(state)
+  };
+  state.message = '';
+}
+
+export function leaveStreetShop(state: GameState): void {
+  const prev = state.activeStreetShop;
+  state.activeStreetShop = null;
+  state.streetShopReply = null;
+  if (prev && STREET_SHOP_META[prev]) {
+    state.message = STREET_SHOP_META[prev].farewell(state);
+  }
+}
+
+function shopIdForStreetMove(moveId: string): StreetShopId | null {
+  if (moveId === 'supply_small' || moveId === 'supply_large') return 'grocery';
+  if (moveId === 'supply_lin_clean') return 'clinic';
+  if (moveId === 'inquire_liu' || moveId === 'prepare_strip' || moveId === 'craft_talisman') return 'tailor';
+  if (moveId === 'incense_dirty_supply' || moveId === 'incense_shift_heat') return 'incense';
+  if (moveId === 'explore_teahouse') return 'teahouse';
+  if (moveId === 'explore_bookstore') return 'bookstore';
+  if (moveId === 'explore_shrine') return 'shrine';
+  if (moveId === 'explore_alley' || moveId === 'calm_rumor') return 'alley';
+  return null;
+}
+
 export function buildStreetMoves(state: GameState): ActionOption[] {
   const moves: ActionOption[] = [];
   const backUnlocked = state.day >= GAMEPLAY_UNLOCK_DAYS.backStreet;
-  const zone = backUnlocked && state.streetZone === 'back' ? 'back' : 'front';
+  const activeShop = state.activeStreetShop ?? null;
+  const zone = activeShop
+    ? STREET_SHOP_META[activeShop].zone
+    : backUnlocked && state.streetZone === 'back'
+      ? 'back'
+      : 'front';
   const visitedToday = state.streetVisitedToday ?? [];
+
+  const finalizeStreetView = (rawMoves: ActionOption[]): ActionOption[] => {
+    if (!activeShop) {
+      const reply = state.streetShopReply;
+      if (reply && STREET_SHOP_META[reply.shopId]) {
+        const meta = STREET_SHOP_META[reply.shopId];
+        const insertIdx = rawMoves.findIndex((m) => m.id === 'return_to_shop');
+        const talkBtn: ActionOption = {
+          id: `enter_shop_${reply.shopId}`,
+          title: `与${meta.speaker}细聊`,
+          detail: `进${meta.shopName}搭话互动`,
+          presentation: 'control',
+          run: () => openStreetShop(state, reply.shopId)
+        };
+        if (insertIdx >= 0) {
+          rawMoves.splice(insertIdx, 0, talkBtn);
+        } else {
+          rawMoves.push(talkBtn);
+        }
+      }
+      return rawMoves;
+    }
+
+    const meta = STREET_SHOP_META[activeShop];
+    const shopBusinessMoves = rawMoves
+      .filter((m) => shopIdForStreetMove(m.id) === activeShop)
+      .map((m) => ({
+        ...m,
+        presentation: undefined,
+        card: undefined
+      }));
+
+    const chatDone = state.streetChatDoneToday ?? [];
+    const chatMoves: ActionOption[] = meta.chatTopics.map((topic) => {
+      const chatKey = `${activeShop}:${topic.id}`;
+      const asked = chatDone.includes(chatKey);
+      return {
+        id: `chat_street_${activeShop}_${topic.id}`,
+        title: topic.buttonTitle,
+        detail: asked ? `${topic.buttonDetail} · 已聊过` : topic.buttonDetail,
+        run: () => {
+          state.streetChatDoneToday ??= [];
+          if (!state.streetChatDoneToday.includes(chatKey)) {
+            state.streetChatDoneToday.push(chatKey);
+          }
+          const ans = topic.reply(state);
+          state.streetShopReply = {
+            shopId: activeShop,
+            topicId: topic.id,
+            playerLine: topic.playerLine,
+            cue: ans.cue,
+            line: ans.line,
+            mood: ans.mood,
+            eerie: ans.eerie,
+            seq: nextStreetSeq(state)
+          };
+          state.message = '';
+        }
+      };
+    });
+
+    const controls: ActionOption[] = [
+      {
+        id: 'leave_street_shop',
+        title: `‹ 走出${meta.shopName}`,
+        detail: meta.zone === 'back' ? '回到深街旧坊' : '回到前街骑楼',
+        primary: true,
+        presentation: 'control',
+        run: () => leaveStreetShop(state)
+      },
+      {
+        id: 'return_to_shop',
+        title: '返回纸扎铺',
+        detail: '回柜台接单或落锁',
+        presentation: 'control',
+        run: () => {
+          state.dayTab = 'orders';
+          state.streetZone = 'front';
+          state.activeStreetShop = null;
+          state.streetShopReply = null;
+          state.selectedOrderId = null;
+          state.dialogueStep = 0;
+        }
+      }
+    ];
+
+    return [...shopBusinessMoves, ...chatMoves, ...controls];
+  };
 
   if (zone === 'back') {
     const didTeahouse = visitedToday.includes('teahouse');
@@ -798,6 +963,7 @@ export function buildStreetMoves(state: GameState): ActionOption[] {
           state,
           `你在德昌茶楼沏茶叙旧（人情 +1，信任 +1，阴气 −${teahouseYinDrop}${weatherBack.streetCalmBonusYin > 0 ? `，含天象·${weatherBack.label}` : ''}）。${rumor}`
         );
+        setShopActionReply(state, 'teahouse', 'explore_teahouse');
         tryTriggerStreetEcho(state, 'teahouse');
       }
     });
@@ -856,6 +1022,7 @@ export function buildStreetMoves(state: GameState): ActionOption[] {
         } else {
           note(state, '你在墨香书肆翻阅民国旧县志，记下几段镇界掌故（功德 +10，阴气 −1）。');
         }
+        setShopActionReply(state, 'bookstore', 'explore_bookstore');
         tryTriggerStreetEcho(state, 'bookstore');
         syncCodexMilestones(state);
       }
@@ -907,6 +1074,7 @@ export function buildStreetMoves(state: GameState): ActionOption[] {
           state,
           `你在城隍香火堂虔诚敬上三炷清香：阴气 −${shrineTotalYinDrop}${weatherBack.streetCalmBonusYin > 0 ? `（含天象·${weatherBack.label} −1）` : ''}${shrineBadgeBonus > 0 ? '（三号病房通行牌额外 −1）' : ''}${state.helper.hired ? '，顺带替小栓求得平安符（胆量 +2）' : ''}。`
         );
+        setShopActionReply(state, 'shrine', 'explore_shrine');
         tryTriggerStreetEcho(state, 'shrine');
       }
     });
@@ -972,6 +1140,7 @@ export function buildStreetMoves(state: GameState): ActionOption[] {
           state,
           `【老槐巷拾遗】${todayFind.narrative}${weatherBack.alleyBonusPts > 0 ? `（天象·${weatherBack.label}显露旧雾印记，额外功德 +${weatherBack.alleyBonusPts}！）` : ''}`
         );
+        setShopActionReply(state, 'alley', 'explore_alley');
         tryTriggerStreetEcho(state, 'alley');
         syncCodexMilestones(state);
       }
@@ -1003,6 +1172,7 @@ export function buildStreetMoves(state: GameState): ActionOption[] {
           state.calmDone = true;
           markCharacterMet(state, 'ajie_day');
           note(state, '阿杰在镇群里接了句圆场话，街坊对铺子松了点口风。');
+          setShopActionReply(state, 'alley', 'calm_rumor');
         }
       });
     }
@@ -1015,6 +1185,8 @@ export function buildStreetMoves(state: GameState): ActionOption[] {
         presentation: 'control',
         run: () => {
           state.streetZone = 'front';
+          state.activeStreetShop = null;
+          state.streetShopReply = null;
           state.message = '你沿着骑楼廊道走回前街市集。';
         }
       },
@@ -1027,13 +1199,15 @@ export function buildStreetMoves(state: GameState): ActionOption[] {
         run: () => {
           state.dayTab = 'orders';
           state.streetZone = 'front';
+          state.activeStreetShop = null;
+          state.streetShopReply = null;
           state.selectedOrderId = null;
           state.dialogueStep = 0;
         }
       }
     );
 
-    return moves;
+    return finalizeStreetView(moves);
   }
 
   // ===== 前街 · 市集骑楼 =====
@@ -1083,6 +1257,7 @@ export function buildStreetMoves(state: GameState): ActionOption[] {
           state,
           `在${sup.vendor}补了货（花 ${actualCostM} 现${hasCourierDiscount ? '，四四四回执立减 3' : ''}）：纸料 +${sup.gainS}${sup.dropYin ? `，阴气 −${sup.dropYin}` : ''}。`
         );
+        setShopActionReply(state, isClinic ? 'clinic' : 'grocery', sup.id);
       }
     });
   }
@@ -1126,6 +1301,7 @@ export function buildStreetMoves(state: GameState): ActionOption[] {
           state,
           '【对门香火店】你趁着没人低价收了王老三一捆受潮脏纸料（现 −8，纸料 +6，阴气 +2）。'
         );
+        setShopActionReply(state, 'incense', 'incense_dirty_supply');
       }
     });
 
@@ -1177,6 +1353,7 @@ export function buildStreetMoves(state: GameState): ActionOption[] {
               '【对门香火店】你花 14 块借王老三大香炉分摊了铺里阴气（阴气 −2，信任 −1），但他转头就在街口嘀咕你铺子生意不顺。'
             );
           }
+          setShopActionReply(state, 'incense', 'incense_shift_heat');
         }
       });
     }
@@ -1227,6 +1404,7 @@ export function buildStreetMoves(state: GameState): ActionOption[] {
         state,
         `柳裁缝点破了今夜诡异忌讳：「${nightOrder.taboo}」${sealedTongueCostF > 0 ? '（闭口禁言律令额外耗 1 人情）' : ''}`
       );
+      setShopActionReply(state, 'tailor', 'inquire_liu');
       tryTriggerStreetEcho(state, 'tailor');
     }
   });
@@ -1260,6 +1438,7 @@ export function buildStreetMoves(state: GameState): ActionOption[] {
         state.s -= 1;
         state.items.strip += 1;
         note(state, '窄纸带折好，夹进了夜里那本账。');
+        setShopActionReply(state, 'tailor', 'prepare_strip');
       }
     });
   } else if (state.day >= GAMEPLAY_UNLOCK_DAYS.craftTalisman) {
@@ -1299,6 +1478,7 @@ export function buildStreetMoves(state: GameState): ActionOption[] {
             ? '巧用边角料折好一张朱砂安神纸符（免耗纸料），留着夜里压局面用。'
             : '提前折好一张朱砂安神纸符，留着夜里压局面用。'
         );
+        setShopActionReply(state, 'tailor', 'craft_talisman');
         tryTriggerStreetEcho(state, 'tailor');
       }
     });
@@ -1316,6 +1496,8 @@ export function buildStreetMoves(state: GameState): ActionOption[] {
       presentation: 'control',
       run: () => {
         state.streetZone = 'back';
+        state.activeStreetShop = null;
+        state.streetShopReply = null;
         state.message = '你穿过骑楼拱廊，步入烟火深处的后街旧坊。';
       }
     });
@@ -1329,10 +1511,12 @@ export function buildStreetMoves(state: GameState): ActionOption[] {
     run: () => {
       state.dayTab = 'orders';
       state.streetZone = 'front';
+      state.activeStreetShop = null;
+      state.streetShopReply = null;
       state.selectedOrderId = null;
       state.dialogueStep = 0;
     }
   });
 
-  return moves;
+  return finalizeStreetView(moves);
 }

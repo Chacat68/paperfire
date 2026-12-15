@@ -1,10 +1,10 @@
-import { getCharacterForDayOrder, getCharacterForNightOrder } from '../data/characters';
+import { CHARACTER_PROFILES, getCharacterForDayOrder, getCharacterForNightOrder } from '../data/characters';
 import { NIGHT_ORDERS, getNightOrderById, getScheduledNightOrder } from '../data/night';
 import { ORDER_BY_ID } from '../data/orders';
 import { buildPeepholeObservation, computeSystemLevel, isNightPhase } from '../engine';
 import { getPortraitForCharacter } from '../data/portraits';
 import { GAMEPLAY_UNLOCK_DAYS } from '../data/systemShop';
-import type { ActionOption, GameState, StageDialogueView, SystemLevelId } from '../data/types';
+import type { ActionOption, DialogueMood, GameState, StageDialogueView, StreetShopId, SystemLevelId } from '../data/types';
 import { type GuestVariant } from './comic2d/characters';
 import { createEerieEventController, type EerieEventKind } from './comic2d/eerieEvents';
 import { type StreetSpotKey } from './comic2d/streetScene';
@@ -20,6 +20,15 @@ import {
   resolveHeroEntranceStyle,
   type HeroEntranceStyle
 } from './heroEntranceFx';
+import {
+  actionIdToShopFx,
+  backdropToScreen,
+  createShopInteractController,
+  hotspotKeyToProp,
+  type ShopActionFxKind,
+  type ShopPropId,
+  type ShopPropSfxKind
+} from './shopInteractFx';
 import { createComicPatterns } from './comic2d/textures';
 
 export function getShopSceneSrc(level: SystemLevelId, period: 'day' | 'night'): string {
@@ -35,6 +44,7 @@ export interface ShopSceneController {
   sync(state: GameState, moves: ActionOption[], dialogue?: StageDialogueView): void;
   highlight(actionId: string, active: boolean): void;
   triggerInspectFx(kind: 'red_thread' | 'bronze_mirror', isTrap: boolean): void;
+  triggerShopActionFx(kind: ShopActionFxKind): void;
   setPaused(paused: boolean): void;
   dispose(): void;
 }
@@ -95,6 +105,8 @@ interface DustMote {
   r: number;
   speed: number;
   phase: number;
+  ox: number;
+  oy: number;
 }
 
 function createDustMotes(): DustMote[] {
@@ -108,7 +120,9 @@ function createDustMotes(): DustMote[] {
     y: 120 + rand() * 520,
     r: 1.2 + rand() * 2.1,
     speed: 6 + rand() * 12,
-    phase: rand() * Math.PI * 2
+    phase: rand() * Math.PI * 2,
+    ox: 0,
+    oy: 0
   }));
 }
 
@@ -117,7 +131,9 @@ export function createComic2DScene(
   scenePanel: HTMLElement,
   markerLayer: HTMLElement,
   onEerieEvent?: (kind: EerieEventKind) => void,
-  onOpenStreet?: () => void
+  onOpenStreet?: () => void,
+  onShopPropSfx?: (kind: ShopPropSfxKind) => void,
+  onOpenStreetShop?: (shopId: StreetShopId) => void
 ): ShopSceneController | null {
   const canvas = document.createElement('canvas');
   canvas.setAttribute('aria-hidden', 'true');
@@ -133,6 +149,7 @@ export function createComic2DScene(
   const paperPattern = ctx.createPattern(patterns.paperTile, 'repeat');
   const dustMotes = createDustMotes();
   const eerieCtrl = createEerieEventController(onEerieEvent);
+  const shopFx = createShopInteractController();
 
   const rawTargets: Array<Omit<Hotspot2D, 'marker'>> = [
     {
@@ -246,7 +263,7 @@ export function createComic2DScene(
         ['go', '赴约']
       ]
     },
-    // ===== 前街 · 骑楼市集建筑热点（签牌精准锚定于各铺子门口）=====
+    // ===== 前街 · 骑楼市集建筑热点（签牌精准锚定于各铺子门口，点击推门与老板交谈）=====
     {
       key: 'street_grocery',
       mode: 'street',
@@ -257,10 +274,7 @@ export function createComic2DScene(
       rx: 168,
       ry: 165,
       markerY: 622,
-      choices: [
-        ['supply_small', '镇集杂货进货'],
-        ['supply_large', '大批量进货']
-      ]
+      choices: [['open_street_shop:grocery', '镇集杂货铺 · 周掌柜']]
     },
     {
       key: 'street_clinic',
@@ -272,7 +286,7 @@ export function createComic2DScene(
       rx: 174,
       ry: 165,
       markerY: 622,
-      choices: [['supply_lin_clean', '林氏诊所备药纸']]
+      choices: [['open_street_shop:clinic', '林氏诊所 · 林医生']]
     },
     {
       key: 'street_tailor',
@@ -284,11 +298,7 @@ export function createComic2DScene(
       rx: 174,
       ry: 165,
       markerY: 622,
-      choices: [
-        ['inquire_liu', '向柳裁缝问忌'],
-        ['prepare_strip', '裁窄纸带'],
-        ['craft_talisman', '借案折安神符']
-      ]
+      choices: [['open_street_shop:tailor', '柳记裁缝铺 · 柳裁缝']]
     },
     {
       key: 'street_nav_back',
@@ -310,10 +320,7 @@ export function createComic2DScene(
       rx: 88,
       ry: 145,
       markerY: 622,
-      choices: [
-        ['incense_dirty_supply', '对门香火店'],
-        ['incense_shift_heat', '托对门香火店']
-      ]
+      choices: [['open_street_shop:incense', '对门香火店 · 王老三']]
     },
     // ===== 深街 · 民俗旧坊建筑热点（签牌精准锚定于各铺子门口，cx=1960）=====
     {
@@ -337,7 +344,7 @@ export function createComic2DScene(
       rx: 170,
       ry: 165,
       markerY: 622,
-      choices: [['explore_teahouse', '德昌茶楼叙旧']]
+      choices: [['open_street_shop:teahouse', '德昌茶楼 · 老板娘']]
     },
     {
       key: 'street_bookstore',
@@ -349,7 +356,7 @@ export function createComic2DScene(
       rx: 164,
       ry: 165,
       markerY: 622,
-      choices: [['explore_bookstore', '墨香书肆翻卷']]
+      choices: [['open_street_shop:bookstore', '墨香书肆 · 老学究']]
     },
     {
       key: 'street_shrine',
@@ -361,7 +368,7 @@ export function createComic2DScene(
       rx: 168,
       ry: 165,
       markerY: 585,
-      choices: [['explore_shrine', '城隍堂上香']]
+      choices: [['open_street_shop:shrine', '城隍香火堂 · 上香']]
     },
     {
       key: 'street_alley',
@@ -373,17 +380,23 @@ export function createComic2DScene(
       rx: 130,
       ry: 160,
       markerY: 605,
-      choices: [
-        ['calm_rumor', '请阿杰圆场'],
-        ['explore_alley', '老槐巷拾遗']
-      ]
+      choices: [['open_street_shop:alley', '老槐巷口 · 阿杰']]
     }
   ];
 
   function perform(action?: string) {
     if (!action) return;
+    const fxKind = actionIdToShopFx(action);
+    if (fxKind && gameState) {
+      shopFx.triggerActionFx(fxKind, width, height, isNightPhase(gameState.phase));
+    }
     if (action === 'open_street') {
       onOpenStreet?.();
+      return;
+    }
+    if (action.startsWith('open_street_shop:')) {
+      const shopId = action.slice('open_street_shop:'.length) as StreetShopId;
+      onOpenStreetShop?.(shopId);
       return;
     }
     const button = document.querySelector<HTMLButtonElement>(`#actions button[data-action="${action}"]`);
@@ -404,6 +417,31 @@ export function createComic2DScene(
     return null;
   }
 
+  function actionToShopProp(action?: string): ShopPropId | null {
+    if (!action) return null;
+    if (action.startsWith('craft_') || action === 'deliver' || action === 'identify' || action === 'audit-ledger') {
+      return 'counter_wood';
+    }
+    if (action === 'night' || action === 'open_street' || action === 'ward-door' || action === 'seal' || action === 'escort') {
+      return 'doorway';
+    }
+    if (action === 'incense' || action === 'use-talisman') return 'incense_burner';
+    if (
+      action === 'use-strip' ||
+      action === 'guard' ||
+      action === 'peak-trim-lamps' ||
+      action === 'calm-flame' ||
+      action === 'skill-ward-flame'
+    ) {
+      return 'candle_lamp';
+    }
+    if (action === 'seat' || action === 'improvise' || action === 'use-ward-doll') return 'paper_doll';
+    if (action === 'place-horse' || action === 'use-paper' || action === 'prepare_strip' || action === 'craft_talisman') {
+      return 'paper_horse';
+    }
+    return null;
+  }
+
   const targets: Hotspot2D[] = [];
   function linkAction(action: string | undefined, isOn: boolean) {
     if (!action) return;
@@ -411,11 +449,20 @@ export function createComic2DScene(
     document
       .querySelectorAll(`#actions button[data-action="${action}"]`)
       .forEach((btn) => btn.classList.toggle('linked', isOn));
+    let matchedProp: ShopPropId | null = null;
     for (const t of targets) {
       const matched = t.action === action || Boolean(spot && t.streetSpot === spot && t.action);
       if (matched) {
         t.marker.classList.toggle('linked', isOn);
+        if (t.mode === 'shop') {
+          matchedProp = hotspotKeyToProp(t.key);
+        }
       }
+    }
+    if (isOn) {
+      shopFx.setLinkedProp(matchedProp ?? actionToShopProp(action));
+    } else {
+      shopFx.setLinkedProp(null);
     }
   }
 
@@ -433,6 +480,59 @@ export function createComic2DScene(
     marker.addEventListener('blur', () => linkAction(target.action, false));
     markerLayer.append(marker);
     targets.push(target);
+  }
+
+  // 店铺实景物件交互浮签（悬停微标 + 点击轻语）
+  const propHoverBadgeEl = document.createElement('div');
+  propHoverBadgeEl.className = 'shop-prop-hint';
+  propHoverBadgeEl.hidden = true;
+  propHoverBadgeEl.setAttribute('aria-hidden', 'true');
+
+  const propWhisperEl = document.createElement('aside');
+  propWhisperEl.className = 'shop-prop-whisper';
+  propWhisperEl.hidden = true;
+  propWhisperEl.setAttribute('role', 'status');
+  propWhisperEl.setAttribute('aria-live', 'polite');
+
+  markerLayer.append(propHoverBadgeEl, propWhisperEl);
+  let propWhisperTimer = 0;
+
+  function hidePropHoverBadge() {
+    if (!propHoverBadgeEl.hidden) propHoverBadgeEl.hidden = true;
+  }
+
+  function showPropHoverBadge(label: string, sx: number, sy: number) {
+    const padX = 76;
+    const topSafe = layoutCache.topSafeHotspot + 6;
+    const botSafe = Math.max(topSafe + 32, layoutCache.deckTop - 32);
+    const px = Math.round(Math.max(padX, Math.min(width - padX, sx)));
+    const py = Math.round(Math.max(topSafe, Math.min(botSafe, sy)));
+    propHoverBadgeEl.textContent = label;
+    propHoverBadgeEl.style.left = `${px}px`;
+    propHoverBadgeEl.style.top = `${py}px`;
+    propHoverBadgeEl.hidden = false;
+  }
+
+  function showPropWhisper(title: string, whisper: string, eerie: boolean, sx: number, sy: number) {
+    window.clearTimeout(propWhisperTimer);
+    const padX = 148;
+    const topSafe = layoutCache.topSafeHotspot + 24;
+    const botSafe = Math.max(topSafe + 60, layoutCache.deckTop - 52);
+    const px = Math.round(Math.max(padX, Math.min(width - padX, sx)));
+    const py = Math.round(Math.max(topSafe, Math.min(botSafe, sy)));
+    propWhisperEl.classList.toggle('eerie', eerie);
+    propWhisperEl.innerHTML = `<span class="spw-head"><i class="spw-dot" aria-hidden="true"></i><strong>${title}</strong></span><p class="spw-text"></p>`;
+    const textEl = propWhisperEl.querySelector<HTMLElement>('.spw-text');
+    if (textEl) textEl.textContent = whisper;
+    propWhisperEl.style.left = `${px}px`;
+    propWhisperEl.style.top = `${py}px`;
+    propWhisperEl.hidden = false;
+    propWhisperEl.classList.remove('pop');
+    void propWhisperEl.offsetWidth;
+    propWhisperEl.classList.add('pop');
+    propWhisperTimer = window.setTimeout(() => {
+      propWhisperEl.hidden = true;
+    }, 2800);
   }
 
   let gameState: GameState | null = null;
@@ -476,12 +576,23 @@ export function createComic2DScene(
   const sbCueEl = document.getElementById('sb-cue') as HTMLElement | null;
   const sbLineEl = document.getElementById('sb-line') as HTMLElement | null;
   const sbFootEl = document.getElementById('sb-foot') as HTMLElement | null;
+  let sbPlayerLineEl: HTMLElement | null = null;
+  if (bubbleEl && sbLineEl) {
+    sbPlayerLineEl = document.createElement('p');
+    sbPlayerLineEl.className = 'sb-player-line';
+    sbPlayerLineEl.hidden = true;
+    bubbleEl.insertBefore(sbPlayerLineEl, sbLineEl);
+  }
   let hasPeepholeObs = false;
   let lastHeroSrc = '';
   let lastHeroOrderKey = '';
   let heroEntranceStyle: HeroEntranceStyle = 'warm_step';
   let heroEntranceStartedAt = 0;
   let heroEntranceDurSec = 1.35;
+  let heroReactTimer = 0;
+  let typewriterTimer = 0;
+  let typewriterFullRaw = '';
+  let typewriterActive = false;
   let inspectFxTimer = 0;
 
   // 缓存 HUD / 底部操作台 / 气泡与头顶名牌尺寸，避免 60fps 主循环中每帧触发布局重排（Forced Reflow）
@@ -535,7 +646,92 @@ export function createComic2DScene(
     }
   }
 
+  function stopTypewriter(revealFull = false) {
+    window.clearInterval(typewriterTimer);
+    typewriterTimer = 0;
+    if (revealFull && typewriterActive && sbLineEl) {
+      renderRichBubbleLine(sbLineEl, typewriterFullRaw);
+    }
+    typewriterActive = false;
+    sbLineEl?.classList.remove('is-typing');
+  }
+
+  function startTypewriterLine(target: HTMLElement, raw: string) {
+    stopTypewriter(false);
+    typewriterFullRaw = raw;
+    if (reducedMotion.matches) {
+      renderRichBubbleLine(target, raw);
+      return;
+    }
+
+    // 预解析富文本片段为逐字单元，确保 **强调重点** 流畅逐字浮现
+    const segments: Array<{ text: string; em: boolean }> = [];
+    for (const part of raw.split(/(\*\*[^*]+\*\*)/g)) {
+      if (!part) continue;
+      if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+        segments.push({ text: part.slice(2, -2), em: true });
+      } else {
+        segments.push({ text: part, em: false });
+      }
+    }
+    const totalChars = segments.reduce((sum, s) => sum + Array.from(s.text).length, 0);
+    if (totalChars <= 4) {
+      renderRichBubbleLine(target, raw);
+      return;
+    }
+
+    let shown = 0;
+    typewriterActive = true;
+    target.classList.add('is-typing');
+    const paint = (limit: number) => {
+      target.replaceChildren();
+      let rem = limit;
+      for (const seg of segments) {
+        if (rem <= 0) break;
+        const chars = Array.from(seg.text);
+        const slice = chars.slice(0, rem).join('');
+        rem -= slice.length;
+        if (seg.em) {
+          const em = document.createElement('em');
+          em.textContent = slice;
+          target.append(em);
+        } else {
+          target.append(document.createTextNode(slice));
+        }
+      }
+    };
+    paint(2);
+    shown = 2;
+    typewriterTimer = window.setInterval(() => {
+      shown += 2;
+      if (shown >= totalChars) {
+        stopTypewriter(true);
+      } else {
+        paint(shown);
+      }
+    }, 24);
+  }
+
+  function triggerHeroReaction(mood: DialogueMood = 'warm') {
+    if (!stageHeroEl || stageHeroEl.hidden || reducedMotion.matches) return;
+    window.clearTimeout(heroReactTimer);
+    stageHeroEl.dataset.react = mood;
+    stageHeroEl.classList.remove('reacting');
+    void stageHeroEl.offsetWidth;
+    stageHeroEl.classList.add('reacting');
+    heroReactTimer = window.setTimeout(() => {
+      stageHeroEl.classList.remove('reacting');
+    }, 560);
+    // 人物回应时的细微氛围粒子涟漪
+    const nightNow = Boolean(gameState && isNightPhase(gameState.phase));
+    shopFx.triggerTapRipple(width * 0.5, height * 0.44, mood === 'eerie' || nightNow);
+  }
+
   const onBubbleClick = () => {
+    if (typewriterActive) {
+      stopTypewriter(true);
+      return;
+    }
     if (!currentDialogue || currentDialogue.finished) return;
     const advBtn = document.querySelector<HTMLButtonElement>(
       '#actions button[data-action="advance_dialogue"], #actions button[data-action="advance_night_dialogue"]'
@@ -641,10 +837,12 @@ export function createComic2DScene(
 
   const onPointerMove = (event: PointerEvent) => {
     if (width < 1 || height < 1) return;
+    const bounds = host.getBoundingClientRect();
+    const mx = event.clientX - bounds.left;
+    const my = event.clientY - bounds.top;
     if (event.pointerType === 'mouse') {
-      const bounds = host.getBoundingClientRect();
-      const nx = ((event.clientX - bounds.left) / width - 0.5) * 2;
-      const ny = ((event.clientY - bounds.top) / height - 0.5) * 2;
+      const nx = (mx / width - 0.5) * 2;
+      const ny = (my / height - 0.5) * 2;
       cursorNorm.x = Math.max(-1, Math.min(1, nx));
       cursorNorm.y = Math.max(-1, Math.min(1, ny));
       pan.x = 0;
@@ -659,7 +857,30 @@ export function createComic2DScene(
       }
       hoveredCanvasKey = nextKey;
       if (hit) linkAction(hit.action, true);
-      host.style.cursor = hit ? 'pointer' : '';
+    }
+
+    const nightNow = Boolean(gameState && isNightPhase(gameState.phase));
+    const inStreetNow = Boolean(gameState && !nightNow && gameState.phase === 'day' && gameState.dayTab === 'street');
+    const propHit = !hit && !inStreetNow ? shopFx.hitTestProp(event.clientX, event.clientY, bounds, width, height) : null;
+    const shopLevelNow = (lastShopLevel ?? 1) as SystemLevelId;
+    const hoverInfo = shopFx.updatePointer(mx, my, propHit, width, height, gameState, nightNow, shopLevelNow);
+
+    if (hit) {
+      host.style.cursor = 'pointer';
+      hidePropHoverBadge();
+    } else if (hoverInfo && event.pointerType === 'mouse') {
+      host.style.cursor = 'pointer';
+      const heroBlockingCenter =
+        Boolean(stageHeroEl && !stageHeroEl.hidden) &&
+        (hoverInfo.propId === 'doorway' || hoverInfo.propId === 'counter_wood');
+      if (heroBlockingCenter) {
+        hidePropHoverBadge();
+      } else {
+        showPropHoverBadge(hoverInfo.label, hoverInfo.screenX, hoverInfo.screenY);
+      }
+    } else {
+      host.style.cursor = '';
+      hidePropHoverBadge();
     }
   };
 
@@ -668,6 +889,8 @@ export function createComic2DScene(
     pan.y = 0;
     cursorNorm.x = 0;
     cursorNorm.y = 0;
+    shopFx.clearPointer();
+    hidePropHoverBadge();
     if (hoveredCanvasKey) {
       const prev = targets.find((t) => t.key === hoveredCanvasKey);
       linkAction(prev?.action, false);
@@ -678,7 +901,34 @@ export function createComic2DScene(
 
   const onClick = (event: MouseEvent) => {
     const hit = hitTestTarget(event.clientX, event.clientY);
-    if (hit?.action) perform(hit.action);
+    if (hit?.action) {
+      hidePropHoverBadge();
+      perform(hit.action);
+      return;
+    }
+    if (!gameState) return;
+    const bounds = host.getBoundingClientRect();
+    const mx = event.clientX - bounds.left;
+    const my = event.clientY - bounds.top;
+    const nightNow = isNightPhase(gameState.phase);
+    const inStreetNow = !nightNow && gameState.phase === 'day' && gameState.dayTab === 'street';
+
+    if (!inStreetNow) {
+      const propHit = shopFx.hitTestProp(event.clientX, event.clientY, bounds, width, height);
+      if (propHit) {
+        const shopLevelNow = (lastShopLevel ?? 1) as SystemLevelId;
+        const res = shopFx.triggerPropFx(propHit.id, mx, my, width, height, gameState, nightNow, shopLevelNow);
+        onShopPropSfx?.(res.sfx);
+        hidePropHoverBadge();
+        showPropWhisper(res.title, res.whisper, res.eerie, res.screenX, res.screenY);
+        if (reducedMotion.matches) renderFrame(performance.now());
+        return;
+      }
+    }
+
+    // 空处轻点：柔和水墨青雾涟漪与微尘惊起
+    shopFx.triggerTapRipple(mx, my, nightNow);
+    if (reducedMotion.matches) renderFrame(performance.now());
   };
 
   host.addEventListener('pointermove', onPointerMove);
@@ -862,6 +1112,7 @@ export function createComic2DScene(
       (nextZone === 'shop_day' || nextZone === 'shop_night')
     ) {
       playShopUpgradeTransition(sysLv.seal, sysLv.facadeTitle);
+      shopFx.triggerActionFx('upgrade', width, height, night);
     }
     lastShopLevel = sysLv.level;
     lastBackdropZone = nextZone;
@@ -875,8 +1126,13 @@ export function createComic2DScene(
   function syncHeroPortrait(state: GameState, night: boolean): boolean {
     if (!stageHeroEl || !stageHeroImgEl) return false;
     const inStreet = !night && state.phase === 'day' && state.dayTab === 'street';
-    const guestVariant = inStreet ? null : resolveGuestVariant(state, night);
-    const guestCharId = inStreet ? null : resolveGuestCharacterId(state, night);
+    const streetCharId = inStreet ? currentDialogue?.characterId ?? null : null;
+    const streetFallbackArt =
+      streetCharId && CHARACTER_PROFILES[streetCharId]
+        ? (CHARACTER_PROFILES[streetCharId].art as GuestVariant)
+        : null;
+    const guestVariant = inStreet ? streetFallbackArt : resolveGuestVariant(state, night);
+    const guestCharId = inStreet ? streetCharId : resolveGuestCharacterId(state, night);
     const selectedNight =
       night && state.phase === 'board' && state.selectedNightOrderId
         ? getNightOrderById(state.selectedNightOrderId)
@@ -886,15 +1142,17 @@ export function createComic2DScene(
     if (!asset) {
       if (!stageHeroEl.hidden) {
         stageHeroEl.hidden = true;
-        stageHeroEl.classList.remove('entering');
+        stageHeroEl.classList.remove('entering', 'reacting');
       }
       scenePanel.classList.remove('has-hero-portrait');
       return false;
     }
 
-    const orderKey = resolveGuestKey(state, night) ?? '';
+    const orderKey = inStreet
+      ? `street:${state.activeStreetShop ?? streetCharId ?? ''}`
+      : resolveGuestKey(state, night) ?? '';
     const entranceId = resolveGuestEntranceId(guestVariant, orderKey || null);
-    const nextStyle = resolveHeroEntranceStyle(entranceId);
+    const nextStyle = inStreet ? 'warm_step' : resolveHeroEntranceStyle(entranceId);
     const srcChanged = asset.src !== lastHeroSrc || orderKey !== lastHeroOrderKey;
     if (srcChanged) {
       lastHeroSrc = asset.src;
@@ -1018,17 +1276,38 @@ export function createComic2DScene(
     night: boolean,
     atSite: boolean,
     seconds: number,
+    dt: number,
     slow: boolean
   ) {
-    // 1. 电影级浮尘 / 子夜青灰纸烬与极细古朱砂微火（彻底摒弃旧版黑点）
+    // 1. 电影级浮尘 / 子夜青灰纸烬与极细古朱砂微火（随鼠标游走轻柔散开）
+    const wake = shopFx.getPointerWake();
+    const wakeSpeed = Math.hypot(wake.vx, wake.vy);
     c.save();
     for (let i = 0; i < dustMotes.length; i++) {
       const m = dustMotes[i];
       const driftY = slow ? 0 : ((seconds * m.speed + m.phase * 40) % 560);
       const y = ((m.y - driftY + 560) % 560) + 60;
       const x = m.x + Math.sin(seconds * 0.65 + m.phase) * 18;
-      const sx = (x / STAGE_W) * width;
-      const sy = (y / STAGE_H) * height;
+      const baseSx = (x / STAGE_W) * width;
+      const baseSy = (y / STAGE_H) * height;
+      if (!slow && wake.x > -9000) {
+        const dx = baseSx + m.ox - wake.x;
+        const dy = baseSy + m.oy - wake.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist < 130 && dist > 1) {
+          const push = (1 - dist / 130) * (18 + Math.min(48, wakeSpeed * 1.4)) * dt;
+          m.ox += (dx / dist) * push + wake.vx * 0.012;
+          m.oy += (dy / dist) * push + wake.vy * 0.012;
+        }
+        const damp = Math.exp(-2.4 * dt);
+        m.ox *= damp;
+        m.oy *= damp;
+      } else {
+        m.ox = 0;
+        m.oy = 0;
+      }
+      const sx = baseSx + m.ox;
+      const sy = baseSy + m.oy;
       const twinkle = slow ? 0.65 : 0.45 + 0.55 * Math.sin(seconds * 1.6 + m.phase * 2);
       const isEmber = night && i % 7 === 0;
       if (isEmber) {
@@ -1173,38 +1452,57 @@ export function createComic2DScene(
 
     const eerie = eerieCtrl.update(seconds, dt, gameState, night, slow);
     const inStreet = !night && phase === 'day' && gameState.dayTab === 'street';
+    const lightMod = shopFx.update(dt, seconds, width, height, inStreet, night, slow);
 
     // Sync active painted backdrop layer (day shop / night shop / republican street)
     syncBackdropLayer(gameState, night);
 
-    // Living atmospheric lighting overlay over painted shop (soft lantern pulse + candle flicker + low fog drift)
+    // Living atmospheric lighting overlay over painted shop (soft lantern pulse + interactive sway + candle flicker + low fog drift)
     if (!inStreet) {
       const lanternPulse = slow ? 0.5 : 0.5 + 0.5 * Math.sin(seconds * 1.9);
       const candleFlicker = slow ? 0.5 : 0.5 + 0.35 * Math.sin(seconds * 5.7) + 0.15 * Math.sin(seconds * 11.3);
-      const lx1 = width * 0.19;
-      const lx2 = width * 0.81;
-      const ly = height * 0.18;
+      const draftDim = Math.max(0.25, 1 - eerie.lanternDim * 0.65 - lightMod.chillDim * 0.55);
+      const [baseLx1, baseLy1] = backdropToScreen(0.205, 0.205, width, height);
+      const [baseLx2, baseLy2] = backdropToScreen(0.795, 0.205, width, height);
+      const lx1 = baseLx1 + lightMod.l1OffsetX;
+      const lx2 = baseLx2 + lightMod.l2OffsetX;
 
       ctx.save();
       ctx.globalCompositeOperation = 'screen';
-      for (const lx of [lx1, lx2]) {
-        const g = ctx.createRadialGradient(lx, ly, 4, lx, ly, Math.min(width, height) * (night ? 0.24 : 0.16));
-        g.addColorStop(0, night ? `rgba(220, 62, 46, ${(0.22 + lanternPulse * 0.08).toFixed(3)})` : `rgba(210, 76, 54, ${(0.12 + lanternPulse * 0.05).toFixed(3)})`);
-        g.addColorStop(0.55, night ? 'rgba(156, 31, 24, 0.08)' : 'rgba(168, 56, 38, 0.04)');
+      const lanternSpecs: Array<[number, number, number]> = [
+        [lx1, baseLy1, lightMod.l1Boost],
+        [lx2, baseLy2, lightMod.l2Boost]
+      ];
+      for (const [lx, ly, boost] of lanternSpecs) {
+        const radScale = (night ? 0.24 : 0.16) + boost * 0.16;
+        const alpha0 = ((night ? 0.22 + lanternPulse * 0.08 : 0.12 + lanternPulse * 0.05) + boost) * draftDim;
+        const g = ctx.createRadialGradient(lx, ly, 4, lx, ly, Math.min(width, height) * radScale);
+        g.addColorStop(0, `rgba(224, 68, 48, ${Math.min(0.68, alpha0).toFixed(3)})`);
+        g.addColorStop(0.55, `rgba(156, 31, 24, ${((night ? 0.08 : 0.04) + boost * 0.25).toFixed(3)})`);
         g.addColorStop(1, 'rgba(0, 0, 0, 0)');
         ctx.fillStyle = g;
         ctx.fillRect(0, 0, width, height);
       }
 
-      // Warm right-side kerosene lamp / peace candle breathing glow
-      const cx = width * 0.885;
-      const cy = height * 0.77;
-      const cg = ctx.createRadialGradient(cx, cy, 4, cx, cy, Math.min(width, height) * (night ? 0.22 : 0.18));
-      cg.addColorStop(0, `rgba(242, 168, 86, ${(0.22 + candleFlicker * 0.09).toFixed(3)})`);
-      cg.addColorStop(0.5, 'rgba(201, 118, 48, 0.07)');
+      // Warm right-side kerosene lamp / peace candle breathing glow (flares dynamically on touch & lamp actions)
+      const [cx, cy] = backdropToScreen(0.882, 0.77, width, height);
+      const candleAlpha = (0.22 + candleFlicker * 0.09 + lightMod.candleBoost) * (1 - lightMod.chillDim * 0.35);
+      const candleRad = Math.min(width, height) * ((night ? 0.22 : 0.18) + lightMod.candleBoost * 0.34);
+      const cg = ctx.createRadialGradient(cx, cy, 4, cx, cy, candleRad);
+      cg.addColorStop(0, `rgba(248, 178, 92, ${Math.min(0.75, candleAlpha).toFixed(3)})`);
+      cg.addColorStop(0.5, `rgba(206, 124, 52, ${(0.07 + lightMod.candleBoost * 0.22).toFixed(3)})`);
       cg.addColorStop(1, 'rgba(0, 0, 0, 0)');
       ctx.fillStyle = cg;
       ctx.fillRect(0, 0, width, height);
+
+      // Subtle warm glow across the shop when lamp/candle was just trimmed
+      if (lightMod.roomWarmth > 0.02) {
+        const wg = ctx.createRadialGradient(width * 0.56, height * 0.56, 20, width * 0.56, height * 0.56, Math.max(width, height) * 0.72);
+        wg.addColorStop(0, `rgba(244, 174, 88, ${(lightMod.roomWarmth * 0.11).toFixed(3)})`);
+        wg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = wg;
+        ctx.fillRect(0, 0, width, height);
+      }
       ctx.restore();
 
       // Subtle swirling cold cyan fog along the doorway floor
@@ -1225,6 +1523,9 @@ export function createComic2DScene(
       ctx.restore();
 
       eerieCtrl.drawForegroundPhenomena(ctx, eerie, night, width, height);
+
+      // 店铺实景交互光晕、香烟、火烬、纸屑、铜铃波纹与朱砂暗印
+      shopFx.draw(ctx, width, height, seconds, false, night, slow);
 
       // 角色专属民国短剧进场前景粒子与光影层（14 套分角色实景进场特效）
       if (stageHeroEl && !stageHeroEl.hidden && heroEntranceStartedAt > 0) {
@@ -1286,10 +1587,13 @@ export function createComic2DScene(
       ctx.fillStyle = fg;
       ctx.fillRect(0, 0, width, height);
       ctx.restore();
+
+      // 街巷点击微涟漪层
+      shopFx.draw(ctx, width, height, seconds, true, night, slow);
     }
 
     // Screen Space: Dust motes, subtle Xuan paper grain, creeping Yin ink wash & threat tension
-    drawComicAtmosphereOverlay(ctx, gameState, night, atSite, seconds, slow);
+    drawComicAtmosphereOverlay(ctx, gameState, night, atSite, seconds, dt, slow);
 
     updateHotspots();
     updateSpeechBubble(night);
@@ -1360,6 +1664,11 @@ export function createComic2DScene(
         inspectFxEl.hidden = true;
       }, 2100);
     },
+    triggerShopActionFx(kind: ShopActionFxKind) {
+      if (!gameState) return;
+      shopFx.triggerActionFx(kind, width, height, isNightPhase(gameState.phase));
+      if (reducedMotion.matches) renderFrame(performance.now());
+    },
     setPaused(paused: boolean) {
       if (pausedByModal === paused) return;
       pausedByModal = paused;
@@ -1386,11 +1695,20 @@ export function createComic2DScene(
         cam.zoom = goal.zoom;
       }
       hoveredCanvasKey = null;
+      hidePropHoverBadge();
+      if (nowStreet) {
+        window.clearTimeout(propWhisperTimer);
+        propWhisperEl.hidden = true;
+      }
       host.style.cursor = '';
 
       if (bubbleEl && dialogue) {
-        const sig = `${dialogue.speaker}|${dialogue.identity ?? ''}|${dialogue.step}|${dialogue.line}`;
+        const sig = `${dialogue.speaker}|${dialogue.identity ?? ''}|${dialogue.step}|${dialogue.seq ?? 0}|${dialogue.playerLine ?? ''}|${dialogue.line}`;
         if (sig !== lastBubbleSignature) {
+          const wasSameSpeakerOnScreen =
+            Boolean(lastBubbleSignature) &&
+            Boolean(stageHeroEl && !stageHeroEl.hidden) &&
+            lastBubbleSignature.startsWith(`${dialogue.speaker}|`);
           lastBubbleSignature = sig;
           lastBubblePosKey = '';
           const eerie = Boolean(dialogue.eerie);
@@ -1408,17 +1726,18 @@ export function createComic2DScene(
             guestBubbleRevealed = true;
           }
           const RESIDENT_CHAR_IDS = new Set(['liu_tailor', 'helper_xiaoshuan', 'paper_boy']);
-          let activeCharId: string | null = null;
-          if (nightNow && state.selectedNightOrderId) {
+          let activeCharId: string | null = dialogue.characterId ?? null;
+          if (!activeCharId && nightNow && state.selectedNightOrderId) {
             const activeNight =
               getNightOrderById(state.selectedNightOrderId) ?? getScheduledNightOrder(state.day, state.h);
             activeCharId = getCharacterForNightOrder(activeNight).id;
-          } else if (!nightNow && state.phase === 'day' && state.dayTab === 'orders' && state.selectedOrderId) {
+          } else if (!activeCharId && !nightNow && state.phase === 'day' && state.dayTab === 'orders' && state.selectedOrderId) {
             const dayOrder = ORDER_BY_ID[state.selectedOrderId];
             if (dayOrder) activeCharId = getCharacterForDayOrder(dayOrder).id;
           }
           const isFirstAppearance = Boolean(
-            activeCharId &&
+            !inStreetNow &&
+              activeCharId &&
               !RESIDENT_CHAR_IDS.has(activeCharId) &&
               !(state.visitRecords ?? []).some((r) => r.characterId === activeCharId)
           );
@@ -1426,7 +1745,9 @@ export function createComic2DScene(
           bubbleEl.classList.toggle('eerie', eerie);
           bubbleEl.classList.toggle('can-advance', !dialogue.finished);
           if (sbSpeakerEl) {
-            sbSpeakerEl.textContent = dialogue.speaker;
+            sbSpeakerEl.textContent = dialogue.roleTag
+              ? `${dialogue.speaker} · ${dialogue.roleTag}`
+              : dialogue.speaker;
             sbSpeakerEl.classList.toggle('veiled', isFirstAppearance);
             sbSpeakerEl.title = isFirstAppearance ? '初次照面 · 姓名尚隐于雾中' : '';
           }
@@ -1472,7 +1793,18 @@ export function createComic2DScene(
             sbCueEl.hidden = !dialogue.cue;
             sbCueEl.classList.toggle('eerie', eerie);
           }
-          if (sbLineEl) renderRichBubbleLine(sbLineEl, dialogue.line);
+          if (sbPlayerLineEl) {
+            if (dialogue.playerLine) {
+              sbPlayerLineEl.hidden = false;
+              sbPlayerLineEl.innerHTML = `<span class="sbp-you">你</span><span class="sbp-say"></span>`;
+              const sayEl = sbPlayerLineEl.querySelector<HTMLElement>('.sbp-say');
+              if (sayEl) sayEl.textContent = `「${dialogue.playerLine}」`;
+            } else {
+              sbPlayerLineEl.hidden = true;
+              sbPlayerLineEl.replaceChildren();
+            }
+          }
+          if (sbLineEl) startTypewriterLine(sbLineEl, dialogue.line);
           if (sbFootEl) {
             sbFootEl.textContent = '';
             sbFootEl.hidden = true;
@@ -1483,12 +1815,17 @@ export function createComic2DScene(
           bubbleEl.classList.remove('pop');
           void bubbleEl.offsetWidth;
           bubbleEl.classList.add('pop');
+          if (wasSameSpeakerOnScreen) {
+            triggerHeroReaction(dialogue.mood ?? (eerie ? 'eerie' : 'warm'));
+          }
           measureLayout();
         }
       } else {
+        stopTypewriter(false);
         lastBubbleSignature = '';
         lastBubblePosKey = '';
         hasPeepholeObs = false;
+        if (sbPlayerLineEl) sbPlayerLineEl.hidden = true;
         if (dialogueDockEl) dialogueDockEl.hidden = true;
         if (bubbleEl) bubbleEl.hidden = true;
         if (sbPeepholeEl) sbPeepholeEl.hidden = true;
@@ -1498,6 +1835,7 @@ export function createComic2DScene(
       syncHeroPortrait(state, isNightPhase(state.phase));
 
       const inStreet = !isNightPhase(state.phase) && state.phase === 'day' && state.dayTab === 'street';
+      const inStreetShopBooth = Boolean(inStreet && state.activeStreetShop);
       const clickable = new Map(moves.filter((m) => !m.reason).map((m) => [m.id, m]));
       if (!inStreet && state.phase === 'day' && !state.selectedOrderId) {
         clickable.set('open_street', {
@@ -1507,8 +1845,29 @@ export function createComic2DScene(
           run: () => {}
         });
       }
+      if (inStreet && !inStreetShopBooth) {
+        const isBack = state.day >= GAMEPLAY_UNLOCK_DAYS.backStreet && state.streetZone === 'back';
+        const shopHotspotIds: Array<[string, string]> = isBack
+          ? [
+              ['open_street_shop:teahouse', '推门入德昌茶楼与老板娘交谈'],
+              ['open_street_shop:bookstore', '推门入墨香书肆与老学究交谈'],
+              ['open_street_shop:shrine', '踏入城隍香火堂敬香叙话'],
+              ['open_street_shop:alley', '去老槐巷口找阿杰聊聊']
+            ]
+          : [
+              ['open_street_shop:grocery', '推门入镇集杂货铺与周掌柜交谈'],
+              ['open_street_shop:clinic', '推门入林氏诊所与林医生交谈'],
+              ['open_street_shop:tailor', '推门入柳记裁缝铺与柳裁缝交谈'],
+              ...(state.day >= GAMEPLAY_UNLOCK_DAYS.incenseRival
+                ? ([['open_street_shop:incense', '推门入对门香火店找王老三交谈']] as Array<[string, string]>)
+                : [])
+            ];
+        for (const [id, title] of shopHotspotIds) {
+          clickable.set(id, { id, title, detail: '', run: () => {} });
+        }
+      }
       for (const target of targets) {
-        const modeMatches = inStreet ? target.mode === 'street' : target.mode === 'shop';
+        const modeMatches = inStreet ? target.mode === 'street' && !inStreetShopBooth : target.mode === 'shop';
         if (!modeMatches) {
           target.action = undefined;
           target.marker.hidden = true;
@@ -1547,6 +1906,12 @@ export function createComic2DScene(
       if (bubbleEl) bubbleEl.hidden = true;
       if (sbPeepholeEl) sbPeepholeEl.hidden = true;
       if (guestTagEl) guestTagEl.hidden = true;
+      stopTypewriter(false);
+      window.clearTimeout(heroReactTimer);
+      window.clearTimeout(propWhisperTimer);
+      window.clearTimeout(transitionTimer);
+      window.clearTimeout(inspectFxTimer);
+      sbPlayerLineEl?.remove();
       host.style.cursor = '';
       host.replaceChildren();
       markerLayer.replaceChildren();

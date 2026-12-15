@@ -9,6 +9,27 @@ export type EndlessEdictId =
   | 'sealed_tongue';
 export type DayTab = 'orders' | 'street';
 export type StreetZone = 'front' | 'back';
+export type StreetShopId =
+  | 'grocery'
+  | 'clinic'
+  | 'tailor'
+  | 'incense'
+  | 'teahouse'
+  | 'bookstore'
+  | 'shrine'
+  | 'alley';
+export type DialogueMood = 'warm' | 'pleased' | 'wary' | 'eerie';
+
+export interface StreetShopReplyState {
+  shopId: StreetShopId;
+  topicId: string;
+  playerLine?: string;
+  cue: string;
+  line: string;
+  mood: DialogueMood;
+  eerie?: boolean;
+  seq: number;
+}
 export type CraftMode = 'standard' | 'rush' | 'fine' | 'proxy' | 'ritual';
 export type NightOutcome = 'success' | 'failed' | 'refused' | 'pressed' | 'fled' | 'rested' | 'quiet';
 export type NightAtmosphereKind = 'quiet' | 'single' | 'mixed' | 'scheduled';
@@ -520,6 +541,9 @@ export interface GameState {
   skillUsesTonight?: string[];
   craftOrderCounter?: number;
   streetZone?: StreetZone;
+  activeStreetShop?: StreetShopId | null;
+  streetShopReply?: StreetShopReplyState | null;
+  streetChatDoneToday?: string[];
   streetVisitedToday?: string[];
   bookstoreVisitsTotal?: number;
   triggeredEchoIds?: string[];
@@ -535,6 +559,9 @@ export interface StageDialogueView {
   characterId?: string;
   cue: string;
   line: string;
+  playerLine?: string;
+  mood?: DialogueMood;
+  seq?: number;
   step: number;
   total: number;
   finished: boolean;

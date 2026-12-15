@@ -665,6 +665,9 @@ export function enterEndlessMode(state: GameState): void {
   state.streetIntelUses = 0;
   state.incenseDealToday = false;
   state.streetZone = 'front';
+  state.activeStreetShop = null;
+  state.streetShopReply = null;
+  state.streetChatDoneToday = [];
   state.streetVisitedToday = [];
   state.restTonight = false;
   state.restNextNight = false;
@@ -837,6 +840,9 @@ export function dawn(state: GameState): void {
   state.streetIntelUses = 0;
   state.incenseDealToday = false;
   state.streetZone = 'front';
+  state.activeStreetShop = null;
+  state.streetShopReply = null;
+  state.streetChatDoneToday = [];
   state.streetVisitedToday = [];
   state.restTonight = state.restNextNight;
   state.restNextNight = false;
@@ -1017,11 +1023,17 @@ export function buildNightBoardMoves(state: GameState): ActionOption[] {
       const finished = stepIdx >= totalBeats - 1;
 
       if (!finished) {
+        const replyPrompt =
+          stepIdx === 0
+            ? '「站稳门槛外，报明来意」'
+            : stepIdx === totalBeats - 2
+              ? '「规矩说透，我再定接不接」'
+              : '「……接着往下说」';
         return [
           {
             id: 'advance_night_dialogue',
-            title: '继续听下去',
-            detail: '细听来意与破绽，讲完再定',
+            title: replyPrompt,
+            detail: '盘问来意与破绽，听完再定',
             primary: true,
             run: () => {
               state.dialogueStep = Math.min(totalBeats - 1, state.dialogueStep + 1);

@@ -36,6 +36,7 @@ const CONTROL_ICONS: Record<string, string> = {
   street_go_back: '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4.5 9h9M9.5 5l4 4-4 4"/></svg>',
   street_go_front: '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M13.5 9h-9M8.5 5l-4 4 4 4"/></svg>',
   return_to_shop: '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M11.5 4.5 7 9l4.5 4.5"/><path d="M7 9h7.5"/></svg>',
+  leave_street_shop: '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M11.5 4.5 7 9l4.5 4.5"/><path d="M7 9h7.5"/></svg>',
   back_to_orders: '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M11.5 4.5 7 9l4.5 4.5"/></svg>',
   back_to_night_board: '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M11.5 4.5 7 9l4.5 4.5"/></svg>',
   replay_dialogue: '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4.5 9a4.5 4.5 0 1 1 1.3 3.2"/><path d="M4.5 5.5v3.5H8"/></svg>',
@@ -69,7 +70,12 @@ function inferActionCardTag(move: ActionOption): string {
   if (move.id.startsWith('inspect_')) return '勘验';
   if (move.id.startsWith('accept_night_')) return '接单';
   if (move.id.startsWith('reject_night_')) return '拒接';
-  if (move.id === 'advance_dialogue' || move.id === 'advance_night_dialogue') return '听客';
+  if (move.id === 'advance_dialogue' || move.id === 'advance_night_dialogue') return '回话';
+  if (move.id.startsWith('chat_street_')) return '搭话';
+  if (move.id.startsWith('supply_') || move.id.startsWith('incense_')) return '买卖';
+  if (move.id === 'inquire_liu') return '问忌';
+  if (move.id === 'prepare_strip' || move.id === 'craft_talisman') return '备料';
+  if (move.id.startsWith('explore_') || move.id === 'calm_rumor') return '叙事';
   if (move.id.startsWith('use-')) return '法物';
   if (move.primary) return '主选';
   return '处置';
@@ -95,6 +101,7 @@ function makeActionCard(
     'action-card',
     move.primary ? 'main' : '',
     move.skill ? 'skill-move' : '',
+    move.id.startsWith('chat_street_') ? 'chat-move' : '',
     move.danger ? 'danger' : ''
   ]
     .filter(Boolean)
@@ -168,6 +175,7 @@ export function makeActionButton(
     'move',
     move.primary ? 'main' : '',
     move.skill ? 'skill-move' : '',
+    move.id.startsWith('chat_street_') ? 'chat-move' : '',
     move.danger ? 'danger' : '',
     move.presentation === 'control' ? 'ctrl-btn' : ''
   ]
