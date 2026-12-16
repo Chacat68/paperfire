@@ -356,6 +356,7 @@ export function flipToNight(state: GameState, options?: { roll?: number }): void
     state.phaseRemainingSec = 0;
     state.settleChoreDone = false;
     state.settleChosenId = null;
+    state.settleReaction = null;
     state.lastSettleSummary = '你早早落锁熄灯，今夜没有承接普通诡异单，屋里安稳到天亮。';
     note(state, '铺门早早落锁，今夜闭门歇了一晚。');
     syncAndClaimDailyQuests(state);

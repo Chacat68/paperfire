@@ -30,6 +30,19 @@ export interface StreetShopReplyState {
   eerie?: boolean;
   seq: number;
 }
+
+export interface SettleReactionState {
+  choreId: string;
+  characterId: string;
+  speaker: string;
+  roleTag: string;
+  playerLine?: string;
+  cue: string;
+  line: string;
+  mood: DialogueMood;
+  eerie?: boolean;
+  seq: number;
+}
 export type CraftMode = 'standard' | 'rush' | 'fine' | 'proxy' | 'ritual';
 export type NightOutcome = 'success' | 'failed' | 'refused' | 'pressed' | 'fled' | 'rested' | 'quiet';
 export type NightAtmosphereKind = 'quiet' | 'single' | 'mixed' | 'scheduled';
@@ -513,6 +526,7 @@ export interface GameState {
   restNextNight: boolean;
   settleChoreDone: boolean;
   settleChosenId: string | null;
+  settleReaction?: SettleReactionState | null;
   handle: number;
   d6Previewed: boolean;
 

@@ -3,7 +3,7 @@ import { GAMEPLAY_UNLOCK_DAYS } from '../data/systemShop';
 import type { ActionOption, GameState } from '../data/types';
 import { getEndlessWave, isEndlessPeakDay } from './endless';
 import { dawn, retireEndlessRun } from './nightLoop';
-import { hasSkill, hasToken, note } from './state';
+import { hasSkill, hasToken, markCharacterMet, note } from './state';
 import { computeSystemLevel, syncAndClaimDailyQuests } from './systemEngine';
 import { getWeatherEffect } from './weather';
 
@@ -135,6 +135,18 @@ export function buildSettleShopMoves(state: GameState): ActionOption[] {
           state.m -= 25;
           state.helper.hired = true;
           state.helper.nerve = 6;
+          markCharacterMet(state, 'helper_xiaoshuan');
+          state.settleReaction = {
+            choreId: 'settle_hire_helper',
+            characterId: 'helper_xiaoshuan',
+            speaker: '伙计小栓',
+            roleTag: '永安纸扎铺帮工',
+            playerLine: '小栓，这二十五块工钱先拿着，明晚起留在铺里搭把手。',
+            cue: '小栓把汗巾往肩上一甩，接过现钱眼里发亮，又下意识瞟了眼柜角红灯。',
+            line: '「谢掌柜收留！搬纸料劈竹篾我绝不偷懒——**夜里门外真有响动**，我也替你死死盯着香炉门框！」',
+            mood: 'pleased',
+            seq: (state.settleReaction?.seq ?? 0) + 1
+          };
           note(state, '托人谈妥雇下小栓当帮工（胆量 6），明日夜里可喊他搭把手。');
         })
       });
@@ -160,6 +172,18 @@ export function buildSettleShopMoves(state: GameState): ActionOption[] {
       run: chooseChore('settle_calm_helper', () => {
         state.m -= 10;
         state.helper.nerve = Math.min(10, state.helper.nerve + 2);
+        markCharacterMet(state, 'helper_xiaoshuan');
+        state.settleReaction = {
+          choreId: 'settle_calm_helper',
+          characterId: 'helper_xiaoshuan',
+          speaker: '伙计小栓',
+          roleTag: '永安纸扎铺帮工',
+          playerLine: '小栓，刚熬好的姜丝热汤，趁热喝一碗压压惊。',
+          cue: '小栓捧着滚烫粗瓷碗连喝两大口，发白的脸颊渐渐泛起血色。',
+          line: `「呼……暖和透了！掌柜待我真厚道，**胆气回升到 ${state.helper.nerve}/10**，明晚我照旧替你守着铺门！」`,
+          mood: 'warm',
+          seq: (state.settleReaction?.seq ?? 0) + 1
+        };
         note(state, `收摊后给小栓煮了碗热汤压惊，胆量回升至 ${state.helper.nerve}/10。`);
       })
     });
@@ -189,6 +213,18 @@ export function buildSettleShopMoves(state: GameState): ActionOption[] {
         state.ty += 2;
         state.rumor = false;
         state.calmDone = true;
+        markCharacterMet(state, 'chen_auntie');
+        state.settleReaction = {
+          choreId: 'settle_use_card_chen',
+          characterId: 'chen_auntie',
+          speaker: '陈婶',
+          roleTag: '巷尾热心街坊',
+          playerLine: '陈婶，镇群里那些闲话，劳烦您替永安铺说句公道话。',
+          cue: '陈婶一拍胸脯，把围裙解下来搭在臂弯里，满脸仗义。',
+          line: '「小事一桩！永安铺替街坊扎的纸活最周正，**明早我就去菜市口把那些嚼舌根的嘴给堵严实**！」',
+          mood: 'pleased',
+          seq: (state.settleReaction?.seq ?? 0) + 1
+        };
         note(state, '动用陈婶人情卡替铺子圆场：镇民信任 +2，传闻彻底压平。');
       })
     });

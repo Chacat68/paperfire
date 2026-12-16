@@ -1,7 +1,7 @@
 import { CHARACTER_PROFILES, getCharacterForDayOrder, getCharacterForNightOrder } from '../data/characters';
 import { NIGHT_ORDERS, getNightOrderById, getScheduledNightOrder } from '../data/night';
 import { ORDER_BY_ID } from '../data/orders';
-import { buildPeepholeObservation, computeSystemLevel, isNightPhase } from '../engine';
+import { buildPeepholeObservation, computeSystemLevel, getWeatherEffect, isNightPhase } from '../engine';
 import { getPortraitForCharacter } from '../data/portraits';
 import { GAMEPLAY_UNLOCK_DAYS } from '../data/systemShop';
 import type { ActionOption, DialogueMood, GameState, StageDialogueView, StreetShopId, SystemLevelId } from '../data/types';
@@ -29,6 +29,7 @@ import {
   type ShopPropId,
   type ShopPropSfxKind
 } from './shopInteractFx';
+import { createWeatherStreetController } from './weatherStreetFx';
 import { createComicPatterns } from './comic2d/textures';
 
 export function getShopSceneSrc(level: SystemLevelId, period: 'day' | 'night'): string {
@@ -150,6 +151,7 @@ export function createComic2DScene(
   const dustMotes = createDustMotes();
   const eerieCtrl = createEerieEventController(onEerieEvent);
   const shopFx = createShopInteractController();
+  const weatherStreetFx = createWeatherStreetController();
 
   const rawTargets: Array<Omit<Hotspot2D, 'marker'>> = [
     {
@@ -396,6 +398,7 @@ export function createComic2DScene(
     }
     if (action.startsWith('open_street_shop:')) {
       const shopId = action.slice('open_street_shop:'.length) as StreetShopId;
+      weatherStreetFx.triggerStreetEnterFx(shopId);
       onOpenStreetShop?.(shopId);
       return;
     }
@@ -417,26 +420,57 @@ export function createComic2DScene(
     return null;
   }
 
+  function actionToStreetShopId(action?: string): StreetShopId | null {
+    if (!action) return null;
+    if (action.startsWith('open_street_shop:')) return action.slice('open_street_shop:'.length) as StreetShopId;
+    if (action.startsWith('enter_shop_')) return action.slice('enter_shop_'.length) as StreetShopId;
+    if (action === 'supply_small' || action === 'supply_large') return 'grocery';
+    if (action === 'supply_lin_clean') return 'clinic';
+    if (action === 'inquire_liu' || action === 'prepare_strip' || action === 'craft_talisman') return 'tailor';
+    if (action === 'incense_dirty_supply' || action === 'incense_shift_heat') return 'incense';
+    if (action === 'explore_teahouse') return 'teahouse';
+    if (action === 'explore_bookstore') return 'bookstore';
+    if (action === 'explore_shrine') return 'shrine';
+    if (action === 'calm_rumor' || action === 'explore_alley') return 'alley';
+    return null;
+  }
+
   function actionToShopProp(action?: string): ShopPropId | null {
     if (!action) return null;
     if (action.startsWith('craft_') || action === 'deliver' || action === 'identify' || action === 'audit-ledger') {
       return 'counter_wood';
     }
-    if (action === 'night' || action === 'open_street' || action === 'ward-door' || action === 'seal' || action === 'escort') {
+    if (
+      action === 'night' ||
+      action === 'open_street' ||
+      action === 'ward-door' ||
+      action === 'seal' ||
+      action === 'escort' ||
+      action === 'settle_plan_rest'
+    ) {
       return 'doorway';
     }
-    if (action === 'incense' || action === 'use-talisman') return 'incense_burner';
+    if (action === 'incense' || action === 'use-talisman' || action === 'settle_clean_shop') return 'incense_burner';
     if (
       action === 'use-strip' ||
       action === 'guard' ||
       action === 'peak-trim-lamps' ||
       action === 'calm-flame' ||
-      action === 'skill-ward-flame'
+      action === 'skill-ward-flame' ||
+      action === 'settle_hire_helper' ||
+      action === 'settle_calm_helper'
     ) {
       return 'candle_lamp';
     }
+    if (action === 'settle_wash_handle' || action === 'settle_use_card_chen') return 'lintel_bells';
     if (action === 'seat' || action === 'improvise' || action === 'use-ward-doll') return 'paper_doll';
-    if (action === 'place-horse' || action === 'use-paper' || action === 'prepare_strip' || action === 'craft_talisman') {
+    if (
+      action === 'place-horse' ||
+      action === 'use-paper' ||
+      action === 'prepare_strip' ||
+      action === 'craft_talisman' ||
+      action === 'settle_tidy_free'
+    ) {
       return 'paper_horse';
     }
     return null;
@@ -446,6 +480,7 @@ export function createComic2DScene(
   function linkAction(action: string | undefined, isOn: boolean) {
     if (!action) return;
     const spot = actionToStreetSpot(action);
+    const streetShopId = actionToStreetShopId(action);
     document
       .querySelectorAll(`#actions button[data-action="${action}"]`)
       .forEach((btn) => btn.classList.toggle('linked', isOn));
@@ -461,8 +496,10 @@ export function createComic2DScene(
     }
     if (isOn) {
       shopFx.setLinkedProp(matchedProp ?? actionToShopProp(action));
+      weatherStreetFx.setHoveredStreetShop(streetShopId);
     } else {
       shopFx.setLinkedProp(null);
+      weatherStreetFx.setHoveredStreetShop(null);
     }
   }
 
@@ -890,6 +927,7 @@ export function createComic2DScene(
     cursorNorm.x = 0;
     cursorNorm.y = 0;
     shopFx.clearPointer();
+    weatherStreetFx.setHoveredStreetShop(null);
     hidePropHoverBadge();
     if (hoveredCanvasKey) {
       const prev = targets.find((t) => t.key === hoveredCanvasKey);
@@ -1126,13 +1164,14 @@ export function createComic2DScene(
   function syncHeroPortrait(state: GameState, night: boolean): boolean {
     if (!stageHeroEl || !stageHeroImgEl) return false;
     const inStreet = !night && state.phase === 'day' && state.dayTab === 'street';
-    const streetCharId = inStreet ? currentDialogue?.characterId ?? null : null;
-    const streetFallbackArt =
-      streetCharId && CHARACTER_PROFILES[streetCharId]
-        ? (CHARACTER_PROFILES[streetCharId].art as GuestVariant)
+    const inSettle = state.phase === 'settle';
+    const dialogueCharId = inStreet || inSettle ? currentDialogue?.characterId ?? null : null;
+    const dialogueFallbackArt =
+      dialogueCharId && CHARACTER_PROFILES[dialogueCharId]
+        ? (CHARACTER_PROFILES[dialogueCharId].art as GuestVariant)
         : null;
-    const guestVariant = inStreet ? streetFallbackArt : resolveGuestVariant(state, night);
-    const guestCharId = inStreet ? streetCharId : resolveGuestCharacterId(state, night);
+    const guestVariant = inStreet || inSettle ? dialogueFallbackArt : resolveGuestVariant(state, night);
+    const guestCharId = inStreet || inSettle ? dialogueCharId : resolveGuestCharacterId(state, night);
     const selectedNight =
       night && state.phase === 'board' && state.selectedNightOrderId
         ? getNightOrderById(state.selectedNightOrderId)
@@ -1149,10 +1188,12 @@ export function createComic2DScene(
     }
 
     const orderKey = inStreet
-      ? `street:${state.activeStreetShop ?? streetCharId ?? ''}`
-      : resolveGuestKey(state, night) ?? '';
+      ? `street:${state.activeStreetShop ?? dialogueCharId ?? ''}`
+      : inSettle
+        ? `settle:${dialogueCharId ?? ''}`
+        : resolveGuestKey(state, night) ?? '';
     const entranceId = resolveGuestEntranceId(guestVariant, orderKey || null);
-    const nextStyle = inStreet ? 'warm_step' : resolveHeroEntranceStyle(entranceId);
+    const nextStyle = inStreet || inSettle ? 'warm_step' : resolveHeroEntranceStyle(entranceId);
     const srcChanged = asset.src !== lastHeroSrc || orderKey !== lastHeroOrderKey;
     if (srcChanged) {
       lastHeroSrc = asset.src;
@@ -1180,8 +1221,9 @@ export function createComic2DScene(
   function updateSpeechBubble(night: boolean) {
     if (!bubbleEl || !gameState) return;
     const inStreet = !night && gameState.phase === 'day' && gameState.dayTab === 'street';
+    const inSettle = gameState.phase === 'settle';
     const guestVariant = resolveGuestVariant(gameState, night);
-    if (!currentDialogue || (!inStreet && !guestVariant)) {
+    if (!currentDialogue || (!inStreet && !inSettle && !guestVariant)) {
       if (dialogueDockEl) dialogueDockEl.hidden = true;
       if (!bubbleEl.hidden) {
         bubbleEl.hidden = true;
@@ -1192,7 +1234,7 @@ export function createComic2DScene(
       return;
     }
 
-    const canShowBubble = inStreet || guestEnterT >= 0.35;
+    const canShowBubble = inStreet || inSettle || guestEnterT >= 0.35;
     if (!canShowBubble) {
       if (dialogueDockEl) dialogueDockEl.hidden = true;
       if (!bubbleEl.hidden) bubbleEl.hidden = true;
@@ -1234,6 +1276,7 @@ export function createComic2DScene(
       if (!state.selectedNightOrderId) return null;
       return getNightOrderById(state.selectedNightOrderId)?.guestArt ?? 'paper_boy';
     }
+    if (state.phase === 'settle') return null;
     if (state.day === 4 && state.watchedTonight) return null;
     const order =
       (state.activeNightOrderId && NIGHT_ORDERS[state.activeNightOrderId]) ||
@@ -1254,6 +1297,7 @@ export function createComic2DScene(
       const order = getNightOrderById(state.selectedNightOrderId);
       return order ? getCharacterForNightOrder(order).id : null;
     }
+    if (state.phase === 'settle') return null;
     const order =
       (state.activeNightOrderId && NIGHT_ORDERS[state.activeNightOrderId]) ||
       getScheduledNightOrder(state.day, state.h);
@@ -1452,7 +1496,11 @@ export function createComic2DScene(
 
     const eerie = eerieCtrl.update(seconds, dt, gameState, night, slow);
     const inStreet = !night && phase === 'day' && gameState.dayTab === 'street';
+    const inBackStreet =
+      inStreet && gameState.day >= GAMEPLAY_UNLOCK_DAYS.backStreet && gameState.streetZone === 'back';
+    const weather = getWeatherEffect(gameState.day);
     const lightMod = shopFx.update(dt, seconds, width, height, inStreet, night, slow);
+    const weatherMod = weatherStreetFx.update(dt, seconds, width, height, inStreet, inBackStreet, weather, slow);
 
     // Sync active painted backdrop layer (day shop / night shop / republican street)
     syncBackdropLayer(gameState, night);
@@ -1464,8 +1512,8 @@ export function createComic2DScene(
       const draftDim = Math.max(0.25, 1 - eerie.lanternDim * 0.65 - lightMod.chillDim * 0.55);
       const [baseLx1, baseLy1] = backdropToScreen(0.205, 0.205, width, height);
       const [baseLx2, baseLy2] = backdropToScreen(0.795, 0.205, width, height);
-      const lx1 = baseLx1 + lightMod.l1OffsetX;
-      const lx2 = baseLx2 + lightMod.l2OffsetX;
+      const lx1 = baseLx1 + lightMod.l1OffsetX + weatherMod.weatherLanternSway;
+      const lx2 = baseLx2 + lightMod.l2OffsetX + weatherMod.weatherLanternSway * 0.85;
 
       ctx.save();
       ctx.globalCompositeOperation = 'screen';
@@ -1522,6 +1570,9 @@ export function createComic2DScene(
       ctx.fillRect(0, 0, width, height);
       ctx.restore();
 
+      // 实时天象实景（门窗斜雨/青雾/煞风/血月/阴阳交昼）
+      weatherStreetFx.drawWeatherLayer(ctx, width, height, seconds, false, night, weather, slow);
+
       eerieCtrl.drawForegroundPhenomena(ctx, eerie, night, width, height);
 
       // 店铺实景交互光晕、香烟、火烬、纸屑、铜铃波纹与朱砂暗印
@@ -1553,16 +1604,16 @@ export function createComic2DScene(
       ctx.globalCompositeOperation = 'screen';
       const lanterns: Array<[number, number, string, number]> = inBack
         ? [
-            [width * 0.23, height * 0.56, `rgba(232, 162, 78, ${(0.14 + pulse * 0.05).toFixed(3)})`, 0.16],
-            [width * 0.465, height * 0.66, `rgba(222, 158, 82, ${(0.11 + pulse * 0.04).toFixed(3)})`, 0.13],
-            [width * 0.595, height * 0.47, `rgba(218, 62, 44, ${(0.16 + pulse * 0.06).toFixed(3)})`, 0.14],
-            [width * 0.728, height * 0.47, `rgba(218, 62, 44, ${(0.16 + pulse * 0.06).toFixed(3)})`, 0.14]
+            [...backdropToScreen(0.23, 0.56, width, height), `rgba(232, 162, 78, ${(0.14 + pulse * 0.05).toFixed(3)})`, 0.16],
+            [...backdropToScreen(0.465, 0.65, width, height), `rgba(222, 158, 82, ${(0.11 + pulse * 0.04).toFixed(3)})`, 0.13],
+            [...backdropToScreen(0.595, 0.47, width, height), `rgba(218, 62, 44, ${(0.16 + pulse * 0.06).toFixed(3)})`, 0.14],
+            [...backdropToScreen(0.728, 0.47, width, height), `rgba(218, 62, 44, ${(0.16 + pulse * 0.06).toFixed(3)})`, 0.14]
           ]
         : [
-            [width * 0.178, height * 0.57, `rgba(232, 162, 78, ${(0.14 + pulse * 0.05).toFixed(3)})`, 0.15],
-            [width * 0.435, height * 0.62, `rgba(142, 206, 204, ${(0.12 + pulse * 0.04).toFixed(3)})`, 0.15],
-            [width * 0.672, height * 0.6, `rgba(236, 156, 72, ${(0.15 + pulse * 0.06).toFixed(3)})`, 0.15],
-            [width * 0.955, height * 0.71, `rgba(210, 92, 54, ${(0.12 + pulse * 0.05).toFixed(3)})`, 0.11]
+            [...backdropToScreen(0.178, 0.57, width, height), `rgba(232, 162, 78, ${(0.14 + pulse * 0.05).toFixed(3)})`, 0.15],
+            [...backdropToScreen(0.435, 0.615, width, height), `rgba(142, 206, 204, ${(0.12 + pulse * 0.04).toFixed(3)})`, 0.15],
+            [...backdropToScreen(0.672, 0.595, width, height), `rgba(236, 156, 72, ${(0.15 + pulse * 0.06).toFixed(3)})`, 0.15],
+            [...backdropToScreen(0.955, 0.69, width, height), `rgba(210, 92, 54, ${(0.12 + pulse * 0.05).toFixed(3)})`, 0.11]
           ];
       for (const [lx, ly, col, rad] of lanterns) {
         const g = ctx.createRadialGradient(lx, ly, 4, lx, ly, Math.min(width, height) * rad);
@@ -1587,6 +1638,20 @@ export function createComic2DScene(
       ctx.fillStyle = fg;
       ctx.fillRect(0, 0, width, height);
       ctx.restore();
+
+      // 老街门面迎客光晕、香火青烟、茶楼热气与飘叶
+      weatherStreetFx.drawStreetLivingFx(
+        ctx,
+        width,
+        height,
+        seconds,
+        inBack,
+        Boolean(stageHeroEl && !stageHeroEl.hidden),
+        slow
+      );
+
+      // 老街实时天象（斜雨水花 / 浓雾流带 / 煞风火星 / 血月红晕）
+      weatherStreetFx.drawWeatherLayer(ctx, width, height, seconds, true, false, weather, slow);
 
       // 街巷点击微涟漪层
       shopFx.draw(ctx, width, height, seconds, true, night, slow);
@@ -1695,6 +1760,7 @@ export function createComic2DScene(
         cam.zoom = goal.zoom;
       }
       hoveredCanvasKey = null;
+      weatherStreetFx.setHoveredStreetShop(null);
       hidePropHoverBadge();
       if (nowStreet) {
         window.clearTimeout(propWhisperTimer);

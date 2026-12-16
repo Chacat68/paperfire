@@ -305,13 +305,18 @@ export function actionIdToShopFx(actionId: string): ShopActionFxKind | null {
     actionId === 'calm-flame' ||
     actionId === 'skill-ward-flame' ||
     actionId === 'use-strip' ||
-    actionId === 'guard'
+    actionId === 'guard' ||
+    actionId === 'settle_hire_helper' ||
+    actionId === 'settle_calm_helper'
   ) {
     return 'candle';
   }
-  if (actionId === 'incense' || actionId === 'use-talisman') return 'incense';
-  if (actionId === 'ward-door' || actionId === 'seal' || actionId === 'night') return 'door_ward';
+  if (actionId === 'incense' || actionId === 'use-talisman' || actionId === 'settle_clean_shop') return 'incense';
+  if (actionId === 'ward-door' || actionId === 'seal' || actionId === 'night' || actionId === 'settle_plan_rest') {
+    return 'door_ward';
+  }
   if (actionId === 'open_street') return 'door_open';
+  if (actionId === 'settle_use_card_chen') return 'upgrade';
   if (
     actionId === 'seat' ||
     actionId === 'improvise' ||
@@ -321,14 +326,16 @@ export function actionIdToShopFx(actionId: string): ShopActionFxKind | null {
     actionId === 'peak-veil-ward' ||
     actionId === 'use-paper' ||
     actionId === 'deliver' ||
-    actionId === 'identify'
+    actionId === 'identify' ||
+    actionId === 'settle_tidy_free'
   ) {
     return 'doll_rite';
   }
   if (
     actionId.startsWith('vir-') ||
     actionId === 'burn-five-diaries' ||
-    actionId === 'skill-ward-decree'
+    actionId === 'skill-ward-decree' ||
+    actionId === 'settle_wash_handle'
   ) {
     return 'bell_ring';
   }

@@ -480,6 +480,7 @@ export function settleNight(state: GameState, result: NightOutcome): void {
   state.phaseRemainingSec = 0;
   state.settleChoreDone = false;
   state.settleChosenId = null;
+  state.settleReaction = null;
   syncAndClaimDailyQuests(state);
 }
 
@@ -673,6 +674,7 @@ export function enterEndlessMode(state: GameState): void {
   state.restNextNight = false;
   state.settleChoreDone = false;
   state.settleChosenId = null;
+  state.settleReaction = null;
   state.watchedTonight = false;
   state.activeNightOrderId = null;
   state.skillUsesTonight = [];
@@ -848,6 +850,7 @@ export function dawn(state: GameState): void {
   state.restNextNight = false;
   state.settleChoreDone = false;
   state.settleChosenId = null;
+  state.settleReaction = null;
   state.watchedTonight = false;
   state.activeNightOrderId = null;
   state.skillUsesTonight = [];

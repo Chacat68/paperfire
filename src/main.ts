@@ -804,6 +804,32 @@ function runMove(move: ActionOption) {
     sfx.bellChime();
   } else if (move.id === 'incense_dirty_supply' || move.id === 'incense_shift_heat') {
     sfx.incenseTap();
+  } else if (move.id === 'settle_clean_shop') {
+    sfx.incenseTap();
+    sfx.bellChime();
+    sceneCtrl?.triggerShopActionFx('incense');
+    triggerStageFx('banish', '净');
+  } else if (move.id === 'settle_tidy_free') {
+    sfx.paper();
+    sceneCtrl?.triggerShopActionFx('doll_rite');
+  } else if (move.id === 'settle_hire_helper') {
+    sfx.reward();
+    sceneCtrl?.triggerShopActionFx('candle');
+  } else if (move.id === 'settle_calm_helper') {
+    sfx.teaPour();
+    sceneCtrl?.triggerShopActionFx('candle');
+  } else if (move.id === 'settle_wash_handle') {
+    sfx.stamp();
+    sfx.bellChime();
+    sceneCtrl?.triggerShopActionFx('bell_ring');
+    triggerStageFx('seal', '清');
+  } else if (move.id === 'settle_plan_rest') {
+    sfx.lock();
+    sceneCtrl?.triggerShopActionFx('door_ward');
+    triggerStageFx('seal', '歇');
+  } else if (move.id === 'settle_use_card_chen') {
+    sfx.reward();
+    sceneCtrl?.triggerShopActionFx('upgrade');
   } else if (move.id === 'return_to_shop') {
     sfx.creak();
     sfx.paper();

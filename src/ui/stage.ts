@@ -394,7 +394,7 @@ export function renderStage(
     : '';
 
   const stageHeading =
-    screen.dialogue && !inStreet
+    screen.dialogue && !inStreet && state.phase !== 'settle'
       ? nighttime
         ? '门外听客'
         : '柜台听客'

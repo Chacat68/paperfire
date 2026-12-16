@@ -361,12 +361,32 @@ export function getStageView(
           : sysLv.isMax
             ? `${summaryPrefix}纸火契灵已晋升满级 Lv.${sysLv.level}「掌灯破界」，合账启封你的专属结局！`
             : `${summaryPrefix}纸火大账已至收束，合账查看终局评级。`;
+    const settleReaction = state.settleReaction;
+    const settleProfile = settleReaction ? CHARACTER_PROFILES[settleReaction.characterId] : undefined;
     return {
       title: isLast
         ? `${OUTCOME_LABELS[outcome] ?? '夜账已结'} · ${sysLv.isMax ? '满阶终局' : '终审收官'}`
         : `每日收尾 · 铺务整理（${OUTCOME_LABELS[outcome] ?? '夜账已结'}）`,
       description: state.lastSettleSummary || state.message,
       notice: rationWarn,
+      dialogue: settleReaction
+        ? {
+            speaker: settleReaction.speaker,
+            roleTag: settleReaction.roleTag,
+            identity: settleProfile?.bubbleIdentity,
+            traits: settleProfile?.bubbleTraits,
+            characterId: settleReaction.characterId,
+            cue: settleReaction.cue,
+            line: settleReaction.line,
+            playerLine: settleReaction.playerLine,
+            mood: settleReaction.mood,
+            seq: settleReaction.seq,
+            step: 1,
+            total: 1,
+            finished: true,
+            eerie: Boolean(settleReaction.eerie)
+          }
+        : undefined,
       moves: buildSettleShopMoves(state)
     };
   }

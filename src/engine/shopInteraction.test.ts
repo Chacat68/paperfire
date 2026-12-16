@@ -13,10 +13,16 @@ import {
   type ShopPropId
 } from '../scene/shopInteractFx';
 import {
+  STREET_STOREFRONTS,
+  createWeatherStreetController,
+  resolveWeatherVisualSpec
+} from '../scene/weatherStreetFx';
+import {
   createRun,
   dawn,
   flipToNight,
   getStageView,
+  getWeatherEffect,
   leaveStreetShop,
   openStreetShop,
   settleNight
@@ -180,5 +186,78 @@ describe('Shop Props FX & Interactive Street Shopkeeper Conversations', () => {
     const mod = ctrl.update(0.016, 1.0, 1280, 800, false, true, false);
     expect(mod.candleBoost).toBeGreaterThan(0);
     expect(mod.l1Boost).toBeGreaterThan(0);
+  });
+
+  it('resolves live weather visuals across D1-D15 and updates street living storefront FX', () => {
+    for (const shopId of ALL_SHOP_IDS) {
+      const anchor = STREET_STOREFRONTS[shopId];
+      expect(anchor).toBeDefined();
+      expect(anchor.bx).toBeGreaterThan(0);
+      expect(anchor.bx).toBeLessThan(1);
+      expect(anchor.lanterns.length).toBeGreaterThan(0);
+    }
+
+    const categoriesSeen = new Set<string>();
+    const ctrl = createWeatherStreetController();
+    ctrl.setHoveredStreetShop('grocery');
+    ctrl.triggerStreetEnterFx('grocery');
+
+    for (let d = 1; d <= 15; d++) {
+      const w = getWeatherEffect(d);
+      const spec = resolveWeatherVisualSpec(w);
+      categoriesSeen.add(spec.category);
+      const res = ctrl.update(0.016, d * 0.7, 1280, 800, d % 2 === 0, d >= 3 && d % 4 === 0, w, false);
+      expect(Number.isFinite(res.weatherLanternSway)).toBe(true);
+    }
+    expect(categoriesSeen.has('fog')).toBe(true);
+    expect(categoriesSeen.has('damp')).toBe(true);
+    expect(categoriesSeen.has('omen')).toBe(true);
+    expect(categoriesSeen.has('finale')).toBe(true);
+  });
+
+  it('shows helper Xiaoshuan and Chen Auntie reactions during settle chores and maps settle shop FX', () => {
+    expect(actionIdToShopFx('settle_clean_shop')).toBe('incense');
+    expect(actionIdToShopFx('settle_tidy_free')).toBe('doll_rite');
+    expect(actionIdToShopFx('settle_hire_helper')).toBe('candle');
+    expect(actionIdToShopFx('settle_calm_helper')).toBe('candle');
+    expect(actionIdToShopFx('settle_wash_handle')).toBe('bell_ring');
+    expect(actionIdToShopFx('settle_plan_rest')).toBe('door_ward');
+    expect(actionIdToShopFx('settle_use_card_chen')).toBe('upgrade');
+
+    const st = createRun('d1_full');
+    st.day = 2;
+    st.m = 80;
+    flipToNight(st);
+    settleNight(st, 'success');
+
+    // Before picking a chore, settle has no leftover ghost dialogue
+    const beforeView = getStageView(st, () => {});
+    expect(beforeView.dialogue).toBeUndefined();
+
+    // Hire helper Xiaoshuan -> Xiaoshuan appears with spoken greeting
+    const hireMove = beforeView.moves.find((m) => m.id === 'settle_hire_helper');
+    expect(hireMove).toBeDefined();
+    hireMove!.run();
+
+    const afterHire = getStageView(st, () => {});
+    expect(afterHire.dialogue?.characterId).toBe('helper_xiaoshuan');
+    expect(afterHire.dialogue?.speaker).toBe('伙计小栓');
+    expect(afterHire.dialogue?.playerLine).toBeTruthy();
+
+    // Dawn clears settleReaction cleanly
+    dawn(st);
+    expect(st.settleReaction).toBeNull();
+
+    // Next night settle: calm Xiaoshuan with hot soup
+    st.m = 80;
+    st.helper.nerve = 5;
+    flipToNight(st);
+    settleNight(st, 'success');
+    const calmMove = getStageView(st, () => {}).moves.find((m) => m.id === 'settle_calm_helper');
+    expect(calmMove).toBeDefined();
+    calmMove!.run();
+    const afterCalm = getStageView(st, () => {});
+    expect(afterCalm.dialogue?.characterId).toBe('helper_xiaoshuan');
+    expect(afterCalm.dialogue?.line).toContain('胆气回升');
   });
 });
