@@ -9,6 +9,14 @@ export type EndlessEdictId =
   | 'sealed_tongue';
 export type DayTab = 'orders' | 'street';
 export type StreetZone = 'front' | 'back';
+export type StreetSpotKey =
+  | 'grocery'
+  | 'clinic'
+  | 'tailor'
+  | 'teahouse'
+  | 'bookstore'
+  | 'shrine'
+  | 'alley';
 export type StreetShopId =
   | 'grocery'
   | 'clinic'
@@ -162,6 +170,8 @@ export type EerieGuestArt =
   | 'zuowang_jester'
   | 'puppet_twins'
   | 'drowned_student';
+
+export type GuestVariant = DayGuestArt | EerieGuestArt | 'wu_night';
 
 export type CharacterCamp = 'resident' | 'living' | 'eerie' | 'trap';
 

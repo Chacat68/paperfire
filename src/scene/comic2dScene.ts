@@ -4,10 +4,17 @@ import { ORDER_BY_ID } from '../data/orders';
 import { buildPeepholeObservation, computeSystemLevel, getWeatherEffect, isNightPhase } from '../engine';
 import { getPortraitForCharacter } from '../data/portraits';
 import { GAMEPLAY_UNLOCK_DAYS } from '../data/systemShop';
-import type { ActionOption, DialogueMood, GameState, StageDialogueView, StreetShopId, SystemLevelId } from '../data/types';
-import { type GuestVariant } from './comic2d/characters';
+import type {
+  ActionOption,
+  DialogueMood,
+  GameState,
+  GuestVariant,
+  StageDialogueView,
+  StreetShopId,
+  StreetSpotKey,
+  SystemLevelId
+} from '../data/types';
 import { createEerieEventController, type EerieEventKind } from './comic2d/eerieEvents';
-import { type StreetSpotKey } from './comic2d/streetScene';
 import {
   computeGuestEntrancePose,
   getGuestEntranceDuration,
@@ -46,6 +53,7 @@ export interface ShopSceneController {
   highlight(actionId: string, active: boolean): void;
   triggerInspectFx(kind: 'red_thread' | 'bronze_mirror', isTrap: boolean): void;
   triggerShopActionFx(kind: ShopActionFxKind): void;
+  triggerScreenShake(intensity: 'light' | 'heavy'): void;
   setPaused(paused: boolean): void;
   dispose(): void;
 }
@@ -134,7 +142,9 @@ export function createComic2DScene(
   onEerieEvent?: (kind: EerieEventKind) => void,
   onOpenStreet?: () => void,
   onShopPropSfx?: (kind: ShopPropSfxKind) => void,
-  onOpenStreetShop?: (shopId: StreetShopId) => void
+  onOpenStreetShop?: (shopId: StreetShopId) => void,
+  onTalkTick?: (eerie: boolean) => void,
+  onShopPropTriggered?: (propId: ShopPropId, clickCount: number, night: boolean) => void
 ): ShopSceneController | null {
   const canvas = document.createElement('canvas');
   canvas.setAttribute('aria-hidden', 'true');
@@ -627,6 +637,7 @@ export function createComic2DScene(
   let heroEntranceStartedAt = 0;
   let heroEntranceDurSec = 1.35;
   let heroReactTimer = 0;
+  let screenShakeTimer = 0;
   let typewriterTimer = 0;
   let typewriterFullRaw = '';
   let typewriterActive = false;
@@ -693,7 +704,7 @@ export function createComic2DScene(
     sbLineEl?.classList.remove('is-typing');
   }
 
-  function startTypewriterLine(target: HTMLElement, raw: string) {
+  function startTypewriterLine(target: HTMLElement, raw: string, eerie = false) {
     stopTypewriter(false);
     typewriterFullRaw = raw;
     if (reducedMotion.matches) {
@@ -718,6 +729,7 @@ export function createComic2DScene(
     }
 
     let shown = 0;
+    let tickStep = 0;
     typewriterActive = true;
     target.classList.add('is-typing');
     const paint = (limit: number) => {
@@ -738,13 +750,16 @@ export function createComic2DScene(
       }
     };
     paint(2);
+    onTalkTick?.(eerie);
     shown = 2;
     typewriterTimer = window.setInterval(() => {
       shown += 2;
+      tickStep += 1;
       if (shown >= totalChars) {
         stopTypewriter(true);
       } else {
         paint(shown);
+        if (tickStep % 4 === 0) onTalkTick?.(eerie);
       }
     }, 24);
   }
@@ -957,6 +972,7 @@ export function createComic2DScene(
         const shopLevelNow = (lastShopLevel ?? 1) as SystemLevelId;
         const res = shopFx.triggerPropFx(propHit.id, mx, my, width, height, gameState, nightNow, shopLevelNow);
         onShopPropSfx?.(res.sfx);
+        onShopPropTriggered?.(res.propId, res.clickCount, nightNow);
         hidePropHoverBadge();
         showPropWhisper(res.title, res.whisper, res.eerie, res.screenX, res.screenY);
         if (reducedMotion.matches) renderFrame(performance.now());
@@ -1508,8 +1524,16 @@ export function createComic2DScene(
     // Living atmospheric lighting overlay over painted shop (soft lantern pulse + interactive sway + candle flicker + low fog drift)
     if (!inStreet) {
       const lanternPulse = slow ? 0.5 : 0.5 + 0.5 * Math.sin(seconds * 1.9);
-      const candleFlicker = slow ? 0.5 : 0.5 + 0.35 * Math.sin(seconds * 5.7) + 0.15 * Math.sin(seconds * 11.3);
-      const draftDim = Math.max(0.25, 1 - eerie.lanternDim * 0.65 - lightMod.chillDim * 0.55);
+      const threatLevel = atSite ? Math.max(0, gameState.threat) : 0;
+      const threatBeat =
+        slow || threatLevel < 2
+          ? 0
+          : Math.pow(0.5 + 0.5 * Math.sin(seconds * (1.8 + threatLevel * 0.55)), 3) *
+            Math.min(0.45, threatLevel * 0.095);
+      const candleFlicker = slow
+        ? 0.5
+        : 0.5 + 0.35 * Math.sin(seconds * (5.7 + threatLevel * 1.3)) + 0.15 * Math.sin(seconds * 11.3);
+      const draftDim = Math.max(0.22, 1 - eerie.lanternDim * 0.65 - lightMod.chillDim * 0.55 - threatBeat);
       const [baseLx1, baseLy1] = backdropToScreen(0.205, 0.205, width, height);
       const [baseLx2, baseLy2] = backdropToScreen(0.795, 0.205, width, height);
       const lx1 = baseLx1 + lightMod.l1OffsetX + weatherMod.weatherLanternSway;
@@ -1532,9 +1556,10 @@ export function createComic2DScene(
         ctx.fillRect(0, 0, width, height);
       }
 
-      // Warm right-side kerosene lamp / peace candle breathing glow (flares dynamically on touch & lamp actions)
+      // Warm right-side kerosene lamp / peace candle breathing glow (flares dynamically on touch & lamp actions, trembles under high site threat)
       const [cx, cy] = backdropToScreen(0.882, 0.77, width, height);
-      const candleAlpha = (0.22 + candleFlicker * 0.09 + lightMod.candleBoost) * (1 - lightMod.chillDim * 0.35);
+      const candleAlpha =
+        (0.22 + candleFlicker * 0.09 + lightMod.candleBoost) * Math.max(0.32, 1 - lightMod.chillDim * 0.35 - threatBeat * 0.85);
       const candleRad = Math.min(width, height) * ((night ? 0.22 : 0.18) + lightMod.candleBoost * 0.34);
       const cg = ctx.createRadialGradient(cx, cy, 4, cx, cy, candleRad);
       cg.addColorStop(0, `rgba(248, 178, 92, ${Math.min(0.75, candleAlpha).toFixed(3)})`);
@@ -1734,6 +1759,17 @@ export function createComic2DScene(
       shopFx.triggerActionFx(kind, width, height, isNightPhase(gameState.phase));
       if (reducedMotion.matches) renderFrame(performance.now());
     },
+    triggerScreenShake(intensity: 'light' | 'heavy') {
+      if (reducedMotion.matches) return;
+      window.clearTimeout(screenShakeTimer);
+      scenePanel.classList.remove('scene-shake-light', 'scene-shake-heavy');
+      void scenePanel.offsetWidth;
+      const cls = intensity === 'heavy' ? 'scene-shake-heavy' : 'scene-shake-light';
+      scenePanel.classList.add(cls);
+      screenShakeTimer = window.setTimeout(() => {
+        scenePanel.classList.remove('scene-shake-light', 'scene-shake-heavy');
+      }, intensity === 'heavy' ? 380 : 240);
+    },
     setPaused(paused: boolean) {
       if (pausedByModal === paused) return;
       pausedByModal = paused;
@@ -1870,7 +1906,7 @@ export function createComic2DScene(
               sbPlayerLineEl.replaceChildren();
             }
           }
-          if (sbLineEl) startTypewriterLine(sbLineEl, dialogue.line);
+          if (sbLineEl) startTypewriterLine(sbLineEl, dialogue.line, eerie);
           if (sbFootEl) {
             sbFootEl.textContent = '';
             sbFootEl.hidden = true;
@@ -1974,6 +2010,7 @@ export function createComic2DScene(
       if (guestTagEl) guestTagEl.hidden = true;
       stopTypewriter(false);
       window.clearTimeout(heroReactTimer);
+      window.clearTimeout(screenShakeTimer);
       window.clearTimeout(propWhisperTimer);
       window.clearTimeout(transitionTimer);
       window.clearTimeout(inspectFxTimer);

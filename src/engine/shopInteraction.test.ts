@@ -2,8 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CHARACTER_PROFILES } from '../data/characters';
 import { getPortraitForCharacter } from '../data/portraits';
 import { STREET_SHOP_META } from '../data/streetDialogues';
-import type { StreetShopId } from '../data/types';
-import type { GuestVariant } from '../scene/comic2d/characters';
+import type { GuestVariant, StreetShopId } from '../data/types';
 import {
   actionIdToShopFx,
   backdropToScreen,
@@ -175,11 +174,13 @@ describe('Shop Props FX & Interactive Street Shopkeeper Conversations', () => {
       const dayRes = ctrl.triggerPropFx(propId, 640, 400, 1280, 800, state, false, 1);
       expect(dayRes.title.length).toBeGreaterThan(0);
       expect(dayRes.whisper.length).toBeGreaterThan(4);
+      expect(dayRes.clickCount).toBe(1);
 
       state.h = 10;
       const nightRes = ctrl.triggerPropFx(propId, 640, 400, 1280, 800, state, true, 6);
       expect(nightRes.title.length).toBeGreaterThan(0);
       expect(nightRes.whisper.length).toBeGreaterThan(4);
+      expect(nightRes.clickCount).toBe(2);
       state.h = 3;
     }
 

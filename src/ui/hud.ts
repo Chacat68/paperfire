@@ -376,9 +376,7 @@ export function createHudController(): HudController {
           ? '无尽'
           : state.maxDay <= 5
             ? `${state.day}/${state.maxDay}`
-            : sysLv.isMax
-              ? '满阶'
-              : `Lv.${sysLv.level}/12`;
+            : `Lv.${sysLv.level}`;
       }
 
       const rawYi = state.phase === 'end' ? '宜 盘账·休业' : nighttime ? meta.yiNight : meta.yiDay;

@@ -56,6 +56,8 @@ export interface SfxEngine {
   lanternSway(): void;
   abacus(): void;
   teaPour(): void;
+  talkTick(eerie?: boolean): void;
+  threatThump(heavy?: boolean): void;
   viralCue(kind: ViralAudioKind): void;
 }
 
@@ -644,6 +646,25 @@ export function createSfx(): SfxEngine {
         tone(ac, 'sine', 2093, 2060, 0.28, 0.018, 0);
         tone(ac, 'sine', 3136, 3090, 0.18, 0.01, 0.01);
         noise(ac, 0.24, 1450, 1.4, 0.022, 0.05);
+      });
+    },
+    talkTick(eerie = false) {
+      const ac = ensure();
+      if (!ac || ac.state !== 'running') return;
+      // 极轻克制的逐字对白起音（活人温润竹木点声 / 诡客幽沉宣纸轻擦）
+      const jitter = 0.94 + Math.random() * 0.12;
+      if (eerie) {
+        tone(ac, 'sine', 245 * jitter, 205 * jitter, 0.032, 0.0085, 0);
+        noise(ac, 0.022, 1180 * jitter, 2.2, 0.006, 0);
+      } else {
+        tone(ac, 'triangle', 430 * jitter, 340 * jitter, 0.026, 0.009, 0);
+      }
+    },
+    threatThump(heavy = false) {
+      runOrQueue((ac) => {
+        // 夜履约高压心跳 / 镇煞震荡闷响
+        tone(ac, 'sine', heavy ? 86 : 104, heavy ? 42 : 58, heavy ? 0.28 : 0.18, heavy ? 0.075 : 0.048, 0);
+        noise(ac, heavy ? 0.09 : 0.05, 320, 1.6, heavy ? 0.032 : 0.018, 0);
       });
     },
     viralCue(kind: ViralAudioKind) {

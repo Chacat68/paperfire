@@ -28,6 +28,7 @@ export type ShopPropSfxKind = 'lantern' | 'incense' | 'flame' | 'paper' | 'bell'
 
 export interface ShopPropTriggerResult {
   propId: ShopPropId;
+  clickCount: number;
   title: string;
   whisper: string;
   eerie: boolean;
@@ -964,6 +965,7 @@ export function createShopInteractController() {
 
     return {
       propId,
+      clickCount: count + 1,
       title: info.title,
       whisper: info.whisper,
       eerie: info.eerie,

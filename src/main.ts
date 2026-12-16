@@ -150,6 +150,10 @@ const sceneCtrl = createComic2DScene(
     else if (meta?.enterSfx === 'wood') sfx.woodTap();
     else sfx.paper();
     render();
+  },
+  (eerie: boolean) => sfx.talkTick(eerie),
+  (propId, clickCount, night) => {
+    systemMascot.reactToShopProp(propId, clickCount, night);
   }
 );
 
@@ -654,12 +658,15 @@ function runMove(move: ActionOption) {
   const prevPhase = state.phase;
   const prevDay = state.day;
   const prevPts = state.pts;
+  const prevThreat = state.threat;
   const viralAudio = resolveViralAudio(move.id);
   move.run();
   if (dialogs.isAnyOpen()?.id === 'settings-dialog') return;
 
   if (state.phase === 'bad_end' && prevPhase !== 'bad_end') {
     sfx.badEnd();
+    sfx.threatThump(true);
+    sceneCtrl?.triggerScreenShake('heavy');
     render();
     epilogue.play(state, () => {
       syncClockHud();
@@ -703,6 +710,8 @@ function runMove(move: ActionOption) {
     );
   } else if (prevPhase === 'board' && state.phase === 'site') {
     sfx.omen();
+    sfx.threatThump(true);
+    sceneCtrl?.triggerScreenShake('light');
     const meta = getDayMeta(state.day);
     hud.showTransition('局', '夜深履约 · 守住禁忌', meta.title, '守住禁忌，局面归零方可领赏');
   } else if (prevPhase !== 'settle' && state.phase === 'settle') {
@@ -730,6 +739,7 @@ function runMove(move: ActionOption) {
     sfx.gust();
     triggerStageFx('banish', '破');
     sceneCtrl?.triggerShopActionFx('bell_ring');
+    sceneCtrl?.triggerScreenShake('light');
   } else if (
     move.id.startsWith('accept_later_') ||
     move.id.startsWith('extend_day_') ||
@@ -741,10 +751,13 @@ function runMove(move: ActionOption) {
     sfx.gust();
     triggerStageFx('banish', '破');
     sceneCtrl?.triggerShopActionFx('bell_ring');
+    sceneCtrl?.triggerScreenShake('light');
   } else if (move.id.startsWith('reject_night_')) {
     sfx.omen();
+    sfx.threatThump(true);
     triggerStageFx('omen', '忌');
     sceneCtrl?.triggerShopActionFx('omen_chill');
+    sceneCtrl?.triggerScreenShake('heavy');
   } else if (move.id.startsWith('inspect_red_thread_')) {
     sfx.redThreadSnap();
     const targetOrderId = move.id.slice('inspect_red_thread_'.length);
@@ -772,13 +785,16 @@ function runMove(move: ActionOption) {
   } else if (move.id === 'burn-five-diaries') {
     sfx.stamp();
     sfx.reward();
+    sfx.threatThump(true);
     triggerStageFx('banish', '破');
     sceneCtrl?.triggerShopActionFx('bell_ring');
+    sceneCtrl?.triggerScreenShake('heavy');
   } else if (move.id.startsWith('vir-') && viralAudio) {
     sfx.viralCue(viralAudio);
     sfx.stamp();
     triggerStageFx('seal', '契');
     sceneCtrl?.triggerShopActionFx('bell_ring');
+    sceneCtrl?.triggerScreenShake('light');
   } else if (move.id === 'advance_night_dialogue') {
     sfx.creak();
   } else if (move.id === 'leave_street_shop') {
@@ -876,6 +892,22 @@ function runMove(move: ActionOption) {
     const shopFxKind = actionIdToShopFx(move.id);
     if (shopFxKind) sceneCtrl?.triggerShopActionFx(shopFxKind);
     sfx.paper();
+  }
+
+  // 夜履约局面升高（吃忌或压迫反噬）时触发克制震屏与闷响
+  if (state.phase === 'site' && prevPhase === 'site') {
+    if (state.threat > prevThreat) {
+      sfx.threatThump(state.threat >= 4);
+      sceneCtrl?.triggerScreenShake(state.threat >= 4 ? 'heavy' : 'light');
+      sceneCtrl?.triggerShopActionFx('omen_chill');
+    } else if (
+      move.id === 'use-ward-doll' ||
+      move.id === 'skill-ward-decree' ||
+      move.id === 'skill-ward-seal' ||
+      move.id === 'rite-orthodox'
+    ) {
+      sceneCtrl?.triggerScreenShake('light');
+    }
   }
 
   render();

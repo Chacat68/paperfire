@@ -1,5 +1,4 @@
-import type { CharacterCamp } from './types';
-import type { GuestVariant } from '../scene/comic2d/characters';
+import type { CharacterCamp, GuestVariant } from './types';
 
 export interface PortraitAsset {
   src: string;

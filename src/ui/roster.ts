@@ -5,9 +5,8 @@ import {
   getCharacterUnlockLevel,
   isCharacterLevelUnlocked
 } from '../data/systemShop';
-import type { CharacterCamp, CharacterProfile, GameState, SystemLevelId } from '../data/types';
+import type { CharacterCamp, CharacterProfile, GameState, GuestVariant, SystemLevelId } from '../data/types';
 import { computeSystemLevel, loadMetaArchive, type MetaArchive } from '../engine';
-import { drawComicGuest, type GuestVariant } from '../scene/comic2d/characters';
 import {
   createComicPatterns,
   drawInkWashBlot,
@@ -183,7 +182,6 @@ export function createRosterController(onFlipSound?: () => void): RosterControll
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     const eerieBg = profile.camp === 'eerie' || profile.camp === 'trap';
-    const isTrap = profile.camp === 'trap';
     const portraitAsset = getPortraitForCharacter(profile.id, profile.art as GuestVariant, profile.camp);
     let loadedImg: HTMLImageElement | null = null;
     if (portraitAsset) {
@@ -249,27 +247,25 @@ export function createRosterController(onFlipSound?: () => void): RosterControll
       ctx.fillStyle = bottomFade;
       ctx.fillRect(0, H * 0.65, W, H * 0.35);
     } else {
-      // 图片尚未加载完成时兜底绘制原连环画剪影
-      const tallVariant =
-        profile.art === 'temple_deity' || profile.art === 'opera_ghost' || profile.art === 'paper_bride';
+      // 精绘立绘图片加载前的极简青墨剪影占位
       ctx.save();
-      if (!revealed) {
-        ctx.filter = 'blur(14px) brightness(0.14) contrast(1.4)';
-      }
-      drawComicGuest(ctx, {
-        variant: profile.art as GuestVariant,
-        x: W * 0.54,
-        y: tallVariant ? H - 16 : H - 22,
-        scale: tallVariant ? 1.06 : 1.24,
-        alpha: revealed ? 1 : 0.78,
-        talking: false,
-        armRaised: false,
-        seconds: 0.6,
-        slow: true,
-        darkness: !revealed ? 1 : eerieBg ? 0.92 : 0.18,
-        threat: isTrap ? 3 : 2,
-        patterns
-      });
+      const silAlpha = revealed ? 0.52 : 0.34;
+      const glow = ctx.createRadialGradient(W * 0.5, H * 0.44, 18, W * 0.5, H * 0.44, W * 0.56);
+      glow.addColorStop(0, eerieBg ? 'rgba(178, 38, 30, 0.22)' : 'rgba(110, 162, 163, 0.22)');
+      glow.addColorStop(1, 'rgba(6, 10, 13, 0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, 0, W, H);
+
+      ctx.fillStyle = `rgba(14, 22, 26, ${silAlpha})`;
+      ctx.beginPath();
+      ctx.arc(W * 0.5, H * 0.36, 44, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(W * 0.5, H * 0.72, 92, 118, 0, Math.PI, Math.PI * 2);
+      ctx.lineTo(W * 0.5 + 92, H);
+      ctx.lineTo(W * 0.5 - 92, H);
+      ctx.closePath();
+      ctx.fill();
       ctx.restore();
     }
 
