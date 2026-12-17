@@ -38,9 +38,9 @@ import { actionIdToShopFx } from './scene/shopInteractFx';
 import { createSfx, resolveAmbientScene, type FolkPreviewKind, type ViralAudioKind } from './ui/audio';
 import { createDialogsController } from './ui/dialogs';
 import { createEndingScreenController } from './ui/endingScreen';
-import { createEpilogueController } from './ui/epilogue';
+import type { EpilogueController } from './ui/epilogue';
 import { createHudController, type ClockView } from './ui/hud';
-import { createPrologueController } from './ui/prologue';
+import type { PrologueController } from './ui/prologue';
 import { createRosterController } from './ui/roster';
 import { renderStage } from './ui/stage';
 import { createSystemMascotController } from './ui/systemMascot';
@@ -50,8 +50,88 @@ const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) 
 
 const sfx = createSfx();
 const hud = createHudController();
-const prologue = createPrologueController(sfx);
-const epilogue = createEpilogueController(sfx);
+
+// 按需懒加载水墨序幕与终局卷轴，避免 ~79 KB 剧场渲染代码阻塞首屏
+let prologueCtrl: PrologueController | null = null;
+let prologuePromise: Promise<PrologueController> | null = null;
+let prologueLoading = false;
+function loadPrologue(): Promise<PrologueController> {
+  if (prologueCtrl) return Promise.resolve(prologueCtrl);
+  if (!prologuePromise) {
+    prologuePromise = import('./ui/prologue').then(({ createPrologueController }) => {
+      prologueCtrl = createPrologueController(sfx);
+      return prologueCtrl;
+    });
+  }
+  return prologuePromise;
+}
+const prologue = {
+  play(onComplete: () => void) {
+    if (prologueCtrl) {
+      prologueCtrl.play(onComplete);
+      return;
+    }
+    prologueLoading = true;
+    syncClockHud();
+    void loadPrologue()
+      .then((ctrl) => {
+        prologueLoading = false;
+        ctrl.play(onComplete);
+        syncClockHud();
+      })
+      .catch(() => {
+        prologueLoading = false;
+        onComplete();
+        syncClockHud();
+      });
+  },
+  isOpen(): boolean {
+    return prologueLoading || Boolean(prologueCtrl?.isOpen());
+  }
+};
+
+let epilogueCtrl: EpilogueController | null = null;
+let epiloguePromise: Promise<EpilogueController> | null = null;
+let epilogueLoading = false;
+function loadEpilogue(): Promise<EpilogueController> {
+  if (epilogueCtrl) return Promise.resolve(epilogueCtrl);
+  if (!epiloguePromise) {
+    epiloguePromise = import('./ui/epilogue').then(({ createEpilogueController }) => {
+      epilogueCtrl = createEpilogueController(sfx);
+      return epilogueCtrl;
+    });
+  }
+  return epiloguePromise;
+}
+const epilogue = {
+  play(curState: GameState, onComplete?: () => void) {
+    if (epilogueCtrl) {
+      epilogueCtrl.play(curState, onComplete);
+      return;
+    }
+    epilogueLoading = true;
+    syncClockHud();
+    void loadEpilogue()
+      .then((ctrl) => {
+        epilogueLoading = false;
+        ctrl.play(curState, onComplete);
+        syncClockHud();
+      })
+      .catch(() => {
+        epilogueLoading = false;
+        onComplete?.();
+        syncClockHud();
+      });
+  },
+  exportSummaryCard(curState: GameState, onExported: () => void) {
+    void loadEpilogue().then((ctrl) => {
+      if (ctrl.exportSummaryCard(curState)) onExported();
+    });
+  },
+  isOpen(): boolean {
+    return epilogueLoading || Boolean(epilogueCtrl?.isOpen());
+  }
+};
 const endingScreen = createEndingScreenController((kind) => {
   if (kind === 'ledger') byId('open-ledger').click();
   else if (kind === 'settings') byId('open-settings').click();
@@ -613,11 +693,11 @@ function render() {
         syncClockHud();
       },
       onExportSummaryCard: () => {
-        if (epilogue.exportSummaryCard(state)) {
+        epilogue.exportSummaryCard(state, () => {
           sfx.stamp();
           state.message = '已生成并保存《永安纸扎铺 · 结业总账》纪念图（PNG）。';
           render();
-        }
+        });
       }
     }
   );

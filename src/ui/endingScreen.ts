@@ -8,7 +8,7 @@ import {
   type EndingId
 } from '../engine/meta';
 import { computeRecognitionState } from '../engine/systemEngine';
-import { ENDING_ART_SRC, resolveEpilogueKind, type EpilogueKind } from './epilogue';
+import { ENDING_ART_SRC, resolveEpilogueKind, type EpilogueKind } from './endingMeta';
 
 export interface EndingScreenController {
   sync(

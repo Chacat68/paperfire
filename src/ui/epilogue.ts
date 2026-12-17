@@ -4,8 +4,7 @@ import { getEndlessRankTitle, getEndlessWave } from '../engine/endless';
 import {
   ENDING_LABELS,
   evaluateEnding,
-  loadMetaArchive,
-  type EndingId
+  loadMetaArchive
 } from '../engine/meta';
 import {
   CINNABAR,
@@ -18,20 +17,15 @@ import {
   dryBrushLine
 } from '../scene/comic2d/textures';
 import type { SfxEngine } from './audio';
-
-export type EpilogueKind = EndingId | 'endless_retired' | 'bad_end_trap' | 'bad_end_collapse';
-
-export const ENDING_ART_SRC: Record<EpilogueKind, string> = {
-  true_ending: './endings/true_ending.jpg',
-  street_patron: './endings/endless_retired.jpg',
-  folklore_warden: './endings/true_ending.jpg',
-  steady_foot: './endings/steady_foot.jpg',
-  barely_open: './endings/barely_open.jpg',
-  debt_left: './endings/debt_left.jpg',
-  endless_retired: './endings/endless_retired.jpg',
-  bad_end_trap: './endings/bad_end_trap.jpg',
-  bad_end_collapse: './endings/bad_end_collapse.jpg'
-};
+import {
+  COMIC_CANVAS_H as CANVAS_H,
+  COMIC_CANVAS_W as CANVAS_W,
+  SERIF_FONT,
+  drawStyledLine,
+  easeOutCubic,
+  layoutStyledLines
+} from './comicCanvasText';
+import { ENDING_ART_SRC, resolveEpilogueKind, type EpilogueKind } from './endingMeta';
 
 type PanelStyle = 'narrator' | 'system' | 'boy';
 
@@ -81,102 +75,7 @@ export interface EpilogueController {
   isOpen(): boolean;
 }
 
-const CANVAS_W = 960;
-const CANVAS_H = 540;
-const SERIF_FONT = '"Songti SC","STSong","Noto Serif CJK SC",SimSun,serif';
-const NO_LINE_START = new Set('，。、：；！？…」】》）—·.,:;!?');
-
-interface StyledChar {
-  ch: string;
-  accent: boolean;
-}
-
 const HIGHLIGHT_RE = /(【[^】]+】|《[^》]+》|「(?:永安纸扎铺|纸|火)」|100%|归零|五篇|功成挂印|第 \d+ 日|第 \d+ 旬)/g;
-
-function tokenizeRichText(text: string): StyledChar[] {
-  const out: StyledChar[] = [];
-  let last = 0;
-  HIGHLIGHT_RE.lastIndex = 0;
-  let match: RegExpExecArray | null;
-  while ((match = HIGHLIGHT_RE.exec(text)) !== null) {
-    if (match.index > last) {
-      for (const ch of text.slice(last, match.index)) out.push({ ch, accent: false });
-    }
-    for (const ch of match[0]) out.push({ ch, accent: true });
-    last = match.index + match[0].length;
-  }
-  if (last < text.length) {
-    for (const ch of text.slice(last)) out.push({ ch, accent: false });
-  }
-  return out;
-}
-
-function layoutStyledLines(
-  ctx: CanvasRenderingContext2D,
-  text: string,
-  maxWidth: number
-): StyledChar[][] {
-  const chars = tokenizeRichText(text);
-  const units: StyledChar[][] = [];
-  for (let i = 0; i < chars.length; i++) {
-    const cur = chars[i];
-    const next = chars[i + 1];
-    if (next && ((cur.ch === '—' && next.ch === '—') || (cur.ch === '…' && next.ch === '…'))) {
-      units.push([cur, next]);
-      i++;
-    } else if (next && (cur.ch === '。' || cur.ch === '！' || cur.ch === '？') && next.ch === '」') {
-      units.push([cur, next]);
-      i++;
-    } else {
-      units.push([cur]);
-    }
-  }
-
-  const lines: StyledChar[][] = [];
-  let current: StyledChar[] = [];
-  let lineWidth = 0;
-
-  for (const unit of units) {
-    const w = unit.reduce((sum, c) => sum + ctx.measureText(c.ch).width, 0);
-    const firstCh = unit[0].ch;
-    if (current.length > 0 && lineWidth + w > maxWidth) {
-      if (NO_LINE_START.has(firstCh) && lineWidth + w <= maxWidth + 20) {
-        current.push(...unit);
-        lines.push(current);
-        current = [];
-        lineWidth = 0;
-        continue;
-      }
-      lines.push(current);
-      current = [...unit];
-      lineWidth = w;
-    } else {
-      current.push(...unit);
-      lineWidth += w;
-    }
-  }
-  if (current.length > 0) lines.push(current);
-  return lines;
-}
-
-function easeOutCubic(v: number): number {
-  const c = Math.max(0, Math.min(1, v));
-  return 1 - (1 - c) ** 3;
-}
-
-export function resolveEpilogueKind(state: GameState): EpilogueKind {
-  if (state.phase === 'bad_end') {
-    const reason = state.badEndReason || '';
-    if (reason.includes('诱杀') || reason.includes('骗出') || reason.includes('跨出') || reason.includes('出门')) {
-      return 'bad_end_trap';
-    }
-    return 'bad_end_collapse';
-  }
-  if (state.endless) {
-    return 'endless_retired';
-  }
-  return evaluateEnding(state);
-}
 
 function buildEpilogueBeats(kind: EpilogueKind, state: GameState): EpilogueBeat[] {
   const diaryCount = state.diaryPageIds?.length ?? 0;
@@ -1380,7 +1279,7 @@ function drawComicPanel(ctx: CanvasRenderingContext2D, panel: EpiloguePanelSpec,
 
   ctx.save();
   ctx.font = `600 ${fontSize}px ${SERIF_FONT}`;
-  const lines = layoutStyledLines(ctx, panel.text, panel.width - padX * 2);
+  const lines = layoutStyledLines(ctx, panel.text, panel.width - padX * 2, HIGHLIGHT_RE);
   const boxH = padY * 2 + headerH + lines.length * lineH;
   const drawY = Math.min(CANVAS_H - boxH - 16, panel.y + (1 - alpha) * 8);
 
@@ -1436,12 +1335,7 @@ function drawComicPanel(ctx: CanvasRenderingContext2D, panel: EpiloguePanelSpec,
   const accentFill = panel.style === 'system' ? '#ff8b6e' : '#a8221a';
 
   for (const line of lines) {
-    let cx = panel.x + padX;
-    for (const ch of line) {
-      ctx.fillStyle = ch.accent ? accentFill : baseFill;
-      ctx.fillText(ch.ch, cx, curY);
-      cx += ctx.measureText(ch.ch).width;
-    }
+    drawStyledLine(ctx, line, panel.x + padX, curY, baseFill, accentFill);
     curY += lineH;
   }
 

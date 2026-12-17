@@ -12,7 +12,10 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
-          if (id.includes('/src/scene/comic2d/')) return 'scene-comic2d';
+          if (id.includes('/src/ui/prologue') || id.includes('/src/ui/epilogue') || id.includes('/src/ui/comicCanvasText')) {
+            return undefined;
+          }
+          if (id.includes('/src/scene/')) return 'scene-comic2d';
           if (id.includes('/src/data/') || id.includes('/src/engine/endless')) return 'game-data';
           if (id.includes('/src/engine/')) return 'game-engine';
           if (id.includes('/src/ui/')) return 'game-ui';
