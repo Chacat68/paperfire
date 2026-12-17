@@ -352,7 +352,6 @@ export function createHudController(): HudController {
       document.body.dataset.yin = state.h >= 12 ? 'high' : state.h >= 8 ? 'warn' : '';
       document.body.dataset.threat = inSite && state.threat >= 3 ? 'high' : '';
       byId('scene').classList.toggle('third', state.day === 3 && nighttime);
-      document.querySelector('.lamp:last-child')?.classList.toggle('secured', state.steps.includes('lamp') && inSite);
 
       const plaqueEl = document.getElementById('almanac-plaque');
       if (plaqueEl) {

@@ -493,16 +493,6 @@ export const SYSTEM_INTEL_COSTS = {
   forecastNext: 8
 } as const;
 
-/** 各系统功能模块的渐进解封节点（按天数逐步显现，避免首日剧透与信息过载） */
-export const SYSTEM_UNLOCK_DAYS = {
-  scanTrap: 2,
-  forecastNext: 3,
-  recognition: 3,
-  finalAuditChecks: 5,
-  diaryTruthHint: 12,
-  metaArchive: 2
-} as const;
-
 export const TOWN_INTEL_DOCS: TownIntelDoc[] = [
   {
     id: 'intel_three_lamps',

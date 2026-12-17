@@ -1076,8 +1076,3 @@ export function getCharacterForNightOrder(order: NightOrderDef): CharacterProfil
   const id = order.characterId ?? NIGHT_ORDER_CHAR_MAP[order.id] ?? order.id;
   return CHARACTER_PROFILES[id] ?? CHARACTER_PROFILES.paper_boy;
 }
-
-export function getCharacterById(id: string | null | undefined): CharacterProfile | undefined {
-  if (!id) return undefined;
-  return CHARACTER_PROFILES[id];
-}

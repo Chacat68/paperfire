@@ -1,5 +1,4 @@
 import type { GameState } from '../../data/types';
-import { CINNABAR, drawInkWashBlot } from './textures';
 
 export type EerieEventKind =
   | 'window_silhouette'
@@ -34,36 +33,13 @@ export interface EerieSnapshot {
   windGust: number;
   /** 0..1 temporary dimming of warm lantern glow during a cold draft */
   lanternDim: number;
-  /** 0..1 intensity of paper horse sideways eye-stare */
-  horseGlance: number;
-  /** 0..1 uncanny stiff head-tilt & narrow-eye jerk on D3 paper doll */
-  dollTwitch: number;
-  /** 0..1 ink/cinnabar stain blooming on the counter ledger */
-  ledgerBleed: number;
   /** 0..1 door knock ripple phase (null if inactive) */
   doorKnockProgress: number | null;
-  /** 0..1 passing shadow silhouette across main lattice window (null if inactive) */
-  windowShadowProgress: number | null;
-  windowShadowDir: number;
-  /** 0..1 translucent ink palm print pressed onto window paper */
-  windowHandAlpha: number;
-  windowHandX: number;
-  windowHandY: number;
 }
 
 export interface EerieEventController {
   update(seconds: number, dt: number, state: GameState, night: boolean, slow: boolean): EerieSnapshot;
-  drawWindowPhenomena(
-    ctx: CanvasRenderingContext2D,
-    wx: number,
-    wy: number,
-    ww: number,
-    wh: number,
-    snap: EerieSnapshot,
-    night: boolean
-  ): void;
   drawDoorKnockOverlay(ctx: CanvasRenderingContext2D, doorCx: number, doorCy: number, snap: EerieSnapshot): void;
-  drawLedgerBleedOverlay(ctx: CanvasRenderingContext2D, lx: number, ly: number, snap: EerieSnapshot): void;
   drawForegroundPhenomena(
     ctx: CanvasRenderingContext2D,
     snap: EerieSnapshot,
@@ -157,15 +133,7 @@ export function createEerieEventController(
     const snap: EerieSnapshot = {
       windGust: 0,
       lanternDim: 0,
-      horseGlance: 0,
-      dollTwitch: 0,
-      ledgerBleed: 0,
-      doorKnockProgress: null,
-      windowShadowProgress: null,
-      windowShadowDir: 1,
-      windowHandAlpha: 0,
-      windowHandX: 0.32,
-      windowHandY: 0.54
+      doorKnockProgress: null
     };
 
     if (slow) {
@@ -182,38 +150,11 @@ export function createEerieEventController(
         const yinSpeedup = Math.min(2.2, state.h * 0.14);
         nextEventAt = seconds + Math.max(3.2, baseGap - yinSpeedup) + rand() * 3.8;
       } else {
-        const bell = Math.sin(progress * Math.PI);
-        switch (activeEvent.kind) {
-          case 'window_silhouette':
-            snap.windowShadowProgress = progress;
-            snap.windowShadowDir = activeEvent.seed > 0.5 ? 1 : -1;
-            break;
-          case 'window_handprint':
-            snap.windowHandAlpha = Math.pow(bell, 0.75) * (night ? 0.72 : 0.48);
-            snap.windowHandX = 0.24 + (activeEvent.seed * 0.46);
-            snap.windowHandY = 0.44 + ((activeEvent.seed * 1.7) % 0.24);
-            break;
-          case 'horse_glance': {
-            // Crisp snap-in, hold, snap-back
-            const hold = progress < 0.16 ? progress / 0.16 : progress > 0.84 ? (1 - progress) / 0.16 : 1;
-            snap.horseGlance = Math.max(0, Math.min(1, hold));
-            break;
-          }
-          case 'doll_tilt': {
-            const snapIn = progress < 0.18 ? progress / 0.18 : progress > 0.78 ? (1 - progress) / 0.22 : 1;
-            snap.dollTwitch = Math.max(0, Math.min(1, snapIn));
-            break;
-          }
-          case 'cold_draft':
-            snap.windGust = Math.sin(progress * Math.PI) * (0.75 + 0.25 * Math.sin(progress * Math.PI * 5));
-            snap.lanternDim = Math.sin(progress * Math.PI) * 0.62;
-            break;
-          case 'door_knock':
-            snap.doorKnockProgress = progress;
-            break;
-          case 'ledger_ink_bleed':
-            snap.ledgerBleed = Math.sin(progress * Math.PI);
-            break;
+        if (activeEvent.kind === 'cold_draft') {
+          snap.windGust = Math.sin(progress * Math.PI) * (0.75 + 0.25 * Math.sin(progress * Math.PI * 5));
+          snap.lanternDim = Math.sin(progress * Math.PI) * 0.62;
+        } else if (activeEvent.kind === 'door_knock') {
+          snap.doorKnockProgress = progress;
         }
       }
     } else if (seconds >= nextEventAt) {
@@ -250,94 +191,6 @@ export function createEerieEventController(
     return snap;
   }
 
-  /** Draws exterior passing shadow & wet ink palm-print inside the clipped lattice window */
-  function drawWindowPhenomena(
-    ctx: CanvasRenderingContext2D,
-    wx: number,
-    wy: number,
-    ww: number,
-    wh: number,
-    snap: EerieSnapshot,
-    night: boolean
-  ) {
-    // 1. Passing Republican-era silhouetted figure outside window (窗外缓步擦肩影)
-    if (snap.windowShadowProgress !== null) {
-      const p = snap.windowShadowProgress;
-      // Ease with brief unsettling pause right in the middle of the window!
-      const paused =
-        p < 0.36
-          ? (p / 0.36) * 0.45
-          : p < 0.64
-            ? 0.45 + ((p - 0.36) / 0.28) * 0.08
-            : 0.53 + ((p - 0.64) / 0.36) * 0.47;
-      const sx = snap.windowShadowDir > 0 ? wx - 42 + paused * (ww + 84) : wx + ww + 42 - paused * (ww + 84);
-      const sy = wy + wh - 12;
-      const fade = Math.sin(p * Math.PI);
-
-      ctx.save();
-      ctx.globalAlpha = fade * (night ? 0.68 : 0.42);
-      ctx.fillStyle = '#0d0e0f';
-
-      // Tall gaunt shadow with Republican-era fedora/scholar hat brim & long coat
-      ctx.beginPath();
-      ctx.ellipse(sx, sy - 118, 18, 22, 0, 0, Math.PI * 2);
-      ctx.fill();
-      // Hat brim
-      ctx.beginPath();
-      ctx.ellipse(sx, sy - 134, 34, 6, -0.05, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillRect(sx - 16, sy - 150, 32, 18);
-      // Shoulders & long draping silhouette
-      ctx.beginPath();
-      ctx.moveTo(sx - 14, sy - 96);
-      ctx.lineTo(sx + 14, sy - 96);
-      ctx.lineTo(sx + 44, sy - 66);
-      ctx.lineTo(sx + 38, sy + 18);
-      ctx.lineTo(sx - 38, sy + 18);
-      ctx.lineTo(sx - 44, sy - 66);
-      ctx.closePath();
-      ctx.fill();
-      ctx.restore();
-    }
-
-    // 2. Translucent ink palm-print pressed against the rice paper window (窗纸手印)
-    if (snap.windowHandAlpha > 0.02) {
-      const hx = wx + ww * snap.windowHandX;
-      const hy = wy + wh * snap.windowHandY;
-      ctx.save();
-      ctx.translate(hx, hy);
-      ctx.rotate(-0.14);
-      ctx.globalAlpha = snap.windowHandAlpha;
-      drawInkWashBlot(ctx, 0, 4, 26, 30, 0.5, '12, 12, 13');
-      ctx.fillStyle = '#111112';
-      // Palm
-      ctx.beginPath();
-      ctx.ellipse(0, 8, 12, 14, 0, 0, Math.PI * 2);
-      ctx.fill();
-      // Soft blurred shadowy handprint (no thick cartoon stroke)
-      ctx.beginPath();
-      ctx.ellipse(0, 8, 12, 14, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(14, 18, 20, 0.72)';
-      ctx.lineWidth = 3.8;
-      ctx.lineCap = 'round';
-      const fingers: Array<[number, number, number, number]> = [
-        [-12, 6, -21, -5],
-        [-8, -4, -12, -23],
-        [-2, -6, -3, -27],
-        [4, -5, 6, -25],
-        [10, -2, 14, -18]
-      ];
-      for (const [fx1, fy1, fx2, fy2] of fingers) {
-        ctx.beginPath();
-        ctx.moveTo(fx1, fy1);
-        ctx.lineTo(fx2, fy2);
-        ctx.stroke();
-      }
-      ctx.restore();
-    }
-  }
-
   /** Draws subtle restrained cinnabar-mist sonic ripples on the wooden door (zero comic SFX text) */
   function drawDoorKnockOverlay(
     ctx: CanvasRenderingContext2D,
@@ -360,21 +213,6 @@ export function createEerieEventController(
       ctx.arc(doorCx, doorCy, r, 0, Math.PI * 2);
       ctx.stroke();
     }
-    ctx.restore();
-  }
-
-  /** Draws a creeping sumi/cinnabar ink stain blooming on the open ledger page */
-  function drawLedgerBleedOverlay(
-    ctx: CanvasRenderingContext2D,
-    lx: number,
-    ly: number,
-    snap: EerieSnapshot
-  ) {
-    if (snap.ledgerBleed <= 0.03) return;
-    const r = 4 + snap.ledgerBleed * 16;
-    ctx.save();
-    drawInkWashBlot(ctx, lx + 24, ly - 1, r * 1.25, r * 0.72, snap.ledgerBleed * 0.55, '156, 31, 24');
-    drawInkWashBlot(ctx, lx + 26, ly, r * 0.6, r * 0.42, snap.ledgerBleed * 0.65, '10, 14, 16');
     ctx.restore();
   }
 
@@ -452,11 +290,7 @@ export function createEerieEventController(
 
   return {
     update,
-    drawWindowPhenomena,
     drawDoorKnockOverlay,
-    drawLedgerBleedOverlay,
     drawForegroundPhenomena
   };
 }
-
-export { CINNABAR };

@@ -45,7 +45,6 @@ h1,h2,h3{font-family:var(--serif);line-height:1.2}
 .night .scene{background:radial-gradient(ellipse at 62% 48%,#3f5158,#1d262b 64%,#10161a)}
 .game-world{position:absolute;inset:0;z-index:-1;touch-action:pan-y}
 .game-world canvas{display:block;width:100%;height:100%}
-.scene[data-renderer="comic2d"] .scenery{display:none}
 
 /* 中式黑白水墨·民国线描模式（2D 诡漫）专属质感增强 */
 .style-comic2d .scene{background:#121314}
@@ -294,7 +293,7 @@ body.in-site[data-threat="high"] .atmosphere{animation:threatPulse 5.2s ease-in-
   backdrop-filter:blur(8px);
 }
 .encounter-row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:nowrap;min-width:0}
-.meters{display:flex;align-items:center;gap:16px}
+
 .meter{display:flex;flex-direction:column;gap:4px}
 .meter-label{display:flex;align-items:baseline;gap:6px;font-size:.7rem;color:#e6d4be;letter-spacing:.06em;white-space:nowrap}
 .meter-label strong{font:700 1.05rem var(--mono);color:#fff5e4;line-height:1}
@@ -566,15 +565,6 @@ kbd{
   border-color:#ffe1a8;
   box-shadow:0 6px 22px rgba(0,0,0,.72),0 0 16px rgba(240,181,118,.42);
 }
-.scene-note{
-  pointer-events:none;display:inline-flex;align-items:center;gap:6px;
-  color:#edd2a8;background:rgba(18,13,10,.72);
-  border:1px solid var(--soft-line);padding:3px 9px;font-size:.7rem;letter-spacing:.04em;
-  backdrop-filter:blur(4px);
-}
-.scene-note::before{
-  content:"";width:5px;height:5px;background:var(--accent);transform:rotate(45deg);
-}
 
 /* 人物头顶名牌（突出人物姓名与简短介绍，不暴露“活人/诡客”等元标签） */
 .guest-tag{
@@ -642,26 +632,7 @@ kbd{
 .speech-bubble::before,.speech-bubble::after{
   content:"";position:absolute;top:40%;width:0;height:0;pointer-events:none;
 }
-.speech-bubble.tail-left::before{
-  left:-15px;transform:translateY(-50%);
-  border-top:10px solid transparent;border-bottom:10px solid transparent;
-  border-right:15px solid #141110;
-}
-.speech-bubble.tail-left::after{
-  left:-10px;transform:translateY(-50%);
-  border-top:7px solid transparent;border-bottom:7px solid transparent;
-  border-right:11px solid #f5eddc;
-}
-.speech-bubble.tail-right::before{
-  right:-15px;transform:translateY(-50%);
-  border-top:10px solid transparent;border-bottom:10px solid transparent;
-  border-left:15px solid #141110;
-}
-.speech-bubble.tail-right::after{
-  right:-10px;transform:translateY(-50%);
-  border-top:7px solid transparent;border-bottom:7px solid transparent;
-  border-left:11px solid #eee4cf;
-}
+
 /* 夜间诡客气泡：墨黑宣纸底 + 朱砂边线 + 阴森微光 */
 .speech-bubble.eerie{
   background:linear-gradient(155deg,rgba(24,18,17,.96) 0%,rgba(13,14,17,.96) 100%);
@@ -670,16 +641,12 @@ kbd{
   border-left:4px solid var(--vermilion-bright);
   box-shadow:5px 5px 0 rgba(7,6,7,.92),0 0 28px rgba(176,42,30,.28),inset 0 0 0 1px rgba(235,212,184,.18);
 }
-.speech-bubble.eerie.tail-left::before{border-right-color:var(--vermilion-bright)}
-.speech-bubble.eerie.tail-left::after{left:-9px;border-right-color:#181211}
-.speech-bubble.eerie.tail-right::before{border-left-color:#0b0a0a}
-.speech-bubble.eerie.tail-right::after{right:-9px;border-left-color:#111215}
 
 .sb-top{
   flex-shrink:0;display:flex;align-items:flex-start;justify-content:space-between;gap:10px;
   padding-bottom:6px;border-bottom:1px dashed rgba(20,17,16,.16);
 }
-.sb-top.cue-empty{padding-bottom:0;border-bottom:0}
+
 .speech-bubble.eerie .sb-top{border-bottom-color:rgba(235,212,184,.16)}
 .sb-progress{
   margin-left:auto;flex-shrink:0;font:.66rem var(--mono);font-weight:700;
