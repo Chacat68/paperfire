@@ -69,7 +69,7 @@ const PROLOGUE_BEATS: PrologueBeat[] = [
     seal: '壹',
     chapter: '序幕 · 其一',
     title: '凌晨两点半 · 残忆苏醒',
-    imageSrc: './prologue/beat-1.jpg',
+    imageSrc: './prologue/beat-1.avif',
     speaker: '旁白',
     lines: [
       '凌晨两点半，屏幕上的进度条死死卡在 99%，窗外雷雨骤停，满室白炽灯在一声轻响后尽数熄灭。',
@@ -106,7 +106,7 @@ const PROLOGUE_BEATS: PrologueBeat[] = [
     seal: '贰',
     chapter: '序幕 · 其二',
     title: '失踪旧主 · 竹凳红袍',
-    imageSrc: './prologue/beat-2.jpg',
+    imageSrc: './prologue/beat-2.avif',
     speaker: '旁白',
     lines: [
       '据街坊说，前任掌柜沈清晏十日前一夜蒸发，铺里只剩满架素白纸马、门楣「纸」「火」两盏不灭红灯，以及柜角老竹凳上一尊端坐的红袍纸人。',
@@ -140,7 +140,7 @@ const PROLOGUE_BEATS: PrologueBeat[] = [
     seal: '叁',
     chapter: '序幕 · 其三',
     title: '梁上契灵 · 纸火绑定',
-    imageSrc: './prologue/beat-3.jpg',
+    imageSrc: './prologue/beat-3.avif',
     speaker: '纸火契灵 · 阿契',
     lines: [
       '「叮——宿主已接入永安纸扎铺。老街入夜即滑入冥墟叠界，唯有守在双红灯与平安烛界碑内，将契火修至满阶【掌灯破界】，方能重开镇门。」',
@@ -180,7 +180,7 @@ const PROLOGUE_BEATS: PrologueBeat[] = [
     seal: '肆',
     chapter: '序幕 · 其四',
     title: '阳账阴账 · 暗处递笔',
-    imageSrc: './prologue/beat-4.jpg',
+    imageSrc: './prologue/beat-4.avif',
     speaker: '纸马童 · 暗处递笔',
     lines: [
       '「白昼迎活人单、可挂账亦可静养，备纸料、逛老街探听旧忌；入夜听风辨客，有静夜亦有诡客叩门——切记，绝不可被门外诱杀诡骗出铺门！」',
@@ -219,7 +219,7 @@ const PROLOGUE_BEATS: PrologueBeat[] = [
     seal: '伍',
     chapter: '序幕 · 其五',
     title: '契火初燃 · 落印开张',
-    imageSrc: './prologue/beat-5.jpg',
+    imageSrc: './prologue/beat-5.avif',
     speaker: '纸火契灵 · 落印开张',
     lines: [
       '你接过那支沉甸甸的朱砂笔——奇怪的是，指节竟像练过十年般自然落印在账簿扉页。门楣双红灯微暖，窗外青雾缓缓退作晨光。',

@@ -4,15 +4,15 @@ import { evaluateEnding, type EndingId } from '../engine/meta';
 export type EpilogueKind = EndingId | 'endless_retired' | 'bad_end_trap' | 'bad_end_collapse';
 
 export const ENDING_ART_SRC: Record<EpilogueKind, string> = {
-  true_ending: './endings/true_ending.jpg',
-  street_patron: './endings/endless_retired.jpg',
-  folklore_warden: './endings/true_ending.jpg',
-  steady_foot: './endings/steady_foot.jpg',
-  barely_open: './endings/barely_open.jpg',
-  debt_left: './endings/debt_left.jpg',
-  endless_retired: './endings/endless_retired.jpg',
-  bad_end_trap: './endings/bad_end_trap.jpg',
-  bad_end_collapse: './endings/bad_end_collapse.jpg'
+  true_ending: './endings/true_ending.avif',
+  street_patron: './endings/endless_retired.avif',
+  folklore_warden: './endings/true_ending.avif',
+  steady_foot: './endings/steady_foot.avif',
+  barely_open: './endings/barely_open.avif',
+  debt_left: './endings/debt_left.avif',
+  endless_retired: './endings/endless_retired.avif',
+  bad_end_trap: './endings/bad_end_trap.avif',
+  bad_end_collapse: './endings/bad_end_collapse.avif'
 };
 
 export function resolveEpilogueKind(state: GameState): EpilogueKind {

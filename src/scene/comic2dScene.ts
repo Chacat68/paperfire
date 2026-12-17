@@ -42,10 +42,10 @@ import { createComicPatterns } from './comic2d/textures';
 export function getShopSceneSrc(level: SystemLevelId, period: 'day' | 'night'): string {
   const clamped = Math.max(1, Math.min(12, Math.floor(level)));
   if (clamped <= 1) {
-    return `./scenes/shop-${period}.jpg`;
+    return `./scenes/shop-${period}.avif`;
   }
   const pad = String(clamped).padStart(2, '0');
-  return `./scenes/shop-lv${pad}-${period}.jpg`;
+  return `./scenes/shop-lv${pad}-${period}.avif`;
 }
 
 export interface ShopSceneController {

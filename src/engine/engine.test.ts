@@ -2282,7 +2282,7 @@ describe('Paperfire D1–D15 Engine (P0/P1/P2 Full Suite)', () => {
       const asset = getPortraitForCharacter(c.id, c.art, c.camp);
       expect(asset, `missing portrait for ${c.id}`).toBeTruthy();
       const src = asset!.src;
-      expect(src).toMatch(/^\.\/portraits\/\d{2}-.+\.jpg$/);
+      expect(src).toMatch(/^\.\/portraits\/\d{2}-.+\.avif$/);
       expect(seen.has(src), `duplicate portrait ${src} shared by ${seen.get(src)} and ${c.id}`).toBe(false);
       seen.set(src, c.id);
     }
@@ -2824,8 +2824,8 @@ describe('Paperfire D1–D15 Engine (P0/P1/P2 Full Suite)', () => {
 
       const dayRel = getShopSceneSrc(def.level, 'day');
       const nightRel = getShopSceneSrc(def.level, 'night');
-      expect(dayRel).toMatch(/^\.\/scenes\/shop(-lv\d\d)?-day\.jpg$/);
-      expect(nightRel).toMatch(/^\.\/scenes\/shop(-lv\d\d)?-night\.jpg$/);
+      expect(dayRel).toMatch(/^\.\/scenes\/shop(-lv\d\d)?-day\.avif$/);
+      expect(nightRel).toMatch(/^\.\/scenes\/shop(-lv\d\d)?-night\.avif$/);
       seenSrcs.add(dayRel);
       seenSrcs.add(nightRel);
     }

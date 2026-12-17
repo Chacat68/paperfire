@@ -47,7 +47,7 @@ describe('Shop Props FX & Interactive Street Shopkeeper Conversations', () => {
       expect(profile).toBeDefined();
       const portrait = getPortraitForCharacter(meta.characterId, profile.art as GuestVariant);
       expect(portrait).not.toBeNull();
-      expect(portrait?.src).toMatch(/^\.\/portraits\/.+\.jpg$/);
+      expect(portrait?.src).toMatch(/^\.\/portraits\/.+\.avif$/);
       expect(meta.chatTopics).toHaveLength(2);
     }
   });
