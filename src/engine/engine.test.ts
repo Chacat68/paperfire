@@ -13,9 +13,11 @@ import {
   SYSTEM_SKILLS,
   TOWN_INTEL_DOCS,
   YONGAN_SHOP_RULES,
+  buildDailyQuests,
   getCharacterUnlockLevel,
   isCharacterLevelUnlocked
 } from '../data/systemShop';
+import { escapeHtml } from '../ui/html';
 import {
   computeGuestEntrancePose,
   getGuestEntranceDuration,
@@ -830,7 +832,8 @@ describe('Paperfire D1–D15 Engine (P0/P1/P2 Full Suite)', () => {
     expect(diag.estimatedThreat0).toBeGreaterThanOrEqual(1);
     expect(diag.codexProgress.intelCount).toBe(3);
     expect(diag.codexProgress.scannedCount).toBe(1);
-    expect(diag.trueEndingChecks).toHaveLength(5);
+    expect(diag.trueEndingChecks).toHaveLength(6);
+    expect(diag.trueEndingChecks.some((c) => c.label.includes('五篇日记'))).toBe(true);
   });
 
   it('enforces skill prerequisites, applies all 3 skill branches across day/night/site/settle, and claims skill milestones', () => {
@@ -1460,7 +1463,8 @@ describe('Paperfire D1–D15 Engine (P0/P1/P2 Full Suite)', () => {
 
     // Switch to street -> highlights Liu Tailor
     st.dayTab = 'street';
-    expect(getDayOneGuideTip(st)?.highlightSelector).toContain('intel_liu');
+    expect(getDayOneGuideTip(st)?.highlightSelector).toContain('inquire_liu');
+    expect(getDayOneGuideTip(st)?.highlightSelector).toContain('open_street_shop:tailor');
 
     // Flip to night board -> step 3
     st.dayTab = 'orders';
@@ -2830,5 +2834,249 @@ describe('Paperfire D1–D15 Engine (P0/P1/P2 Full Suite)', () => {
       seenSrcs.add(nightRel);
     }
     expect(seenSrcs.size).toBe(24);
+  });
+
+  it('Phase 1 P0 regressions: preserves D16+ free-play saves, uneasy lifecycle, iron_bolt seal, and aftermath flag expiry', () => {
+    const origLocal = globalThis.localStorage;
+    const store = new Map<string, string>();
+    const mem = {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        store.set(k, v);
+      },
+      removeItem: (k: string) => {
+        store.delete(k);
+      },
+      clear: () => store.clear(),
+      key: () => null,
+      length: 0
+    };
+    Object.defineProperty(globalThis, 'localStorage', { value: mem, configurable: true, writable: true });
+
+    try {
+      // 1. D16+ non-endless free-play save roundtrip does NOT wipe to Day 1 or force endless=true
+      const freeRun = createRun('d1_full');
+      freeRun.day = 17;
+      freeRun.maxDay = 17;
+      freeRun.endless = false;
+      freeRun.pts = 88;
+      saveRun(freeRun, 1);
+      const loadedFree = loadRun(1);
+      expect(loadedFree.day).toBe(17);
+      expect(loadedFree.endless).toBe(false);
+      expect(loadedFree.pts).toBe(88);
+
+      // 2. First peak night failure sets uneasy=true WITHOUT instant bad_end; second peak failure while uneasy triggers peakCrash
+      const peakRun = createRun('d1_full');
+      peakRun.day = 6;
+      peakRun.ration = 5;
+      peakRun.h = 4;
+      peakRun.items.wardDoll = 0;
+      peakRun.activeNightOrderId = 'n6_peak_bride';
+      settleNight(peakRun, 'failed');
+      expect(peakRun.uneasy).toBe(true);
+      expect(peakRun.peakCrashPending).toBeFalsy();
+      dawn(peakRun);
+      expect(peakRun.phase).toBe('day');
+      expect(peakRun.day).toBe(7);
+
+      // Second peak night failure while still uneasy triggers peakCrash bad_end on dawn
+      peakRun.day = 10;
+      peakRun.ration = 5;
+      peakRun.h = 4;
+      peakRun.activeNightOrderId = 'n10_temple_fair_peak';
+      settleNight(peakRun, 'failed');
+      expect(peakRun.peakCrashPending).toBe(true);
+      dawn(peakRun);
+      expect(peakRun.phase).toBe('bad_end');
+      expect(peakRun.badEndReason).toContain('不对劲');
+
+      // 3. iron_bolt allows sealing at threat === 1 on Lv.9+ nights
+      const boltRun = createRun('d1_full');
+      boltRun.day = 9;
+      boltRun.upgrades.push('iron_bolt');
+      boltRun.activeNightOrderId = 'n9_lantern_child';
+      startSite(boltRun);
+      boltRun.steps.push('rite_main');
+      boltRun.threat = 1;
+      boltRun.turns = 1;
+      const sealMove = getStageView(boltRun, () => {}).moves.find((m) => m.id === 'seal')!;
+      expect(sealMove.reason).toBe('');
+      expect(sealMove.detail).toContain('局面≤1');
+      sealMove.run();
+      expect(boltRun.phase).toBe('settle');
+      expect(boltRun.outcomes[9]).toBe('success');
+
+      // 4. Day-scoped aftermath flags expire properly across days
+      const flagRun = createRun('d1_full');
+      flagRun.day = 3;
+      flagRun.ration = 10;
+      flagRun.audit = true;
+      flagRun.rumor = true;
+      flagRun.m = 0;
+      flagRun.s = 0;
+      dawn(flagRun); // advances to D4
+      expect(flagRun.day).toBe(4);
+      expect(flagRun.audit).toBe(false); // D2 audit expires after D3
+      expect(flagRun.reliefEligible).toBe(true);
+      expect(flagRun.todayOrders).toContain('d4_relief_self');
+      dawn(flagRun); // advances to D5
+      expect(flagRun.day).toBe(5);
+      expect(flagRun.reliefEligible).toBe(false);
+      expect(flagRun.todayOrders).not.toContain('d4_relief_self');
+      expect(flagRun.rumor).toBe(false);
+      flagRun.phase = 'settle';
+      flagRun.h = 2;
+      expect(getStageView(flagRun, () => {}).moves.some((m) => m.id === 'settle_plan_rest')).toBe(false);
+    } finally {
+      Object.defineProperty(globalThis, 'localStorage', { value: origLocal, configurable: true, writable: true });
+    }
+  });
+
+  it('Phase 1 P0 regressions: enforces maxH, watched-door skip, endless wave gates, anti-spoiler peephole, milestones, and backup hardening', () => {
+    const origLocal = globalThis.localStorage;
+    const store = new Map<string, string>();
+    let throwOnce = false;
+    const mem = {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        if (throwOnce && v.length > 500) {
+          throwOnce = false;
+          throw new Error('QuotaExceededError');
+        }
+        store.set(k, v);
+      },
+      removeItem: (k: string) => {
+        store.delete(k);
+      },
+      clear: () => store.clear(),
+      key: () => null,
+      length: 0
+    };
+    Object.defineProperty(globalThis, 'localStorage', { value: mem, configurable: true, writable: true });
+
+    try {
+      clearMetaArchive();
+
+      // 1. order.maxH enforced across ALL craft modes (rush, fine, ritual, proxy)
+      const hRun = createRun('d1_full');
+      hRun.day = 10;
+      hRun.ap = 6;
+      hRun.s = 10;
+      hRun.h = 12; // exceeds d10_temple_dragon maxH (8)
+      const picky = ORDER_BY_ID.d10_temple_dragon;
+      expect(picky.maxH).toBe(8);
+      hRun.todayOrders = [picky.id];
+      hRun.selectedOrderId = picky.id;
+      hRun.listenedOrderIds = [picky.id];
+      hRun.dialogueStep = 99;
+      const craftMoves = getStageView(hRun, () => {}).moves.filter((m) => m.id.startsWith('craft_'));
+      expect(craftMoves.length).toBeGreaterThanOrEqual(4);
+      for (const m of craftMoves) {
+        expect(m.reason, `${m.id} should enforce maxH`).toContain('需阴气≤8');
+      }
+
+      // 2. Rejecting a non-watched guest then clicking skip still penalizes watchedTonight
+      const watchRun = createRun('d1_full');
+      watchRun.day = 4;
+      watchRun.h = 13;
+      watchRun.handle = 0;
+      watchRun.phase = 'board';
+      watchRun.watchedTonight = true;
+      watchRun.todayNightOrders = ['n4_watched_door', 'n_vir_courier'];
+      watchRun.activeNightOrderId = 'n4_watched_door';
+      watchRun.selectedNightOrderId = 'n_vir_courier';
+      watchRun.listenedOrderIds = ['n_vir_courier'];
+      watchRun.dialogueStep = 99;
+      const rejectViral = getStageView(watchRun, () => {}).moves.find((m) => m.id === 'reject_night_n_vir_courier')!;
+      rejectViral.run();
+      // Now skip the night via board skip button
+      const skipMove = getStageView(watchRun, () => {}).moves.find((m) => m.id === 'skip')!;
+      skipMove.run();
+      expect(watchRun.handle).toBeGreaterThanOrEqual(1);
+      expect(watchRun.h).toBeGreaterThanOrEqual(14);
+
+      // 3. Endless D20: pass_day disabled, morning completedWaves === 0, skipping peak forfeits wave bonus, peak daily quest = 32 pts
+      const endRun = createRun('d16_endless');
+      endRun.day = 20;
+      endRun.maxDay = 20;
+      endRun.ration = 5;
+      endRun.pts = 10;
+      endRun.endlessWave = 1;
+      syncMetaFromState(endRun);
+      expect(loadMetaArchive().bestEndlessWaves).toBe(0);
+      expect(buildDailyQuests(20).find((q) => q.kind === 'night_success')?.rewardPts).toBe(32);
+      const passBtn = getStageView(endRun, () => {}).moves.find((m) => m.id === 'pass_day')!;
+      expect(passBtn.reason).toContain('不可跳过');
+      const scoreBeforePass = endRun.endlessScore ?? 0;
+      passDayDirectly(endRun); // even if invoked programmatically, wave bonus is NOT awarded
+      expect(endRun.day).toBe(21);
+      expect(endRun.endlessScore ?? 0).toBe(scoreBeforePass);
+      expect(endRun.log.some((l) => l.includes('守旬大赏作废'))).toBe(true);
+      expect(endRun.log.some((l) => l.includes('【守旬大赏】'))).toBe(false);
+
+      // 4. Peephole stays neutral on informed=true alone (no free spoiler between real vs trap)
+      const peepRun = createRun('d1_full');
+      peepRun.informedDays.push(1);
+      flipToNight(peepRun);
+      const realId = peepRun.todayNightOrders.find((id) => !ALL_NIGHT_ORDERS[id]?.isTrap)!;
+      const trapId = peepRun.todayNightOrders.find((id) => ALL_NIGHT_ORDERS[id]?.isTrap)!;
+      peepRun.selectedNightOrderId = realId;
+      const realObs = buildPeepholeObservation(peepRun);
+      peepRun.selectedNightOrderId = trapId;
+      const trapObs = buildPeepholeObservation(peepRun);
+      expect(realObs?.knockKind).toBe('ambiguous');
+      expect(trapObs?.knockKind).toBe('ambiguous');
+
+      // 5. infuseSystemExp claims ms_level_7 milestone upon crossing Lv.7
+      const lvRun = createRun('d1_full');
+      const lv7MinExp = SYSTEM_LEVELS.find((l) => l.level === 7)!.minExp;
+      lvRun.pts = 200;
+      lvRun.sysExpBonus = lv7MinExp - 10;
+      expect(computeSystemLevel(lvRun).level).toBe(6);
+      const infRes = infuseSystemExp(lvRun);
+      expect(infRes.ok).toBe(true);
+      expect(infRes.level).toBe(7);
+      expect(lvRun.claimedCodexMilestones).toContain('ms_level_7');
+
+      // 6. temple_bell_charm logs only once on dawn
+      const charmRun = createRun('d1_full');
+      charmRun.day = 10;
+      charmRun.h = 5;
+      charmRun.ration = 5;
+      charmRun.tokens.push({ id: 'temple_bell_charm', name: '庙会游神令', desc: '' });
+      dawn(charmRun);
+      const charmLogs = charmRun.log.filter((l) => l.includes('【庙会游神令】'));
+      expect(charmLogs).toHaveLength(1);
+
+      // 7. Backup import preserves fog_clock duration, sanitizes meta, and saveRun recovers from QuotaExceededError
+      const fogRun = createRun('d16_endless');
+      fogRun.phase = 'site';
+      fogRun.endlessEdicts = ['fog_clock'];
+      const code = exportBackupCode(fogRun);
+      const imp = importBackupCode(code, 2);
+      expect(imp.ok).toBe(true);
+      if (imp.ok) {
+        expect(imp.state.phase).toBe('board');
+        expect(imp.state.phaseRemainingSec).toBe(getPhaseDurationSec('board', 'normal', true));
+      }
+
+      // Malformed / XSS strings escaped cleanly by shared escapeHtml
+      expect(escapeHtml('<img src=x onerror="alert(1)">\'&')).toBe(
+        '&lt;img src=x onerror=&quot;alert(1)&quot;&gt;&#39;&amp;'
+      );
+
+      // QuotaExceededError recovery trims snapshot & saves successfully
+      const bigRun = createRun('d1_full');
+      bigRun.log = Array.from({ length: 300 }, (_, i) => `D1 · entry ${i}`);
+      bigRun.lastDaySnapshot = 'x'.repeat(2000);
+      throwOnce = true;
+      saveRun(bigRun, 3);
+      const recovered = loadRun(3);
+      expect(recovered.log.length).toBeLessThanOrEqual(240);
+      expect(recovered.lastDaySnapshot).toBeNull();
+    } finally {
+      Object.defineProperty(globalThis, 'localStorage', { value: origLocal, configurable: true, writable: true });
+    }
   });
 });

@@ -298,14 +298,14 @@ export function drawHeroEntranceCanvasFx(
       // 雨夜撑伞 / 渡口湿衣 / 南旧桥女学生：斜织冷青细雨丝 + 下缘江水涟漪
       ctx.strokeStyle = `rgba(154, 206, 210, ${(0.34 * fadeOut).toFixed(3)})`;
       ctx.lineWidth = 1.1;
+      ctx.beginPath();
       for (let i = 0; i < 28; i++) {
         const rx = ((i * 97 + seconds * 120) % (width + 160)) - 80;
         const ry = ((i * 73 + p * height * 1.45) % (height * 0.82));
-        ctx.beginPath();
         ctx.moveTo(rx, ry);
         ctx.lineTo(rx - 14, ry + 42);
-        ctx.stroke();
       }
+      ctx.stroke();
       // 江水冷雾涟漪
       const ripR = 40 + p * 220;
       ctx.strokeStyle = `rgba(116, 178, 184, ${(0.36 * fadeOut).toFixed(3)})`;
@@ -381,14 +381,14 @@ export function drawHeroEntranceCanvasFx(
       ctx.globalCompositeOperation = 'source-over';
       ctx.strokeStyle = `rgba(168, 210, 214, ${(0.32 * fadeOut).toFixed(3)})`;
       ctx.lineWidth = 1.2;
+      ctx.beginPath();
       for (let i = 0; i < 16; i++) {
         const rx = ((i * 113 + p * 220) % width);
         const ry = ((i * 61 + p * height * 1.6) % (height * 0.8));
-        ctx.beginPath();
         ctx.moveTo(rx, ry);
         ctx.lineTo(rx - 22, ry + 36);
-        ctx.stroke();
       }
+      ctx.stroke();
       break;
     }
 
@@ -404,13 +404,13 @@ export function drawHeroEntranceCanvasFx(
       ctx.arc(0, 0, r, 0, Math.PI * 2);
       ctx.stroke();
 
+      ctx.beginPath();
       for (let i = 0; i < 12; i++) {
         const ang = (i / 12) * Math.PI * 2;
-        ctx.beginPath();
         ctx.moveTo(Math.cos(ang) * (r - 7), Math.sin(ang) * (r - 7));
         ctx.lineTo(Math.cos(ang) * (r + 3), Math.sin(ang) * (r + 3));
-        ctx.stroke();
       }
+      ctx.stroke();
       ctx.restore();
       break;
     }

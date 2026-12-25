@@ -277,7 +277,7 @@ export function buildSettleShopMoves(state: GameState): ActionOption[] {
   // 高阴气或传闻时：预约明晚闭门歇铺
   const nextDayTarget = state.day + 1;
   const nextNightPreview = getScheduledNightOrder(nextDayTarget, state.h);
-  if (!nextNightPreview.peak && (state.h >= 10 || state.rumor)) {
+  if (!nextNightPreview.peak && (state.h >= 10 || (state.day === 4 && state.rumor))) {
     moves.push({
       id: 'settle_plan_rest',
       title: '预约明晚闭门歇铺',

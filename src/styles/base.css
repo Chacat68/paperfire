@@ -93,10 +93,13 @@ h1,h2,h3{font-family:var(--serif);line-height:1.2}
 body[data-yin="warn"] .atmosphere{box-shadow:inset 0 0 70px rgba(96,28,24,.34)}
 body[data-yin="high"] .atmosphere{box-shadow:inset 0 0 110px rgba(118,24,22,.52)}
 body.in-site .atmosphere{box-shadow:inset 0 0 95px rgba(108,26,20,.42)}
-body.in-site[data-threat="high"] .atmosphere{animation:threatPulse 5.2s ease-in-out infinite}
+body.in-site[data-threat="high"] .atmosphere{
+  box-shadow:inset 0 0 112px rgba(146,32,24,.46);
+  animation:threatPulse 5.2s ease-in-out infinite;
+}
 @keyframes threatPulse{
-  0%,100%{box-shadow:inset 0 0 85px rgba(128,28,22,.34)}
-  50%{box-shadow:inset 0 0 120px rgba(154,36,26,.50)}
+  0%,100%{opacity:.78}
+  50%{opacity:1}
 }
 
 /* 顶部游戏 HUD 集群：四角分置 */
@@ -120,11 +123,10 @@ body.in-site[data-threat="high"] .atmosphere{animation:threatPulse 5.2s ease-in-
   width:min(344px,calc(100vw - 260px));
   height:auto;
   overflow:hidden;
-  background:linear-gradient(150deg,rgba(32,22,16,.92),rgba(16,12,10,.9));
+  background:linear-gradient(150deg,rgba(32,22,16,.95),rgba(16,12,10,.94));
   border:1px solid var(--line);
   border-top:2px solid var(--vermilion-bright);
   box-shadow:0 10px 28px rgba(0,0,0,.52),inset 0 0 0 1px rgba(255,222,172,.08);
-  backdrop-filter:blur(8px);
   position:relative;
 }
 .almanac-plaque[data-peak="true"]{
@@ -286,11 +288,10 @@ body.in-site[data-threat="high"] .atmosphere{animation:threatPulse 5.2s ease-in-
   display:flex;flex-direction:column;justify-content:space-between;
   overflow:hidden;
   padding:7px 12px;
-  background:linear-gradient(180deg,rgba(26,14,14,.92),rgba(14,18,24,.92));
+  background:linear-gradient(180deg,rgba(26,14,14,.95),rgba(14,18,24,.95));
   border:1px solid rgba(212,110,86,.58);
   border-top:2px solid var(--vermilion-bright);
   box-shadow:0 10px 30px rgba(0,0,0,.62),inset 0 0 24px rgba(155,53,38,.16);
-  backdrop-filter:blur(8px);
 }
 .encounter-row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:nowrap;min-width:0}
 
@@ -344,7 +345,6 @@ body.in-site[data-threat="high"] .atmosphere{animation:threatPulse 5.2s ease-in-
   background:var(--panel);
   border:1px solid var(--line);
   box-shadow:0 8px 24px rgba(0,0,0,.44),inset 0 0 0 1px rgba(255,220,175,.07);
-  backdrop-filter:blur(7px);
 }
 .resources div{
   position:relative;display:flex;align-items:center;gap:5px;
@@ -401,7 +401,7 @@ body.in-site[data-threat="high"] .atmosphere{animation:threatPulse 5.2s ease-in-
 
 /* 数值飘字 */
 .delta-pop{
-  position:absolute;left:50%;top:calc(100% + 4px);transform:translate(-50%,0);
+  position:absolute;left:50%;top:0;transform:translate(-50%,0);
   padding:1px 6px;border:1px solid currentColor;
   background:rgba(16,11,9,.94);box-shadow:0 4px 12px rgba(0,0,0,.72);
   font:700 .78rem var(--mono);white-space:nowrap;pointer-events:none;z-index:20;
@@ -411,10 +411,10 @@ body.in-site[data-threat="high"] .atmosphere{animation:threatPulse 5.2s ease-in-
 .delta-pop.bad{color:#ff8f7d}
 .delta-pop.neutral{color:#e6d8c3}
 @keyframes deltaFloat{
-  0%{opacity:0;transform:translate(-50%,-4px) scale(.86)}
-  14%{opacity:1;transform:translate(-50%,3px) scale(1.06)}
-  75%{opacity:1;transform:translate(-50%,16px) scale(1)}
-  100%{opacity:0;transform:translate(-50%,26px) scale(.96)}
+  0%{opacity:0;transform:translate(-50%,6px) scale(.86)}
+  16%{opacity:1;transform:translate(-50%,-4px) scale(1.05)}
+  75%{opacity:1;transform:translate(-50%,-9px) scale(1)}
+  100%{opacity:0;transform:translate(-50%,-13px) scale(.96)}
 }
 
 /* 纸火点获得特效：流光飞火 + 冲击光环 + 数字滚动高亮 */
@@ -513,7 +513,7 @@ body.in-site[data-threat="high"] .atmosphere{animation:threatPulse 5.2s ease-in-
   height:34px;min-height:34px;padding:0 10px;
   background:var(--panel);border:1px solid var(--line);
   color:var(--ink);font-size:.78rem;white-space:nowrap;
-  box-shadow:0 4px 14px rgba(0,0,0,.38);backdrop-filter:blur(6px);
+  box-shadow:0 4px 14px rgba(0,0,0,.38);
   transition:border-color .15s,background-color .15s,transform .12s;
 }
 .hud-btn svg{width:14px;height:14px;color:var(--accent);flex-shrink:0}
@@ -653,11 +653,6 @@ kbd{
   color:#5b4938;padding:1px 6px;border:1px solid rgba(20,17,16,.22);background:rgba(20,17,16,.05);
 }
 .speech-bubble.eerie .sb-progress{color:#ffb9a6;border-color:rgba(224,97,73,.42);background:rgba(155,53,38,.2)}
-.sb-cue{
-  flex:1;min-width:0;font-size:.73rem;color:#62503e;font-style:italic;line-height:1.4;
-  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
-}
-.speech-bubble.eerie .sb-cue{color:#b8a795}
 .sb-line{
   flex:1;min-height:0;overflow-y:auto;scrollbar-width:thin;padding-right:2px;
   font-family:var(--serif);font-size:.96rem;line-height:1.68;letter-spacing:.02em;color:#17120f;
@@ -676,3 +671,85 @@ kbd{
 }
 .sb-foot.done{opacity:.72}
 .speech-bubble.eerie .sb-foot{color:#d99f8c}
+
+@media (max-width: 760px) {
+  .hud-top{
+    grid-template-columns:minmax(0,1fr);
+    gap:6px;
+    padding:max(8px,env(safe-area-inset-top)) 8px 0;
+  }
+  .almanac-plaque{
+    width:100%;
+    max-width:100%;
+    grid-template-columns:36px minmax(0,1fr);
+  }
+  .plaque-body{
+    padding:5px 8px 6px;
+    gap:3px;
+  }
+  .plaque-body h1{
+    font-size:.96rem;
+    flex-shrink:0;
+  }
+  .period{
+    font-size:.62rem;
+    padding:2px 5px;
+  }
+  .hud-right{
+    width:100%;
+    align-items:stretch;
+    gap:5px;
+  }
+  .quick-resources{
+    width:100%;
+    height:auto;
+    min-height:36px;
+  }
+  .resources div{
+    min-width:0;
+    flex:1 1 0;
+    padding:4px 4px;
+    gap:2px;
+    justify-content:center;
+  }
+  .resources .res-group-start{
+    margin-left:0;
+  }
+  .resources .stat-icon{
+    display:none;
+  }
+  .resources dt{
+    font-size:.56rem;
+  }
+  .resources dd{
+    font-size:.78rem;
+  }
+  .hud-tools{
+    width:100%;
+    justify-content:flex-end;
+    gap:6px;
+  }
+  .hud-btn{
+    height:30px;
+    min-height:30px;
+    padding:0 9px;
+    font-size:.74rem;
+  }
+  .hud-btn kbd{
+    display:none;
+  }
+  #encounter-hud{
+    height:auto;
+    min-height:74px;
+    padding:6px 9px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

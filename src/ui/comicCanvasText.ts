@@ -26,12 +26,19 @@ export function tokenizeRichText(text: string, highlightRe: RegExp): StyledChar[
   return out;
 }
 
+const LAYOUT_CACHE = new Map<string, StyledChar[][]>();
+const MAX_LAYOUT_CACHE = 160;
+
 export function layoutStyledLines(
   ctx: CanvasRenderingContext2D,
   text: string,
   maxWidth: number,
   highlightRe: RegExp
 ): StyledChar[][] {
+  const cacheKey = `${ctx.font}|${Math.round(maxWidth)}|${highlightRe.source}|${text}`;
+  const cached = LAYOUT_CACHE.get(cacheKey);
+  if (cached) return cached;
+
   const chars = tokenizeRichText(text, highlightRe);
   // Group atomic pairs like —— and …… and closing quote clusters like 。」 so they never split across lines
   const units: StyledChar[][] = [];
@@ -73,6 +80,10 @@ export function layoutStyledLines(
     }
   }
   if (current.length > 0) lines.push(current);
+  if (LAYOUT_CACHE.size >= MAX_LAYOUT_CACHE) {
+    LAYOUT_CACHE.clear();
+  }
+  LAYOUT_CACHE.set(cacheKey, lines);
   return lines;
 }
 
@@ -85,10 +96,18 @@ export function drawStyledLine(
   accentColor: string
 ) {
   let x = startX;
-  for (const item of line) {
-    ctx.fillStyle = item.accent ? accentColor : baseColor;
-    ctx.fillText(item.ch, x, y);
-    x += ctx.measureText(item.ch).width;
+  let i = 0;
+  while (i < line.length) {
+    const accent = line[i].accent;
+    let run = line[i].ch;
+    i++;
+    while (i < line.length && line[i].accent === accent) {
+      run += line[i].ch;
+      i++;
+    }
+    ctx.fillStyle = accent ? accentColor : baseColor;
+    ctx.fillText(run, x, y);
+    x += ctx.measureText(run).width;
   }
 }
 

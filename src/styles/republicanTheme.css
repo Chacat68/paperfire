@@ -72,15 +72,16 @@ body.night {
   transform: scale(1.035);
   transition: opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1), transform 0.8s cubic-bezier(0.22, 1, 0.36, 1);
   pointer-events: none;
-  will-change: opacity, transform, filter;
 }
 .scene-bg-layer.active {
   opacity: 1;
   z-index: 1;
   transform: scale(1);
+  will-change: opacity, transform;
 }
 .scene-bg-layer.leaving {
   z-index: 2;
+  will-change: opacity, transform;
 }
 .scene-backdrop[data-transition="slide-left"] .scene-bg-layer.active {
   animation: sceneSlideFromRight 0.72s cubic-bezier(0.22, 1, 0.36, 1) both;
@@ -621,8 +622,7 @@ body[data-recog-tier="critical"] .atmosphere::before {
   flex-direction: column;
   gap: 8px;
   padding: 11px 14px 12px;
-  background: linear-gradient(155deg, rgba(10, 16, 20, 0.86) 0%, rgba(7, 11, 14, 0.78) 100%);
-  backdrop-filter: blur(12px);
+  background: linear-gradient(155deg, rgba(10, 16, 20, 0.93) 0%, rgba(7, 11, 14, 0.9) 100%);
   border: 1px solid rgba(110, 162, 163, 0.28);
   border-top: 2px solid var(--mist-light);
   box-shadow: 0 16px 42px rgba(0, 0, 0, 0.64);
@@ -742,8 +742,7 @@ body[data-recog-tier="critical"] .atmosphere::before {
   margin: 0;
   max-width: min(680px, 100%);
   padding: 4px 16px;
-  background: rgba(7, 11, 14, 0.62);
-  backdrop-filter: blur(8px);
+  background: rgba(7, 11, 14, 0.82);
   border-radius: 2px;
   font: italic 500 0.78rem/1.55 var(--serif);
   letter-spacing: 0.04em;
@@ -774,8 +773,7 @@ body[data-recog-tier="critical"] .atmosphere::before {
   flex-direction: column;
   gap: 8px;
   pointer-events: auto;
-  background: linear-gradient(135deg, rgba(10, 16, 20, 0.9) 0%, rgba(7, 11, 14, 0.84) 100%);
-  backdrop-filter: blur(14px);
+  background: linear-gradient(135deg, rgba(10, 16, 20, 0.95) 0%, rgba(7, 11, 14, 0.92) 100%);
   color: var(--porcelain);
   border: 1px solid var(--mist-line-strong);
   border-left: 3px solid var(--amber);
@@ -994,15 +992,14 @@ body[data-recog-tier="critical"] .atmosphere::before {
 
 /* ---------- 方案 A · 顶部极简电影浮空 HUD ---------- */
 .almanac-plaque {
-  background: linear-gradient(90deg, rgba(10, 16, 20, 0.88), rgba(10, 16, 20, 0.62));
+  background: linear-gradient(90deg, rgba(10, 16, 20, 0.94), rgba(10, 16, 20, 0.84));
   border: 1px solid var(--mist-line);
   border-top: 1px solid var(--mist-line);
   border-left: 2.5px solid var(--cinnabar);
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.56);
-  backdrop-filter: blur(12px);
 }
 .night .almanac-plaque {
-  background: linear-gradient(90deg, rgba(10, 15, 20, 0.9), rgba(8, 12, 16, 0.66));
+  background: linear-gradient(90deg, rgba(10, 15, 20, 0.95), rgba(8, 12, 16, 0.86));
   border-left-color: var(--cinnabar-glow);
 }
 .seal-rail {
@@ -1044,24 +1041,21 @@ body[data-recog-tier="critical"] .atmosphere::before {
 }
 
 #encounter-hud {
-  background: linear-gradient(180deg, rgba(24, 10, 12, 0.9), rgba(9, 14, 18, 0.86));
+  background: linear-gradient(180deg, rgba(24, 10, 12, 0.94), rgba(9, 14, 18, 0.92));
   border: 1px solid rgba(219, 60, 48, 0.44);
   border-top: 2px solid var(--cinnabar-glow);
-  backdrop-filter: blur(12px);
 }
 .quick-resources {
-  background: rgba(9, 14, 18, 0.8);
+  background: rgba(9, 14, 18, 0.92);
   border: 1px solid var(--mist-line);
-  backdrop-filter: blur(12px);
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.48);
 }
 .hud-btn {
-  background: rgba(10, 16, 20, 0.78);
+  background: rgba(10, 16, 20, 0.9);
   border: 1px solid var(--mist-line);
   color: var(--porcelain);
   font-family: var(--serif);
   letter-spacing: 0.06em;
-  backdrop-filter: blur(10px);
 }
 .hud-btn:hover {
   border-color: var(--cinnabar-glow);
@@ -1074,9 +1068,8 @@ body[data-recog-tier="critical"] .atmosphere::before {
 .scene[data-renderer="comic2d"] .hotspot {
   border: 1px solid var(--mist-line-strong);
   box-shadow: 0 8px 22px rgba(0, 0, 0, 0.68);
-  background: rgba(9, 15, 19, 0.88);
+  background: rgba(9, 15, 19, 0.93);
   color: var(--porcelain);
-  backdrop-filter: blur(8px);
 }
 .scene[data-renderer="comic2d"] .hotspot:hover,
 .scene[data-renderer="comic2d"] .hotspot.linked {
@@ -1174,10 +1167,9 @@ body[data-recog-tier="critical"] .atmosphere::before {
   border: 1px solid var(--mist-line);
   border-top: 1.5px solid rgba(110, 162, 163, 0.42);
   background:
-    linear-gradient(135deg, rgba(23, 37, 42, 0.36), transparent 46%),
-    rgba(9, 14, 18, 0.84);
+    linear-gradient(135deg, rgba(23, 37, 42, 0.42), transparent 46%),
+    rgba(9, 14, 18, 0.93);
   box-shadow: 0 18px 50px rgba(0, 0, 0, 0.72), inset 0 0 0 1px rgba(110, 162, 163, 0.08);
-  backdrop-filter: blur(14px);
 }
 .stage::before,
 .stage::after {
@@ -1560,6 +1552,38 @@ body[data-recog-tier="critical"] .atmosphere::before {
 }
 .actions.action-card-hand .move.action-card.main .ac-note {
   color: #f2d0c2;
+}
+
+@media (max-width: 760px) {
+  .stage-wrap {
+    grid-template-columns: 56px minmax(0, 1fr);
+    gap: 6px;
+  }
+  .sys-mascot {
+    width: 56px;
+  }
+  .actions.action-card-hand {
+    flex-direction: column;
+    overflow-x: hidden;
+    overflow-y: auto;
+    gap: 6px;
+    padding: 2px;
+  }
+  .actions.action-card-hand .move.action-card {
+    flex: 0 0 auto;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    min-height: 0;
+    padding: 7px 9px;
+  }
+  .actions.action-card-hand .move.action-card strong.ac-title {
+    font-size: 0.84rem;
+    overflow-wrap: anywhere;
+  }
+  .ac-tag {
+    white-space: normal;
+  }
 }
 
 /* ---------- 方案 A · 深墨阴青暗卷弹窗（系统/日账/人物卷/破晓/设置） ---------- */
@@ -2205,10 +2229,9 @@ body.ending-active .dialogue-dock {
   align-items: center;
   gap: 10px;
   padding: 8px 12px 8px 10px;
-  background: linear-gradient(135deg, rgba(10, 16, 20, 0.88) 0%, rgba(7, 11, 14, 0.84) 100%);
+  background: linear-gradient(135deg, rgba(10, 16, 20, 0.94) 0%, rgba(7, 11, 14, 0.92) 100%);
   border: 1px solid var(--mist-line-strong);
   border-left: 2.5px solid var(--cinnabar-glow);
-  backdrop-filter: blur(12px);
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.58);
   color: var(--porcelain);
   text-align: left;
@@ -2594,6 +2617,8 @@ body.ending-active .dialogue-dock {
   overflow: hidden;
   text-align: left;
   cursor: pointer;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 180px;
   transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease, box-shadow 0.22s ease;
 }
 .roster-card::after {
@@ -2657,10 +2682,9 @@ body.ending-active .dialogue-dock {
   display: grid;
   place-items: center;
   font: 700 0.74rem var(--serif);
-  background: rgba(10, 16, 20, 0.82);
+  background: rgba(10, 16, 20, 0.9);
   border: 1px solid rgba(201, 134, 58, 0.5);
   color: #f4d8b4;
-  backdrop-filter: blur(4px);
 }
 .roster-card.camp-eerie .rc-seal,
 .roster-card.camp-trap .rc-seal {
@@ -2688,40 +2712,37 @@ body.ending-active .dialogue-dock {
   text-overflow: ellipsis;
 }
 
-/* 人物卷未开放 / 未照面虚化雾封状态 */
+/* 人物卷未开放 / 未照面轻量水墨剪影雾封状态（零大图下载、零 GPU 模糊） */
+.rc-img-silhouette {
+  background:
+    radial-gradient(ellipse 46% 36% at 50% 34%, rgba(88, 128, 132, 0.16) 0%, rgba(18, 28, 34, 0.08) 54%, transparent 72%),
+    radial-gradient(ellipse 68% 48% at 50% 78%, rgba(44, 70, 74, 0.18) 0%, transparent 74%),
+    linear-gradient(170deg, #10191f 0%, #091015 56%, #05080b 100%);
+  filter: none;
+}
+.roster-card.is-unmet .rc-img-silhouette {
+  background:
+    radial-gradient(ellipse 48% 36% at 50% 34%, rgba(164, 126, 82, 0.18) 0%, rgba(28, 22, 18, 0.1) 54%, transparent 72%),
+    radial-gradient(ellipse 68% 48% at 50% 78%, rgba(78, 56, 38, 0.16) 0%, transparent 74%),
+    linear-gradient(170deg, #14171a 0%, #0b0f13 56%, #06090c 100%);
+}
 .roster-card.is-locked,
 .roster-card.is-unmet {
   border-color: rgba(110, 162, 163, 0.16);
   background: #06090c;
 }
-.roster-card.is-locked .rc-img {
-  filter: blur(13px) brightness(0.26) contrast(1.12) saturate(0.28);
-  transform: scale(1.1);
-  opacity: 0.72;
-}
-.roster-card.is-unmet .rc-img {
-  filter: blur(9px) brightness(0.38) contrast(1.1) saturate(0.42);
-  transform: scale(1.06);
-  opacity: 0.84;
-}
-.roster-card.is-locked:hover .rc-img,
-.roster-card.is-locked.active .rc-img {
-  filter: blur(11px) brightness(0.32) contrast(1.12) saturate(0.32);
-  transform: scale(1.12);
-}
-.roster-card.is-unmet:hover .rc-img,
-.roster-card.is-unmet.active .rc-img {
-  filter: blur(8px) brightness(0.44) contrast(1.1) saturate(0.46);
-  transform: scale(1.08);
+.roster-card.is-locked:hover .rc-img-silhouette,
+.roster-card.is-unmet:hover .rc-img-silhouette {
+  transform: scale(1.03);
 }
 .roster-card.is-locked .rc-scrim,
 .roster-card.is-unmet .rc-scrim {
   background:
-    radial-gradient(circle at 50% 42%, rgba(16, 28, 34, 0.14) 0%, rgba(5, 9, 12, 0.78) 76%, rgba(4, 7, 10, 0.96) 100%);
+    radial-gradient(circle at 50% 42%, rgba(16, 28, 34, 0.14) 0%, rgba(5, 9, 12, 0.72) 76%, rgba(4, 7, 10, 0.94) 100%);
 }
 .roster-card.is-locked .rc-seal,
 .roster-card.is-unmet .rc-seal {
-  background: rgba(10, 16, 20, 0.86);
+  background: rgba(10, 16, 20, 0.9);
   border-color: rgba(110, 162, 163, 0.34);
   color: rgba(176, 198, 200, 0.78);
 }
@@ -2737,10 +2758,9 @@ body.ending-active .dialogue-dock {
   padding: 2px 7px;
   font: 600 0.64rem/1.3 var(--mono, monospace);
   letter-spacing: 0.06em;
-  background: rgba(8, 13, 17, 0.86);
+  background: rgba(8, 13, 17, 0.92);
   border: 1px solid rgba(110, 162, 163, 0.36);
   color: #a9c7c8;
-  backdrop-filter: blur(4px);
 }
 .rc-lock-tag.rc-unmet-tag {
   font-family: var(--serif);
@@ -3050,13 +3070,13 @@ body.ending-active .dialogue-dock {
   width: min(488px, calc(100vw - 24px)) !important;
   max-width: min(488px, calc(100vw - 24px)) !important;
   height: fit-content !important;
-  max-height: none !important;
+  max-height: calc(100svh - 24px) !important;
   margin: auto !important;
   padding: 28px 10px 18px !important;
   background: transparent !important;
   border: 0 !important;
   box-shadow: none !important;
-  overflow: visible !important;
+  overflow-y: auto !important;
   color: #1f1916 !important;
 }
 #dawn-ritual::backdrop {
@@ -3793,6 +3813,9 @@ body.ending-active .dialogue-dock {
   inset: 0;
   display: grid;
   place-items: center;
+}
+body.in-site .stage-fx-pulse {
+  transform: translateY(14vh);
 }
 .sfx-ring {
   position: absolute;
@@ -5529,6 +5552,7 @@ body.ending-active .dialogue-dock {
 
 .sys-mascot[data-mood="alert"] {
   border-color: rgba(236, 78, 58, 0.82);
+  box-shadow: 0 0 22px rgba(236, 78, 58, 0.45);
   animation: aqiAlertBreath 1.8s ease-in-out infinite;
 }
 .sys-mascot[data-mood="happy"] {
@@ -5545,8 +5569,8 @@ body.ending-active .dialogue-dock {
   box-shadow: 0 10px 26px rgba(0, 0, 0, 0.78), 0 0 18px rgba(178, 38, 30, 0.28);
 }
 @keyframes aqiAlertBreath {
-  0%, 100% { box-shadow: 0 0 14px rgba(219, 60, 48, 0.28); }
-  50% { box-shadow: 0 0 26px rgba(236, 78, 58, 0.62); }
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.86; transform: scale(1.02); }
 }
 @keyframes aqiPokePop {
   0% { transform: scale(1) translateY(0); filter: brightness(1); }

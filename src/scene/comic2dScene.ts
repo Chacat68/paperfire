@@ -15,6 +15,7 @@ import type {
   SystemLevelId
 } from '../data/types';
 import { createEerieEventController, type EerieEventKind } from './comic2d/eerieEvents';
+import { drawGlowSprite } from './comic2d/glowSprites';
 import {
   computeGuestEntrancePose,
   getGuestEntranceDuration,
@@ -37,7 +38,7 @@ import {
   type ShopPropSfxKind
 } from './shopInteractFx';
 import { createWeatherStreetController } from './weatherStreetFx';
-import { createComicPatterns } from './comic2d/textures';
+import { createComicPatterns, makeSeededRand } from './comic2d/textures';
 
 export function getShopSceneSrc(level: SystemLevelId, period: 'day' | 'night'): string {
   const clamped = Math.max(1, Math.min(12, Math.floor(level)));
@@ -119,11 +120,7 @@ interface DustMote {
 }
 
 function createDustMotes(): DustMote[] {
-  let seed = 9187;
-  const rand = () => {
-    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
-    return seed / 4294967296;
-  };
+  const rand = makeSeededRand(9187);
   return Array.from({ length: 42 }, () => ({
     x: 120 + rand() * 1360,
     y: 120 + rand() * 520,
@@ -445,8 +442,11 @@ export function createComic2DScene(
     return null;
   }
 
+const RESIDENT_CHAR_IDS = new Set(['liu_tailor', 'helper_xiaoshuan', 'paper_boy']);
+
   function actionToShopProp(action?: string): ShopPropId | null {
     if (!action) return null;
+    if (action === 'craft_talisman') return 'paper_horse';
     if (action.startsWith('craft_') || action === 'deliver' || action === 'identify' || action === 'audit-ledger') {
       return 'counter_wood';
     }
@@ -543,9 +543,13 @@ export function createComic2DScene(
 
   markerLayer.append(propHoverBadgeEl, propWhisperEl);
   let propWhisperTimer = 0;
+  let lastHoverBadgeKey = '';
 
   function hidePropHoverBadge() {
-    if (!propHoverBadgeEl.hidden) propHoverBadgeEl.hidden = true;
+    if (!propHoverBadgeEl.hidden) {
+      propHoverBadgeEl.hidden = true;
+      lastHoverBadgeKey = '';
+    }
   }
 
   function showPropHoverBadge(label: string, sx: number, sy: number) {
@@ -554,7 +558,10 @@ export function createComic2DScene(
     const botSafe = Math.max(topSafe + 32, layoutCache.deckTop - 32);
     const px = Math.round(Math.max(padX, Math.min(width - padX, sx)));
     const py = Math.round(Math.max(topSafe, Math.min(botSafe, sy)));
-    propHoverBadgeEl.textContent = label;
+    const key = `${label}|${px}|${py}`;
+    if (key === lastHoverBadgeKey && !propHoverBadgeEl.hidden) return;
+    lastHoverBadgeKey = key;
+    if (propHoverBadgeEl.textContent !== label) propHoverBadgeEl.textContent = label;
     propHoverBadgeEl.style.left = `${px}px`;
     propHoverBadgeEl.style.top = `${py}px`;
     propHoverBadgeEl.hidden = false;
@@ -583,6 +590,9 @@ export function createComic2DScene(
   }
 
   let gameState: GameState | null = null;
+  let cachedWeather = getWeatherEffect(1);
+  let overlayDirty = true;
+  let pendingTypewriter: { line: string; eerie: boolean } | null = null;
   let currentDialogue: StageDialogueView | undefined;
   let lastBubbleSignature = '';
   let lastBubblePosKey = '';
@@ -850,10 +860,7 @@ export function createComic2DScene(
     return [screenFocusX + px * scale, screenFocusY + py * scale];
   }
 
-  function hitTestTarget(clientX: number, clientY: number): Hotspot2D | null {
-    const bounds = host.getBoundingClientRect();
-    const mx = clientX - bounds.left;
-    const my = clientY - bounds.top;
+  function hitTestTargetLocal(mx: number, my: number): Hotspot2D | null {
     const { scale } = getStageTransform();
 
     // Check foreground targets first
@@ -873,15 +880,17 @@ export function createComic2DScene(
   function resize() {
     const newW = Math.max(1, host.clientWidth);
     const newH = Math.max(1, host.clientHeight);
-    if (newW !== width || newH !== height) {
+    const nextDpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    if (newW !== width || newH !== height || nextDpr !== dpr) {
       width = newW;
       height = newH;
       narrow = width < 741;
-      dpr = Math.min(window.devicePixelRatio || 1, narrow ? 1.5 : 2);
+      dpr = nextDpr;
       canvas.width = Math.round(width * dpr);
       canvas.height = Math.round(height * dpr);
       canvas.style.width = `${width}px`;
       canvas.style.height = `${height}px`;
+      overlayDirty = true;
     }
     measureLayout();
     if (gameState) renderFrame(performance.now());
@@ -889,18 +898,17 @@ export function createComic2DScene(
 
   const onPointerMove = (event: PointerEvent) => {
     if (width < 1 || height < 1) return;
+    if (event.pointerType !== 'mouse') return;
     const bounds = host.getBoundingClientRect();
     const mx = event.clientX - bounds.left;
     const my = event.clientY - bounds.top;
-    if (event.pointerType === 'mouse') {
-      const nx = (mx / width - 0.5) * 2;
-      const ny = (my / height - 0.5) * 2;
-      cursorNorm.x = Math.max(-1, Math.min(1, nx));
-      cursorNorm.y = Math.max(-1, Math.min(1, ny));
-      pan.x = 0;
-      pan.y = 0;
-    }
-    const hit = hitTestTarget(event.clientX, event.clientY);
+    const nx = (mx / width - 0.5) * 2;
+    const ny = (my / height - 0.5) * 2;
+    cursorNorm.x = Math.max(-1, Math.min(1, nx));
+    cursorNorm.y = Math.max(-1, Math.min(1, ny));
+    pan.x = 0;
+    pan.y = 0;
+    const hit = hitTestTargetLocal(mx, my);
     const nextKey = hit?.key ?? null;
     if (nextKey !== hoveredCanvasKey) {
       if (hoveredCanvasKey) {
@@ -920,7 +928,7 @@ export function createComic2DScene(
     if (hit) {
       host.style.cursor = 'pointer';
       hidePropHoverBadge();
-    } else if (hoverInfo && event.pointerType === 'mouse') {
+    } else if (hoverInfo) {
       host.style.cursor = 'pointer';
       const heroBlockingCenter =
         Boolean(stageHeroEl && !stageHeroEl.hidden) &&
@@ -953,22 +961,25 @@ export function createComic2DScene(
   };
 
   const onClick = (event: MouseEvent) => {
-    const hit = hitTestTarget(event.clientX, event.clientY);
+    const bounds = host.getBoundingClientRect();
+    const mx = event.clientX - bounds.left;
+    const my = event.clientY - bounds.top;
+    const hit = hitTestTargetLocal(mx, my);
     if (hit?.action) {
       hidePropHoverBadge();
       perform(hit.action);
       return;
     }
     if (!gameState) return;
-    const bounds = host.getBoundingClientRect();
-    const mx = event.clientX - bounds.left;
-    const my = event.clientY - bounds.top;
     const nightNow = isNightPhase(gameState.phase);
     const inStreetNow = !nightNow && gameState.phase === 'day' && gameState.dayTab === 'street';
 
     if (!inStreetNow) {
       const propHit = shopFx.hitTestProp(event.clientX, event.clientY, bounds, width, height);
-      if (propHit) {
+      const heroBlockingCenter =
+        Boolean(stageHeroEl && !stageHeroEl.hidden) &&
+        Boolean(propHit && (propHit.id === 'doorway' || propHit.id === 'counter_wood'));
+      if (propHit && !heroBlockingCenter) {
         const shopLevelNow = (lastShopLevel ?? 1) as SystemLevelId;
         const res = shopFx.triggerPropFx(propHit.id, mx, my, width, height, gameState, nightNow, shopLevelNow);
         onShopPropSfx?.(res.sfx);
@@ -981,8 +992,9 @@ export function createComic2DScene(
     }
 
     // 空处轻点：柔和水墨青雾涟漪与微尘惊起
-    shopFx.triggerTapRipple(mx, my, nightNow);
-    if (reducedMotion.matches) renderFrame(performance.now());
+    if (!reducedMotion.matches) {
+      shopFx.triggerTapRipple(mx, my, nightNow);
+    }
   };
 
   host.addEventListener('pointermove', onPointerMove);
@@ -1007,7 +1019,9 @@ export function createComic2DScene(
         if (!target.marker.hidden) target.marker.hidden = true;
         continue;
       }
-      const px = Math.max(66, Math.min(width - 66, x));
+      const labelLen = (target.marker.textContent ?? '').trim().length;
+      const padX = Math.max(66, Math.min(144, labelLen * 8 + 28));
+      const px = Math.max(padX, Math.min(width - padX, x));
       let py = y;
       while (visible.some(([lx, ly]) => Math.abs(lx - px) < 112 && Math.abs(ly - py) < 38) && py > topSafe + 38) {
         py -= 40;
@@ -1105,6 +1119,7 @@ export function createComic2DScene(
 
   function playShopUpgradeTransition(seal: string, facadeTitle: string) {
     if (!transitionVeilEl || reducedMotion.matches) return;
+    clearLeavingBackdrops();
     if (transitionSealEl) transitionSealEl.textContent = seal;
     if (transitionTitleEl) transitionTitleEl.textContent = `铺面焕新 · ${facadeTitle}`;
     window.clearTimeout(transitionTimer);
@@ -1114,28 +1129,36 @@ export function createComic2DScene(
     transitionVeilEl.classList.add('playing');
     transitionTimer = window.setTimeout(() => {
       transitionVeilEl.classList.remove('playing');
+      clearLeavingBackdrops();
     }, 960);
   }
 
   function preloadShopLevelImages(level: number) {
     if (level < 2 || level > 12 || preloadedShopLevels.has(level)) return;
     preloadedShopLevels.add(level);
+    const onErr = () => {
+      preloadedShopLevels.delete(level);
+    };
     const dayImg = new Image();
+    dayImg.onerror = onErr;
     dayImg.src = getShopSceneSrc(level as SystemLevelId, 'day');
     const nightImg = new Image();
+    nightImg.onerror = onErr;
     nightImg.src = getShopSceneSrc(level as SystemLevelId, 'night');
+  }
+
+  function hydrateDeferredImg(img: HTMLImageElement | null, fallbackSrc?: string) {
+    if (!img) return;
+    const targetSrc = fallbackSrc ?? img.dataset.src;
+    if (targetSrc && img.getAttribute('src') !== targetSrc) {
+      img.setAttribute('src', targetSrc);
+    }
   }
 
   function syncBackdropLayer(state: GameState, night: boolean) {
     const sysLv = computeSystemLevel(state);
     const daySrc = getShopSceneSrc(sysLv.level, 'day');
     const nightSrc = getShopSceneSrc(sysLv.level, 'night');
-    if (sceneBgDayEl && sceneBgDayEl.getAttribute('src') !== daySrc) {
-      sceneBgDayEl.setAttribute('src', daySrc);
-    }
-    if (sceneBgNightEl && sceneBgNightEl.getAttribute('src') !== nightSrc) {
-      sceneBgNightEl.setAttribute('src', nightSrc);
-    }
     scenePanel.dataset.shopLevel = String(sysLv.level);
     if (sysLv.nextDef) {
       preloadShopLevelImages(sysLv.nextDef.level);
@@ -1151,6 +1174,20 @@ export function createComic2DScene(
         : night
           ? 'shop_night'
           : 'shop_day';
+
+    // Hydrate only the active (or leaving) backdrop image so off-screen scenes do not block first paint
+    if (nextZone === 'shop_day' || lastBackdropZone === 'shop_day') {
+      hydrateDeferredImg(sceneBgDayEl, daySrc);
+    }
+    if (nextZone === 'shop_night' || lastBackdropZone === 'shop_night') {
+      hydrateDeferredImg(sceneBgNightEl, nightSrc);
+    }
+    if (nextZone === 'street_front' || lastBackdropZone === 'street_front') {
+      hydrateDeferredImg(sceneBgStreetEl);
+    }
+    if (nextZone === 'street_back' || lastBackdropZone === 'street_back') {
+      hydrateDeferredImg(sceneBgStreetBackEl);
+    }
 
     const zoneChanged = Boolean(lastBackdropZone && lastBackdropZone !== nextZone);
     if (zoneChanged && lastBackdropZone) {
@@ -1268,6 +1305,11 @@ export function createComic2DScene(
       bubbleEl.hidden = false;
       if (!guestBubbleRevealed) {
         guestBubbleRevealed = true;
+        if (pendingTypewriter && sbLineEl) {
+          const pending = pendingTypewriter;
+          pendingTypewriter = null;
+          startTypewriterLine(sbLineEl, pending.line, pending.eerie);
+        }
         bubbleEl.classList.remove('pop');
         void bubbleEl.offsetWidth;
         bubbleEl.classList.add('pop');
@@ -1342,6 +1384,7 @@ export function createComic2DScene(
     // 1. 电影级浮尘 / 子夜青灰纸烬与极细古朱砂微火（随鼠标游走轻柔散开）
     const wake = shopFx.getPointerWake();
     const wakeSpeed = Math.hypot(wake.vx, wake.vy);
+    const dustDamp = Math.exp(-2.4 * dt);
     c.save();
     for (let i = 0; i < dustMotes.length; i++) {
       const m = dustMotes[i];
@@ -1359,9 +1402,8 @@ export function createComic2DScene(
           m.ox += (dx / dist) * push + wake.vx * 0.012;
           m.oy += (dy / dist) * push + wake.vy * 0.012;
         }
-        const damp = Math.exp(-2.4 * dt);
-        m.ox *= damp;
-        m.oy *= damp;
+        m.ox *= dustDamp;
+        m.oy *= dustDamp;
       } else {
         m.ox = 0;
         m.oy = 0;
@@ -1496,10 +1538,17 @@ export function createComic2DScene(
       doorGlanceX = slow ? 0 : pose.camGlanceX;
     }
 
+    const prevCamCx = cam.cx;
+    const prevCamCy = cam.cy;
+    const prevCamZoom = cam.zoom;
     const goal = CAMERA_PRESETS[currentPreset];
     cam.cx += (goal.cx + doorGlanceX - cam.cx) * smooth;
     cam.cy += (goal.cy - cam.cy) * smooth;
     cam.zoom += (goal.zoom - cam.zoom) * smooth;
+    const camMoved =
+      Math.abs(cam.cx - prevCamCx) > 0.08 ||
+      Math.abs(cam.cy - prevCamCy) > 0.08 ||
+      Math.abs(cam.zoom - prevCamZoom) > 0.0005;
 
     const targetPanX = slow ? 0 : pan.x;
     const targetPanY = slow ? 0 : pan.y;
@@ -1514,14 +1563,11 @@ export function createComic2DScene(
     const inStreet = !night && phase === 'day' && gameState.dayTab === 'street';
     const inBackStreet =
       inStreet && gameState.day >= GAMEPLAY_UNLOCK_DAYS.backStreet && gameState.streetZone === 'back';
-    const weather = getWeatherEffect(gameState.day);
+    const weather = cachedWeather;
     const lightMod = shopFx.update(dt, seconds, width, height, inStreet, night, slow);
     const weatherMod = weatherStreetFx.update(dt, seconds, width, height, inStreet, inBackStreet, weather, slow);
 
-    // Sync active painted backdrop layer (day shop / night shop / republican street)
-    syncBackdropLayer(gameState, night);
-
-    // Living atmospheric lighting overlay over painted shop (soft lantern pulse + interactive sway + candle flicker + low fog drift)
+    // Living atmospheric lighting overlay over painted shop (cached glow sprites — zero per-frame gradient fills)
     if (!inStreet) {
       const lanternPulse = slow ? 0.5 : 0.5 + 0.5 * Math.sin(seconds * 1.9);
       const threatLevel = atSite ? Math.max(0, gameState.threat) : 0;
@@ -1538,62 +1584,47 @@ export function createComic2DScene(
       const [baseLx2, baseLy2] = backdropToScreen(0.795, 0.205, width, height);
       const lx1 = baseLx1 + lightMod.l1OffsetX + weatherMod.weatherLanternSway;
       const lx2 = baseLx2 + lightMod.l2OffsetX + weatherMod.weatherLanternSway * 0.85;
+      const minDim = Math.min(width, height);
 
       ctx.save();
       ctx.globalCompositeOperation = 'screen';
-      const lanternSpecs: Array<[number, number, number]> = [
-        [lx1, baseLy1, lightMod.l1Boost],
-        [lx2, baseLy2, lightMod.l2Boost]
-      ];
-      for (const [lx, ly, boost] of lanternSpecs) {
-        const radScale = (night ? 0.24 : 0.16) + boost * 0.16;
-        const alpha0 = ((night ? 0.22 + lanternPulse * 0.08 : 0.12 + lanternPulse * 0.05) + boost) * draftDim;
-        const g = ctx.createRadialGradient(lx, ly, 4, lx, ly, Math.min(width, height) * radScale);
-        g.addColorStop(0, `rgba(224, 68, 48, ${Math.min(0.68, alpha0).toFixed(3)})`);
-        g.addColorStop(0.55, `rgba(156, 31, 24, ${((night ? 0.08 : 0.04) + boost * 0.25).toFixed(3)})`);
-        g.addColorStop(1, 'rgba(0, 0, 0, 0)');
-        ctx.fillStyle = g;
-        ctx.fillRect(0, 0, width, height);
-      }
+      const l1Rad = minDim * ((night ? 0.24 : 0.16) + lightMod.l1Boost * 0.16);
+      const l1Alpha = Math.min(0.68, ((night ? 0.22 + lanternPulse * 0.08 : 0.12 + lanternPulse * 0.05) + lightMod.l1Boost) * draftDim);
+      drawGlowSprite(ctx, 'soft', '224, 68, 48', lx1, baseLy1, l1Rad, l1Rad, l1Alpha);
 
-      // Warm right-side kerosene lamp / peace candle breathing glow (flares dynamically on touch & lamp actions, trembles under high site threat)
+      const l2Rad = minDim * ((night ? 0.24 : 0.16) + lightMod.l2Boost * 0.16);
+      const l2Alpha = Math.min(0.68, ((night ? 0.22 + lanternPulse * 0.08 : 0.12 + lanternPulse * 0.05) + lightMod.l2Boost) * draftDim);
+      drawGlowSprite(ctx, 'soft', '224, 68, 48', lx2, baseLy2, l2Rad, l2Rad, l2Alpha);
+
+      // Warm right-side kerosene lamp / peace candle breathing glow
       const [cx, cy] = backdropToScreen(0.882, 0.77, width, height);
-      const candleAlpha =
-        (0.22 + candleFlicker * 0.09 + lightMod.candleBoost) * Math.max(0.32, 1 - lightMod.chillDim * 0.35 - threatBeat * 0.85);
-      const candleRad = Math.min(width, height) * ((night ? 0.22 : 0.18) + lightMod.candleBoost * 0.34);
-      const cg = ctx.createRadialGradient(cx, cy, 4, cx, cy, candleRad);
-      cg.addColorStop(0, `rgba(248, 178, 92, ${Math.min(0.75, candleAlpha).toFixed(3)})`);
-      cg.addColorStop(0.5, `rgba(206, 124, 52, ${(0.07 + lightMod.candleBoost * 0.22).toFixed(3)})`);
-      cg.addColorStop(1, 'rgba(0, 0, 0, 0)');
-      ctx.fillStyle = cg;
-      ctx.fillRect(0, 0, width, height);
+      const candleAlpha = Math.min(
+        0.75,
+        (0.22 + candleFlicker * 0.09 + lightMod.candleBoost) * Math.max(0.32, 1 - lightMod.chillDim * 0.35 - threatBeat * 0.85)
+      );
+      const candleRad = minDim * ((night ? 0.22 : 0.18) + lightMod.candleBoost * 0.34);
+      drawGlowSprite(ctx, 'soft', '248, 178, 92', cx, cy, candleRad, candleRad, candleAlpha);
 
       // Subtle warm glow across the shop when lamp/candle was just trimmed
       if (lightMod.roomWarmth > 0.02) {
-        const wg = ctx.createRadialGradient(width * 0.56, height * 0.56, 20, width * 0.56, height * 0.56, Math.max(width, height) * 0.72);
-        wg.addColorStop(0, `rgba(244, 174, 88, ${(lightMod.roomWarmth * 0.11).toFixed(3)})`);
-        wg.addColorStop(1, 'rgba(0, 0, 0, 0)');
-        ctx.fillStyle = wg;
-        ctx.fillRect(0, 0, width, height);
+        const warmRad = Math.max(width, height) * 0.72;
+        drawGlowSprite(ctx, 'soft', '244, 174, 88', width * 0.56, height * 0.56, warmRad, warmRad, lightMod.roomWarmth * 0.11);
       }
       ctx.restore();
 
       // Subtle swirling cold cyan fog along the doorway floor
       const mistShift = slow ? 0 : Math.sin(seconds * 0.55) * 42;
-      ctx.save();
-      const mg = ctx.createRadialGradient(
+      const fogRad = width * 0.42;
+      drawGlowSprite(
+        ctx,
+        'soft',
+        night ? '110, 168, 172' : '138, 186, 188',
         width * 0.5 + mistShift,
         height * 0.72,
-        24,
-        width * 0.5 + mistShift,
-        height * 0.72,
-        width * 0.42
+        fogRad,
+        fogRad,
+        night ? 0.16 : 0.1
       );
-      mg.addColorStop(0, night ? 'rgba(110, 168, 172, 0.16)' : 'rgba(138, 186, 188, 0.1)');
-      mg.addColorStop(1, 'rgba(110, 168, 172, 0)');
-      ctx.fillStyle = mg;
-      ctx.fillRect(0, 0, width, height);
-      ctx.restore();
 
       // 实时天象实景（门窗斜雨/青雾/煞风/血月/阴阳交昼）
       weatherStreetFx.drawWeatherLayer(ctx, width, height, seconds, false, night, weather, slow);
@@ -1624,45 +1655,40 @@ export function createComic2DScene(
         gameState.day >= GAMEPLAY_UNLOCK_DAYS.backStreet && gameState.streetZone === 'back';
       const pulse = slow ? 0.5 : 0.5 + 0.5 * Math.sin(seconds * 1.7);
       const drift = slow ? 0 : Math.sin(seconds * 0.45) * 48;
+      const minDim = Math.min(width, height);
 
       ctx.save();
       ctx.globalCompositeOperation = 'screen';
-      const lanterns: Array<[number, number, string, number]> = inBack
+      const lanterns: Array<[number, number, string, number, number]> = inBack
         ? [
-            [...backdropToScreen(0.23, 0.56, width, height), `rgba(232, 162, 78, ${(0.14 + pulse * 0.05).toFixed(3)})`, 0.16],
-            [...backdropToScreen(0.465, 0.65, width, height), `rgba(222, 158, 82, ${(0.11 + pulse * 0.04).toFixed(3)})`, 0.13],
-            [...backdropToScreen(0.595, 0.47, width, height), `rgba(218, 62, 44, ${(0.16 + pulse * 0.06).toFixed(3)})`, 0.14],
-            [...backdropToScreen(0.728, 0.47, width, height), `rgba(218, 62, 44, ${(0.16 + pulse * 0.06).toFixed(3)})`, 0.14]
+            [...backdropToScreen(0.23, 0.56, width, height), '232, 162, 78', 0.14 + pulse * 0.05, 0.16],
+            [...backdropToScreen(0.465, 0.65, width, height), '222, 158, 82', 0.11 + pulse * 0.04, 0.13],
+            [...backdropToScreen(0.595, 0.47, width, height), '218, 62, 44', 0.16 + pulse * 0.06, 0.14],
+            [...backdropToScreen(0.728, 0.47, width, height), '218, 62, 44', 0.16 + pulse * 0.06, 0.14]
           ]
         : [
-            [...backdropToScreen(0.178, 0.57, width, height), `rgba(232, 162, 78, ${(0.14 + pulse * 0.05).toFixed(3)})`, 0.15],
-            [...backdropToScreen(0.435, 0.615, width, height), `rgba(142, 206, 204, ${(0.12 + pulse * 0.04).toFixed(3)})`, 0.15],
-            [...backdropToScreen(0.672, 0.595, width, height), `rgba(236, 156, 72, ${(0.15 + pulse * 0.06).toFixed(3)})`, 0.15],
-            [...backdropToScreen(0.955, 0.69, width, height), `rgba(210, 92, 54, ${(0.12 + pulse * 0.05).toFixed(3)})`, 0.11]
+            [...backdropToScreen(0.178, 0.57, width, height), '232, 162, 78', 0.14 + pulse * 0.05, 0.15],
+            [...backdropToScreen(0.435, 0.615, width, height), '142, 206, 204', 0.12 + pulse * 0.04, 0.15],
+            [...backdropToScreen(0.672, 0.595, width, height), '236, 156, 72', 0.15 + pulse * 0.06, 0.15],
+            [...backdropToScreen(0.955, 0.69, width, height), '210, 92, 54', 0.12 + pulse * 0.05, 0.11]
           ];
-      for (const [lx, ly, col, rad] of lanterns) {
-        const g = ctx.createRadialGradient(lx, ly, 4, lx, ly, Math.min(width, height) * rad);
-        g.addColorStop(0, col);
-        g.addColorStop(1, 'rgba(0, 0, 0, 0)');
-        ctx.fillStyle = g;
-        ctx.fillRect(0, 0, width, height);
+      for (const [lx, ly, rgb, alpha, rad] of lanterns) {
+        const r = minDim * rad;
+        drawGlowSprite(ctx, 'soft', rgb, lx, ly, r, r, alpha);
       }
       ctx.restore();
 
-      ctx.save();
-      const fg = ctx.createRadialGradient(
+      const streetFogRad = width * 0.54;
+      drawGlowSprite(
+        ctx,
+        'soft',
+        inBack ? '116, 174, 178' : '136, 188, 190',
         width * 0.5 + drift,
         height * 0.72,
-        32,
-        width * 0.5 + drift,
-        height * 0.72,
-        width * 0.54
+        streetFogRad,
+        streetFogRad,
+        inBack ? 0.16 : 0.13
       );
-      fg.addColorStop(0, inBack ? 'rgba(116, 174, 178, 0.16)' : 'rgba(136, 188, 190, 0.13)');
-      fg.addColorStop(1, 'rgba(110, 168, 172, 0)');
-      ctx.fillStyle = fg;
-      ctx.fillRect(0, 0, width, height);
-      ctx.restore();
 
       // 老街门面迎客光晕、香火青烟、茶楼热气与飘叶
       weatherStreetFx.drawStreetLivingFx(
@@ -1685,12 +1711,15 @@ export function createComic2DScene(
     // Screen Space: Dust motes, subtle Xuan paper grain, creeping Yin ink wash & threat tension
     drawComicAtmosphereOverlay(ctx, gameState, night, atSite, seconds, dt, slow);
 
-    updateHotspots();
-    updateSpeechBubble(night);
+    if (overlayDirty || camMoved || guestEnterT < 1 || !guestBubbleRevealed) {
+      updateHotspots();
+      updateSpeechBubble(night);
+      overlayDirty = false;
+    }
   }
 
   function loop(time: number) {
-    if (!active || pausedByModal) return;
+    if (!active || pausedByModal || !gameState) return;
     renderFrame(time);
     frame = requestAnimationFrame(loop);
   }
@@ -1698,7 +1727,7 @@ export function createComic2DScene(
   function startLoop() {
     cancelAnimationFrame(frame);
     lastTime = 0;
-    if (active && !pausedByModal && !reducedMotion.matches && !document.hidden) {
+    if (active && gameState && !pausedByModal && !reducedMotion.matches && !document.hidden) {
       frame = requestAnimationFrame(loop);
     }
   }
@@ -1787,6 +1816,8 @@ export function createComic2DScene(
       );
       gameState = state;
       currentDialogue = dialogue;
+      cachedWeather = getWeatherEffect(state.day);
+      overlayDirty = true;
       currentPreset = pickCameraPreset(state);
       const nowStreet = !isNightPhase(state.phase) && state.phase === 'day' && state.dayTab === 'street';
       if (first || wasStreet !== nowStreet) {
@@ -1827,7 +1858,6 @@ export function createComic2DScene(
             guestEnterT = 1;
             guestBubbleRevealed = true;
           }
-          const RESIDENT_CHAR_IDS = new Set(['liu_tailor', 'helper_xiaoshuan', 'paper_boy']);
           let activeCharId: string | null = dialogue.characterId ?? null;
           if (!activeCharId && nightNow && state.selectedNightOrderId) {
             const activeNight =
@@ -1906,24 +1936,41 @@ export function createComic2DScene(
               sbPlayerLineEl.replaceChildren();
             }
           }
-          if (sbLineEl) startTypewriterLine(sbLineEl, dialogue.line, eerie);
           if (sbFootEl) {
             sbFootEl.textContent = '';
             sbFootEl.hidden = true;
           }
-          if (dialogueDockEl) dialogueDockEl.hidden = false;
-          bubbleEl.hidden = false;
-          guestBubbleRevealed = true;
-          bubbleEl.classList.remove('pop');
-          void bubbleEl.offsetWidth;
-          bubbleEl.classList.add('pop');
+          if (isNewGuestEntrance && incomingGuestKey) {
+            const incomingVariant = resolveGuestVariant(state, nightNow);
+            lastGuestKey = incomingGuestKey;
+            guestEntranceId = resolveGuestEntranceId(incomingVariant, incomingGuestKey);
+            guestEnterDuration = guestEntranceId ? getGuestEntranceDuration(guestEntranceId) : 0.6;
+            guestEnterT = 0;
+            guestBubbleRevealed = false;
+            stopTypewriter(false);
+            pendingTypewriter = { line: dialogue.line, eerie };
+            if (sbLineEl) sbLineEl.textContent = '';
+            if (dialogueDockEl) dialogueDockEl.hidden = true;
+            bubbleEl.hidden = true;
+            if (sbPeepholeEl) sbPeepholeEl.hidden = true;
+            if (guestTagEl) guestTagEl.hidden = true;
+          } else {
+            pendingTypewriter = null;
+            if (sbLineEl) startTypewriterLine(sbLineEl, dialogue.line, eerie);
+            if (dialogueDockEl) dialogueDockEl.hidden = false;
+            bubbleEl.hidden = false;
+            guestBubbleRevealed = true;
+            bubbleEl.classList.remove('pop');
+            void bubbleEl.offsetWidth;
+            bubbleEl.classList.add('pop');
+          }
           if (wasSameSpeakerOnScreen) {
             triggerHeroReaction(dialogue.mood ?? (eerie ? 'eerie' : 'warm'));
           }
-          measureLayout();
         }
       } else {
         stopTypewriter(false);
+        pendingTypewriter = null;
         lastBubbleSignature = '';
         lastBubblePosKey = '';
         hasPeepholeObs = false;
@@ -1972,6 +2019,7 @@ export function createComic2DScene(
         const modeMatches = inStreet ? target.mode === 'street' && !inStreetShopBooth : target.mode === 'shop';
         if (!modeMatches) {
           target.action = undefined;
+          delete target.marker.dataset.action;
           target.marker.hidden = true;
           target.marker.classList.remove('linked');
           continue;
@@ -1980,15 +2028,21 @@ export function createComic2DScene(
         target.action = choice?.[0];
         target.marker.classList.remove('linked');
         if (choice) {
+          target.marker.dataset.action = choice[0];
           target.marker.textContent = choice[1];
           target.marker.setAttribute('aria-label', clickable.get(choice[0])!.title);
         } else {
+          delete target.marker.dataset.action;
           target.marker.hidden = true;
         }
       }
       measureLayout();
-      if (first || reducedMotion.matches) renderFrame(performance.now());
-      else {
+      if (first) {
+        renderFrame(performance.now());
+        startLoop();
+      } else if (reducedMotion.matches) {
+        renderFrame(performance.now());
+      } else {
         updateHotspots();
         updateSpeechBubble(isNightPhase(state.phase));
       }
@@ -2004,11 +2058,28 @@ export function createComic2DScene(
       host.removeEventListener('pointerleave', onPointerLeave);
       host.removeEventListener('click', onClick);
       bubbleEl?.removeEventListener('click', onBubbleClick);
+      if (hoveredCanvasKey) {
+        const prev = targets.find((t) => t.key === hoveredCanvasKey);
+        linkAction(prev?.action, false);
+        hoveredCanvasKey = null;
+      }
       if (dialogueDockEl) dialogueDockEl.hidden = true;
       if (bubbleEl) bubbleEl.hidden = true;
       if (sbPeepholeEl) sbPeepholeEl.hidden = true;
       if (guestTagEl) guestTagEl.hidden = true;
+      if (stageHeroEl) {
+        stageHeroEl.hidden = true;
+        stageHeroEl.classList.remove('entering', 'reacting');
+      }
+      if (transitionVeilEl) transitionVeilEl.classList.remove('playing');
+      if (inspectFxEl) {
+        inspectFxEl.classList.remove('active');
+        inspectFxEl.hidden = true;
+      }
+      clearLeavingBackdrops();
+      scenePanel.classList.remove('has-hero-portrait', 'scene-shake-light', 'scene-shake-heavy', 'is-door-out-transition');
       stopTypewriter(false);
+      pendingTypewriter = null;
       window.clearTimeout(heroReactTimer);
       window.clearTimeout(screenShakeTimer);
       window.clearTimeout(propWhisperTimer);
@@ -2016,6 +2087,8 @@ export function createComic2DScene(
       window.clearTimeout(inspectFxTimer);
       sbPlayerLineEl?.remove();
       host.style.cursor = '';
+      canvas.width = 0;
+      canvas.height = 0;
       host.replaceChildren();
       markerLayer.replaceChildren();
       delete scenePanel.dataset.renderer;

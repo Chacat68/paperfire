@@ -24,6 +24,7 @@ import {
   hasSkill,
   loadMetaArchive
 } from '../engine';
+import { escapeHtml } from './html';
 
 export type SystemTabId = 'exchange' | 'skills' | 'intel' | 'visitors' | 'codex' | 'level';
 export type VisitorFilterKind = 'all' | 'living' | 'eerie' | 'trap';
@@ -44,23 +45,17 @@ const RESULT_META: Record<VisitResultKind, { label: string; tone: 'good' | 'eeri
   night_fled: { label: '弃单脱身', tone: 'warn' }
 };
 
-function escapeHtml(text: string): string {
-  return text
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;');
-}
-
 function renderDeltaBadges(rec: VisitRecord): string {
   const badges: string[] = [];
-  if (rec.cashDelta !== 0) {
-    const sign = rec.cashDelta > 0 ? '+' : '';
-    badges.push(`<span class="vr-delta cash">${sign}${rec.cashDelta} 现</span>`);
+  const cashDelta = Number(rec.cashDelta) || 0;
+  const ptsDelta = Number(rec.ptsDelta) || 0;
+  if (cashDelta !== 0) {
+    const sign = cashDelta > 0 ? '+' : '';
+    badges.push(`<span class="vr-delta cash">${sign}${cashDelta} 现</span>`);
   }
-  if (rec.ptsDelta !== 0) {
-    const sign = rec.ptsDelta > 0 ? '+' : '';
-    badges.push(`<span class="vr-delta pts">${sign}${rec.ptsDelta} 功德</span>`);
+  if (ptsDelta !== 0) {
+    const sign = ptsDelta > 0 ? '+' : '';
+    badges.push(`<span class="vr-delta pts">${sign}${ptsDelta} 功德</span>`);
   }
   return badges.join('');
 }
@@ -68,7 +63,7 @@ function renderDeltaBadges(rec: VisitRecord): string {
 export interface SystemPanelController {
   getVisitorFilter(): VisitorFilterKind;
   setVisitorFilter(filter: VisitorFilterKind): void;
-  render(state: GameState, freshUnlockLevels?: ReadonlySet<number>): void;
+  render(state: GameState, freshUnlockLevels?: ReadonlySet<number>, activeTab?: SystemTabId): void;
 }
 
 interface IntelChapterDef {
@@ -967,14 +962,14 @@ export function createSystemPanelController(): SystemPanelController {
               const seal = profile?.sealChar ?? rec.guestName.slice(0, 1);
               const res = RESULT_META[rec.result] ?? { label: '已记录', tone: 'muted' as const };
               const deltas = renderDeltaBadges(rec);
-              return `<li class="visitor-row kind-${rec.kind}">
+              return `<li class="visitor-row kind-${escapeHtml(rec.kind)}">
                 <div class="vr-seal" aria-hidden="true">${escapeHtml(seal)}</div>
                 <div class="vr-body">
                   <div class="vr-top">
-                    <span class="vr-day">第 ${rec.day} 日 · ${rec.period === 'day' ? '白天' : '夜里'}</span>
+                    <span class="vr-day">第 ${escapeHtml(rec.day)} 日 · ${rec.period === 'day' ? '白天' : '夜里'}</span>
                     <strong class="vr-name">${escapeHtml(rec.guestName)}</strong>
                     <span class="vr-order">${escapeHtml(rec.orderTitle)}</span>
-                    <span class="vr-result tone-${res.tone}">${res.label}</span>
+                    <span class="vr-result tone-${escapeHtml(res.tone)}">${escapeHtml(res.label)}</span>
                   </div>
                   <p class="vr-note">${escapeHtml(rec.note)}</p>
                 </div>
@@ -1010,16 +1005,17 @@ export function createSystemPanelController(): SystemPanelController {
   function getVisibleMilestones(state: GameState): CodexMilestoneDef[] {
     const claimed = state.claimedCodexMilestones ?? [];
     const unlocks = getSystemProgressUnlocks(state);
+    const lv = unlocks.level;
     return CODEX_MILESTONES.filter((ms) => {
       if (claimed.includes(ms.id)) return true;
       if (ms.id === 'ms_met_18') return (state.metCharacterIds?.length ?? 0) >= 8 || state.day >= 5;
       if (ms.id === 'ms_skill_6') return (state.learnedSkills?.length ?? 0) >= 2 || state.day >= 5;
-      if (ms.id === 'ms_skill_9') return (state.learnedSkills?.length ?? 0) >= 6 || computeSystemLevel(state).level >= 6;
+      if (ms.id === 'ms_skill_9') return (state.learnedSkills?.length ?? 0) >= 6 || lv >= 6;
       if (ms.id === 'ms_intel_6') return (state.unlockedIntelIds?.length ?? 0) >= 2 || state.day >= 9;
-      if (ms.id === 'ms_intel_9') return (state.unlockedIntelIds?.length ?? 0) >= 5 || computeSystemLevel(state).level >= 7;
+      if (ms.id === 'ms_intel_9') return (state.unlockedIntelIds?.length ?? 0) >= 5 || lv >= 7;
       if (ms.id === 'ms_viral_3') return state.day >= 2;
       if (ms.id === 'ms_diary_5') return unlocks.revealedDiaryPages.length > 0;
-      if (ms.id === 'ms_level_7') return computeSystemLevel(state).level >= 5 || state.day >= 8;
+      if (ms.id === 'ms_level_7') return lv >= 5 || state.day >= 8;
       if (ms.id === 'ms_echo_3') return (state.triggeredEchoIds?.length ?? 0) >= 1 || state.day >= 2;
       return true;
     });
@@ -1030,15 +1026,13 @@ export function createSystemPanelController(): SystemPanelController {
     const visitsEl = document.getElementById('sys-count-visitors');
     const intelEl = document.getElementById('sys-count-intel');
     const unlocks = getSystemProgressUnlocks(state);
-    const diag = getSystemDiagnostics(state);
+    const lv = unlocks.level;
     const intelCombined = (state.unlockedIntelIds ?? []).length + (state.diaryPageIds ?? []).length;
     const intelRevealedTotal = unlocks.revealedIntelDocs.length + unlocks.revealedDiaryPages.length;
     const visibleSkillsCount = SYSTEM_SKILLS.filter(
-      (s) => diag.systemLevel.level >= s.minLevel || (state.learnedSkills ?? []).includes(s.id)
+      (s) => lv >= s.minLevel || (state.learnedSkills ?? []).includes(s.id)
     ).length;
-    const unlockedCharsCount = CHARACTER_LIST.filter((c) =>
-      isCharacterLevelUnlocked(diag.systemLevel.level, c)
-    ).length;
+    const unlockedCharsCount = CHARACTER_LIST.filter((c) => isCharacterLevelUnlocked(lv, c)).length;
     if (skillsEl) skillsEl.textContent = `${(state.learnedSkills ?? []).length}/${visibleSkillsCount}`;
     if (visitsEl) visitsEl.textContent = `${unlockedCharsCount}/${CHARACTER_LIST.length}`;
     if (intelEl) intelEl.textContent = `${intelCombined}/${Math.max(1, intelRevealedTotal)}`;
@@ -1051,11 +1045,17 @@ export function createSystemPanelController(): SystemPanelController {
     setVisitorFilter(filter: VisitorFilterKind) {
       visitorFilter = filter;
     },
-    render(state: GameState, freshUnlockLevels: ReadonlySet<number> = new Set()) {
+    render(state: GameState, freshUnlockLevels: ReadonlySet<number> = new Set(), activeTab?: SystemTabId) {
       updateTabCounts(state);
-      renderSkillsTab(state, freshUnlockLevels);
-      renderIntelTab(state, freshUnlockLevels);
-      renderVisitorsTab(state);
+      if (!activeTab || activeTab === 'skills') {
+        renderSkillsTab(state, freshUnlockLevels);
+      }
+      if (!activeTab || activeTab === 'intel' || activeTab === 'codex') {
+        renderIntelTab(state, freshUnlockLevels);
+      }
+      if (!activeTab || activeTab === 'visitors') {
+        renderVisitorsTab(state);
+      }
     }
   };
 }

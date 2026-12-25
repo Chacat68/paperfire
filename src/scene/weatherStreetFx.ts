@@ -1,6 +1,8 @@
 import type { StreetShopId } from '../data/types';
 import type { WeatherCategory, WeatherEffect } from '../engine/weather';
 import { backdropToScreen } from './shopInteractFx';
+import { drawGlowSprite } from './comic2d/glowSprites';
+import { makeSeededRand } from './comic2d/textures';
 
 export interface StreetStorefrontAnchor {
   shopId: StreetShopId;
@@ -156,11 +158,7 @@ interface EntryBurst {
 }
 
 export function createWeatherStreetController() {
-  let seed = 48271;
-  const rand = () => {
-    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
-    return seed / 4294967296;
-  };
+  const rand = makeSeededRand(48271);
 
   // Pre-seeded deterministic rain drops & gale ash motes
   const rainSeeds = Array.from({ length: 48 }, () => ({
@@ -435,23 +433,22 @@ export function createWeatherStreetController() {
       ctx.restore();
     }
 
-    // 3. Ambient smoke, tea steam, hover sparks & drifting locust leaves
-    for (const w of wisps) {
+    // 3. Ambient smoke, tea steam, hover sparks & drifting locust leaves (batched by blend mode)
+    let hasSparks = false;
+    for (let i = 0; i < wisps.length; i++) {
+      const w = wisps[i];
+      if (w.kind !== 'smoke' && w.kind !== 'leaf') {
+        hasSparks = true;
+        continue;
+      }
       const p = w.age / w.life;
       const env = p < 0.2 ? p / 0.2 : 1 - (p - 0.2) / 0.8;
       const a = Math.max(0, w.alpha * env);
       if (a <= 0.008) continue;
 
       if (w.kind === 'smoke') {
-        const g = ctx.createRadialGradient(w.x, w.y, 1, w.x, w.y, w.size);
-        g.addColorStop(0, `rgba(${w.rgb}, ${(a * 0.72).toFixed(3)})`);
-        g.addColorStop(0.6, `rgba(${w.rgb}, ${(a * 0.24).toFixed(3)})`);
-        g.addColorStop(1, `rgba(${w.rgb}, 0)`);
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.arc(w.x, w.y, w.size, 0, Math.PI * 2);
-        ctx.fill();
-      } else if (w.kind === 'leaf') {
+        drawGlowSprite(ctx, 'smoke', w.rgb, w.x, w.y, w.size, w.size, a);
+      } else {
         ctx.save();
         ctx.translate(w.x, w.y);
         ctx.rotate(seconds * 1.8 + w.age * 2.4);
@@ -460,19 +457,23 @@ export function createWeatherStreetController() {
         ctx.ellipse(0, 0, w.size * 1.4, w.size * 0.55, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
-      } else {
-        ctx.save();
-        ctx.globalCompositeOperation = 'screen';
-        const g = ctx.createRadialGradient(w.x, w.y, 0.5, w.x, w.y, w.size * 2.8);
-        g.addColorStop(0, `rgba(255, 248, 228, ${a.toFixed(3)})`);
-        g.addColorStop(0.45, `rgba(${w.rgb}, ${(a * 0.75).toFixed(3)})`);
-        g.addColorStop(1, `rgba(${w.rgb}, 0)`);
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.arc(w.x, w.y, w.size * 2.8, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
       }
+    }
+
+    if (hasSparks) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      for (let i = 0; i < wisps.length; i++) {
+        const w = wisps[i];
+        if (w.kind === 'smoke' || w.kind === 'leaf') continue;
+        const p = w.age / w.life;
+        const env = p < 0.2 ? p / 0.2 : 1 - (p - 0.2) / 0.8;
+        const a = Math.max(0, w.alpha * env);
+        if (a <= 0.008) continue;
+        const rad = w.size * 2.8;
+        drawGlowSprite(ctx, 'ember', w.rgb, w.x, w.y, rad, rad, a);
+      }
+      ctx.restore();
     }
 
     ctx.restore();
@@ -545,20 +546,13 @@ export function createWeatherStreetController() {
     // 2. 浓雾封街 / 初雾：多层缓慢流动的青白雾带
     if (spec.foggy) {
       const fogBands = inStreet ? 4 : 3;
+      const a = (night ? 0.14 : 0.12) * (inStreet ? 1.15 : 0.9);
+      const rad = viewW * (inStreet ? 0.32 : 0.25);
       for (let i = 0; i < fogBands; i++) {
         const drift = slow ? 0 : Math.sin(seconds * (0.28 + i * 0.08) + i * 2.1) * viewW * 0.14;
         const fx = viewW * (0.22 + i * 0.22) + drift;
         const fy = viewH * (inStreet ? 0.66 + (i % 2) * 0.09 : 0.56 + (i % 2) * 0.12);
-        const rad = viewW * (inStreet ? 0.32 : 0.25);
-        const a = (night ? 0.14 : 0.12) * (inStreet ? 1.15 : 0.9);
-        const g = ctx.createRadialGradient(fx, fy, 18, fx, fy, rad);
-        g.addColorStop(0, `rgba(148, 198, 200, ${a.toFixed(3)})`);
-        g.addColorStop(0.58, `rgba(104, 158, 164, ${(a * 0.42).toFixed(3)})`);
-        g.addColorStop(1, 'rgba(104, 158, 164, 0)');
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.ellipse(fx, fy, rad, rad * 0.42, 0, 0, Math.PI * 2);
-        ctx.fill();
+        drawGlowSprite(ctx, 'soft', '132, 184, 188', fx, fy, rad, rad * 0.42, a);
       }
     }
 
@@ -589,14 +583,10 @@ export function createWeatherStreetController() {
     if (spec.bloodMoon) {
       const pulse = slow ? 0.5 : 0.5 + 0.5 * Math.sin(seconds * 1.1);
       const [mx, my] = backdropToScreen(0.5, 0.28, viewW, viewH);
+      const r = Math.min(viewW, viewH) * 0.48;
       ctx.save();
       ctx.globalCompositeOperation = 'screen';
-      const bg = ctx.createRadialGradient(mx, my, 16, mx, my, Math.min(viewW, viewH) * 0.48);
-      bg.addColorStop(0, `rgba(212, 46, 38, ${(0.22 + pulse * 0.08).toFixed(3)})`);
-      bg.addColorStop(0.55, `rgba(148, 26, 22, ${(0.09 + pulse * 0.04).toFixed(3)})`);
-      bg.addColorStop(1, 'rgba(0, 0, 0, 0)');
-      ctx.fillStyle = bg;
-      ctx.fillRect(0, 0, viewW, viewH);
+      drawGlowSprite(ctx, 'soft', '200, 42, 34', mx, my, r, r, 0.22 + pulse * 0.08);
       ctx.restore();
     }
 
@@ -605,17 +595,9 @@ export function createWeatherStreetController() {
       ctx.save();
       ctx.globalCompositeOperation = 'screen';
       const pulse = slow ? 0.5 : 0.5 + 0.5 * Math.sin(seconds * 1.4);
-      const leftG = ctx.createRadialGradient(viewW * 0.18, viewH * 0.36, 12, viewW * 0.18, viewH * 0.36, viewW * 0.34);
-      leftG.addColorStop(0, `rgba(244, 184, 94, ${(0.16 + pulse * 0.05).toFixed(3)})`);
-      leftG.addColorStop(1, 'rgba(0, 0, 0, 0)');
-      ctx.fillStyle = leftG;
-      ctx.fillRect(0, 0, viewW, viewH);
-
-      const rightG = ctx.createRadialGradient(viewW * 0.82, viewH * 0.36, 12, viewW * 0.82, viewH * 0.36, viewW * 0.34);
-      rightG.addColorStop(0, `rgba(128, 198, 206, ${(0.16 + (1 - pulse) * 0.05).toFixed(3)})`);
-      rightG.addColorStop(1, 'rgba(0, 0, 0, 0)');
-      ctx.fillStyle = rightG;
-      ctx.fillRect(0, 0, viewW, viewH);
+      const rad = viewW * 0.34;
+      drawGlowSprite(ctx, 'soft', '244, 184, 94', viewW * 0.18, viewH * 0.36, rad, rad, 0.16 + pulse * 0.05);
+      drawGlowSprite(ctx, 'soft', '128, 198, 206', viewW * 0.82, viewH * 0.36, rad, rad, 0.16 + (1 - pulse) * 0.05);
       ctx.restore();
     }
 

@@ -173,11 +173,23 @@ export function createEndingScreenController(
   let fxPaused = false;
   let currentTheme: EndingPresentationMeta['theme'] = 'dawn';
   let raf = 0;
+  let fxLogicalW = window.innerWidth;
+  let fxLogicalH = window.innerHeight;
+
+  function syncFxCanvasSize() {
+    if (!fxCanvas) return;
+    fxLogicalW = fxCanvas.clientWidth || window.innerWidth;
+    fxLogicalH = fxCanvas.clientHeight || window.innerHeight;
+  }
+  if (fxCanvas && typeof ResizeObserver !== 'undefined') {
+    const fxRo = new ResizeObserver(syncFxCanvasSize);
+    fxRo.observe(fxCanvas);
+  }
 
   function drawAmbientFx(now: number) {
     if (!active || fxPaused || !fxCanvas || !fxCtx) return;
-    const w = fxCanvas.clientWidth || window.innerWidth;
-    const h = fxCanvas.clientHeight || window.innerHeight;
+    const w = fxLogicalW;
+    const h = fxLogicalH;
     const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
     const cw = Math.max(1, Math.round(w * dpr));
     const ch = Math.max(1, Math.round(h * dpr));
@@ -204,14 +216,14 @@ export function createEndingScreenController(
     } else if (currentTheme === 'rain') {
       fxCtx.strokeStyle = 'rgba(210, 222, 226, 0.22)';
       fxCtx.lineWidth = 1.1;
+      fxCtx.beginPath();
       for (let i = 0; i < 48; i++) {
         const rx = ((i * 47 + t * 120) % (w + 120)) - 60;
         const ry = ((i * 71 + t * 480) % (h + 80)) - 40;
-        fxCtx.beginPath();
         fxCtx.moveTo(rx, ry);
         fxCtx.lineTo(rx - 14, ry + 36);
-        fxCtx.stroke();
       }
+      fxCtx.stroke();
     } else if (currentTheme === 'embers' || currentTheme === 'trap') {
       for (let i = 0; i < 34; i++) {
         const p = (t * 0.14 + i * 0.047) % 1;
@@ -358,13 +370,14 @@ export function createEndingScreenController(
 
       if (collectionEl) {
         const unlocked = new Set(meta.endingsUnlocked);
-        if (!isBad && !isEndless) {
-          unlocked.add(evaluateEnding(state));
+        const currentEndingId = !isBad && !isEndless ? evaluateEnding(state) : null;
+        if (currentEndingId) {
+          unlocked.add(currentEndingId);
         }
         collectionEl.replaceChildren();
         for (const item of MAIN_ENDINGS) {
           const isUnlocked = unlocked.has(item.id);
-          const isCurrent = !isBad && !isEndless && evaluateEnding(state) === item.id;
+          const isCurrent = currentEndingId === item.id;
           const slot = document.createElement('div');
           slot.className = `es-col-item${isUnlocked ? ' unlocked' : ''}${isCurrent ? ' current' : ''}`;
           slot.title = ENDING_LABELS[item.id];
@@ -402,6 +415,7 @@ export function createEndingScreenController(
         });
       }
 
+      syncFxCanvasSize();
       startFx();
     }
   };

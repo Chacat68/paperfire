@@ -12,7 +12,16 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
-          if (id.includes('/src/ui/prologue') || id.includes('/src/ui/epilogue') || id.includes('/src/ui/comicCanvasText')) {
+          if (
+            id.includes('/src/ui/prologue') ||
+            id.includes('/src/ui/epilogue') ||
+            id.includes('/src/ui/comicCanvasText') ||
+            id.includes('/src/ui/endingScreen') ||
+            id.includes('/src/ui/endingMeta') ||
+            id.includes('/src/ui/roster') ||
+            id.includes('/src/ui/systemPanel') ||
+            id.includes('/src/ui/focusTrap')
+          ) {
             return undefined;
           }
           if (id.includes('/src/scene/')) return 'scene-comic2d';

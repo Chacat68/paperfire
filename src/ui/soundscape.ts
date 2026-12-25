@@ -435,6 +435,45 @@ export function createSoundscapeScheduler(
   let stepCounter = 0;
   let mainTimer: number | null = null;
   let rainTimer: number | null = null;
+  let sceneBus: GainNode | null = null;
+  let sceneBusCtx: AudioContext | null = null;
+
+  function fadeOutSceneBus() {
+    const oldBus = sceneBus;
+    const oldCtx = sceneBusCtx;
+    sceneBus = null;
+    sceneBusCtx = null;
+    if (!oldBus) return;
+    if (oldCtx && oldCtx.state === 'running') {
+      const now = oldCtx.currentTime;
+      oldBus.gain.cancelScheduledValues(now);
+      oldBus.gain.setTargetAtTime(0.0001, now, 0.045);
+      window.setTimeout(() => {
+        try {
+          oldBus.disconnect();
+        } catch {
+          // ignore
+        }
+      }, 220);
+    } else {
+      try {
+        oldBus.disconnect();
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  function getSceneDest(ac: AudioContext, dest: AudioNode): AudioNode {
+    if (!sceneBus || sceneBusCtx !== ac) {
+      fadeOutSceneBus();
+      sceneBus = ac.createGain();
+      sceneBus.gain.value = 1;
+      sceneBus.connect(dest);
+      sceneBusCtx = ac;
+    }
+    return sceneBus;
+  }
 
   function clearTimers() {
     if (mainTimer !== null) {
@@ -450,9 +489,11 @@ export function createSoundscapeScheduler(
   function scheduleRain() {
     if (!active || !rainy || mode === 'off') return;
     const ready = getReadyContext();
-    if (ready) {
-      playRainDrop(ready.ac, ready.dest, 0.9);
+    if (!ready) {
+      rainTimer = null;
+      return;
     }
+    playRainDrop(ready.ac, getSceneDest(ready.ac, ready.dest), 0.9);
     const nextMs = 380 + Math.floor(Math.random() * 780);
     rainTimer = window.setTimeout(scheduleRain, nextMs);
   }
@@ -460,68 +501,71 @@ export function createSoundscapeScheduler(
   function tick() {
     if (!active || mode === 'off') return;
     const ready = getReadyContext();
+    if (!ready) {
+      mainTimer = null;
+      return;
+    }
     stepCounter += 1;
 
     let nextMs = 6000;
+    const { ac, dest } = ready;
+    const bus = getSceneDest(ac, dest);
 
-    if (ready) {
-      const { ac, dest } = ready;
-      if (mode === 'day') {
-        const base = PENTATONIC_DAY[stepCounter % PENTATONIC_DAY.length];
-        playGuqinNote(ac, dest, base, 0.026, 0, stepCounter % 3 === 0 ? 1.03 : 1.0);
-        if (stepCounter % 2 === 0) {
-          const second = PENTATONIC_DAY[(stepCounter + 2) % PENTATONIC_DAY.length];
-          playGuqinNote(ac, dest, second, 0.018, 0.82);
-        }
-        nextMs = 5400 + Math.floor(Math.random() * 2800);
-      } else if (mode === 'street') {
-        const noteA = PENTATONIC_DAY[(stepCounter * 2) % PENTATONIC_DAY.length];
-        const noteB = PENTATONIC_DAY[(stepCounter * 2 + 1) % PENTATONIC_DAY.length];
-        playGuqinNote(ac, dest, noteA, 0.024, 0);
-        playGuqinNote(ac, dest, noteB, 0.02, 0.45);
-        if (stepCounter % 3 === 0) {
-          playOperaClapper(ac, dest, 0.55, 1.05);
-        }
-        nextMs = 4800 + Math.floor(Math.random() * 2400);
-      } else if (mode === 'night') {
-        if (stepCounter % 2 === 1) {
-          playWatchmanBeat(ac, dest, 0.78, 0);
-        } else {
-          const n = PENTATONIC_NIGHT[stepCounter % PENTATONIC_NIGHT.length];
-          playGuqinNote(ac, dest, n * 0.5, 0.028, 0, 0.97);
-        }
-        nextMs = 6400 + Math.floor(Math.random() * 3200);
-      } else if (mode === 'site') {
-        playWoodenFish(ac, dest, 0.9, 0);
-        if (stepCounter % 3 === 0) {
-          const n = PENTATONIC_NIGHT[stepCounter % PENTATONIC_NIGHT.length];
-          playGuqinNote(ac, dest, n * 0.5, 0.022, 0.55, 0.96);
-        }
-        nextMs = 2600 + Math.floor(Math.random() * 900);
-      } else if (mode === 'peak_bride') {
-        if (stepCounter % 2 === 1) {
-          const slice = stepCounter % 4 === 1 ? SUONA_MOTIF.slice(0, 3) : SUONA_MOTIF.slice(2, 6);
-          playDistantSuona(ac, dest, slice, 0.92, 0);
-        } else {
-          playWatchmanBeat(ac, dest, 0.65, 0);
-        }
-        nextMs = 5200 + Math.floor(Math.random() * 2200);
-      } else if (mode === 'peak_temple') {
-        if (stepCounter % 2 === 1) {
-          playTempleGongAndDrum(ac, dest, 0.9, 0);
-        } else {
-          playDistantSuona(ac, dest, [587.33, 783.99, 659.25], 0.75, 0.15);
-        }
-        nextMs = 4600 + Math.floor(Math.random() * 1900);
-      } else if (mode === 'peak_opera') {
-        if (stepCounter % 2 === 1) {
-          const slice = stepCounter % 4 === 1 ? ERHU_MOTIF.slice(0, 3) : ERHU_MOTIF.slice(3, 6);
-          playErhuPhrase(ac, dest, slice, 0.95, 0);
-        } else {
-          playOperaClapper(ac, dest, 0.85, 0);
-        }
-        nextMs = 4900 + Math.floor(Math.random() * 2100);
+    if (mode === 'day') {
+      const base = PENTATONIC_DAY[stepCounter % PENTATONIC_DAY.length];
+      playGuqinNote(ac, bus, base, 0.026, 0, stepCounter % 3 === 0 ? 1.03 : 1.0);
+      if (stepCounter % 2 === 0) {
+        const second = PENTATONIC_DAY[(stepCounter + 2) % PENTATONIC_DAY.length];
+        playGuqinNote(ac, bus, second, 0.018, 0.82);
       }
+      nextMs = 5400 + Math.floor(Math.random() * 2800);
+    } else if (mode === 'street') {
+      const noteA = PENTATONIC_DAY[(stepCounter * 2) % PENTATONIC_DAY.length];
+      const noteB = PENTATONIC_DAY[(stepCounter * 2 + 1) % PENTATONIC_DAY.length];
+      playGuqinNote(ac, bus, noteA, 0.024, 0);
+      playGuqinNote(ac, bus, noteB, 0.02, 0.45);
+      if (stepCounter % 3 === 0) {
+        playOperaClapper(ac, bus, 0.55, 1.05);
+      }
+      nextMs = 4800 + Math.floor(Math.random() * 2400);
+    } else if (mode === 'night') {
+      if (stepCounter % 2 === 1) {
+        playWatchmanBeat(ac, bus, 0.78, 0);
+      } else {
+        const n = PENTATONIC_NIGHT[stepCounter % PENTATONIC_NIGHT.length];
+        playGuqinNote(ac, bus, n * 0.5, 0.028, 0, 0.97);
+      }
+      nextMs = 6400 + Math.floor(Math.random() * 3200);
+    } else if (mode === 'site') {
+      playWoodenFish(ac, bus, 0.9, 0);
+      if (stepCounter % 3 === 0) {
+        const n = PENTATONIC_NIGHT[stepCounter % PENTATONIC_NIGHT.length];
+        playGuqinNote(ac, bus, n * 0.5, 0.022, 0.55, 0.96);
+      }
+      nextMs = 2600 + Math.floor(Math.random() * 900);
+    } else if (mode === 'peak_bride') {
+      if (stepCounter % 2 === 1) {
+        const slice = stepCounter % 4 === 1 ? SUONA_MOTIF.slice(0, 3) : SUONA_MOTIF.slice(2, 6);
+        playDistantSuona(ac, bus, slice, 0.92, 0);
+      } else {
+        playWatchmanBeat(ac, bus, 0.65, 0);
+      }
+      nextMs = 5200 + Math.floor(Math.random() * 2200);
+    } else if (mode === 'peak_temple') {
+      if (stepCounter % 2 === 1) {
+        playTempleGongAndDrum(ac, bus, 0.9, 0);
+      } else {
+        playDistantSuona(ac, bus, [587.33, 783.99, 659.25], 0.75, 0.15);
+      }
+      nextMs = 4600 + Math.floor(Math.random() * 1900);
+    } else if (mode === 'peak_opera') {
+      if (stepCounter % 2 === 1) {
+        const slice = stepCounter % 4 === 1 ? ERHU_MOTIF.slice(0, 3) : ERHU_MOTIF.slice(3, 6);
+        playErhuPhrase(ac, bus, slice, 0.95, 0);
+      } else {
+        playOperaClapper(ac, bus, 0.85, 0);
+      }
+      nextMs = 4900 + Math.floor(Math.random() * 2100);
     }
 
     mainTimer = window.setTimeout(tick, nextMs);
@@ -529,13 +573,18 @@ export function createSoundscapeScheduler(
 
   return {
     configure(nextMode: AmbientMode, nextRainy: boolean, isActive: boolean) {
-      const changed = nextMode !== mode || nextRainy !== rainy || isActive !== active;
+      const modeChanged = nextMode !== mode;
+      const changed = modeChanged || nextRainy !== rainy || isActive !== active;
       mode = nextMode;
       rainy = nextRainy;
       active = isActive;
       if (!active || mode === 'off') {
         clearTimers();
+        fadeOutSceneBus();
         return;
+      }
+      if (modeChanged) {
+        fadeOutSceneBus();
       }
       if (!changed && mainTimer !== null) return;
       clearTimers();
@@ -563,6 +612,7 @@ export function createSoundscapeScheduler(
     stop() {
       active = false;
       clearTimers();
+      fadeOutSceneBus();
     }
   };
 }

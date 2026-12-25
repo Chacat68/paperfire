@@ -86,6 +86,14 @@ dialog::backdrop{background:rgba(7,6,7,.76);backdrop-filter:blur(3px)}
   box-shadow:0 26px 80px rgba(0,0,0,.85),inset 0 0 0 1px rgba(234,178,111,.24);
   overflow:hidden;
 }
+@media(max-width:760px){
+  .ledger-book{
+    grid-template-columns:minmax(0,1fr);
+    overflow-y:auto;
+    gap:10px;
+  }
+  .ledger-spine{display:none}
+}
 .night .ledger-book{
   background:linear-gradient(155deg,#1d262e,#10161c);
   box-shadow:0 26px 80px rgba(0,0,0,.9),inset 0 0 0 1px rgba(158,195,212,.22);
@@ -330,8 +338,6 @@ dialog::backdrop{background:rgba(7,6,7,.76);backdrop-filter:blur(3px)}
   100%{opacity:1;transform:scale(1) rotate(0deg)}
 }
 
-.dawn-kicker{font:.74rem var(--serif);letter-spacing:.18em;color:var(--accent)}
-
 .dawn-quote{
   padding:9px 12px;border-left:3px solid var(--accent);
   background:rgba(244,218,180,.05);
@@ -359,36 +365,11 @@ dialog::backdrop{background:rgba(7,6,7,.76);backdrop-filter:blur(3px)}
 .dawn-tally dt{font-size:.66rem;color:var(--muted);letter-spacing:.06em}
 .dawn-tally dd{font-size:.82rem;color:#fff0d8;font-weight:600;line-height:1.35}
 .dawn-tally div.warn dd{color:#ffb4a2}
-.dawn-next-day{
-  padding:9px 11px;background:rgba(234,178,111,.06);border:1px solid rgba(218,176,125,.28);
-  display:flex;flex-direction:column;gap:4px;
-}
-
-.dawn-next-badge{
-  padding:1px 6px;font:700 .7rem var(--mono);
-  background:var(--vermilion);color:#ffecd2;border:1px solid #e08d6e;
-}
-
-.dawn-next-yi{margin-left:auto;font-size:.71rem;color:var(--accent)}
-.dawn-next-day p{font-size:.8rem;color:#e8d6bc;line-height:1.48}
 
 /* 阴阳人物卷 · 古风宣纸双轴画卷（突出角色大幅立绘，下方衔接名签条与来访记录） */
 .roster-embed{display:flex;flex-direction:column;gap:8px}
 
 .roster-count{font:500 .71rem var(--mono);color:var(--muted);letter-spacing:.03em;margin:0}
-.roster-tabs{flex-shrink:0;display:flex;flex-wrap:wrap;gap:6px}
-.roster-tab{
-  height:30px;display:inline-flex;align-items:center;
-  padding:0 11px;border:1px solid var(--soft-line);
-  background:rgba(14,11,9,.6);color:var(--muted);
-  font:600 .75rem var(--serif);letter-spacing:.06em;
-  transition:border-color .15s,background-color .15s,color .15s;
-}
-.roster-tab:hover{border-color:var(--accent);color:#f5e7cf}
-.roster-tab.active{
-  border-color:var(--vermilion-bright);
-  background:rgba(155,53,38,.36);color:#fff2dc;
-}
 
 /* 展开手卷本体：左右檀木轴头 + 锦绫边装裱 + 宣纸画心 */
 
@@ -901,21 +882,7 @@ dialog::backdrop{background:rgba(7,6,7,.76);backdrop-filter:blur(3px)}
   .sys-toast{white-space:normal}
 }
 
-/* 系统承认度监控条 + 《永安店规》四铁律 + 前任日记残页 */
-
-.rules-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-.rule-card{
-  padding:9px 11px;border:1px solid var(--soft-line);border-top:2px solid rgba(224,97,73,.55);
-  background:rgba(16,12,10,.82);display:flex;flex-direction:column;gap:4px;
-}
-.rc-head{display:flex;align-items:center;gap:7px}
-.rc-num{
-  padding:1px 5px;font:700 .62rem var(--serif);letter-spacing:.08em;
-  border:1px solid rgba(224,97,73,.55);background:rgba(155,53,38,.28);color:#ffd5c8;
-}
-.rc-head strong{font:700 .84rem var(--serif);color:#fff2dc;letter-spacing:.05em}
-.rc-body{font-size:.73rem;color:#e6d7be;line-height:1.46}
-.rc-warn{font-size:.7rem;color:#f3a895;line-height:1.42}
+/* 系统承认度监控条 + 前任日记残页 */
 
 .diary-truth-bar{
   margin-top:8px;padding:8px 11px;
@@ -932,12 +899,6 @@ dialog::backdrop{background:rgba(7,6,7,.76);backdrop-filter:blur(3px)}
 .diary-truth-bar.met small{color:#cbe8cb}
 
 /* 渐进解封 · 封印占位态 */
-
-.rule-card.sealed {
-  opacity:.66;border-style:dashed;border-color:rgba(214,174,122,.22);
-  background:rgba(12,10,9,.56);
-}
-.rule-card.sealed strong {color:var(--muted)}
 .sn-effects li.sn-veiled{color:var(--muted);font-style:italic}
 
 .sys-block{margin-top:16px;padding-top:12px;border-top:1px solid var(--soft-line)}
@@ -1795,11 +1756,7 @@ body.ending-active #guest-tag {
   color:#eedfc8;background:rgba(12,9,8,.88);border:1px solid rgba(206,168,120,.32);
 }
 .backup-status{font-size:.72rem;color:var(--accent-bright)}
-.scenario-grid{
-  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:10px;
-}
-.scenario-btn{height:auto;min-height:46px;padding:7px 10px}
-@media(max-width:640px){.settings-diff-row,.settings-btn-row,.scenario-grid{grid-template-columns:minmax(0,1fr)}
+@media(max-width:640px){.settings-diff-row,.settings-btn-row{grid-template-columns:minmax(0,1fr)}
   .save-slot-row{flex-direction:column;align-items:stretch}
   .save-slot-btns{justify-content:flex-end}
   .settings-select-row{grid-template-columns:1fr;gap:5px}
@@ -1816,11 +1773,20 @@ body.ending-active #guest-tag {
   .hud-right{grid-column:2;grid-row:1}
   .scene-whisper{display:none}
 }
-@media(max-width:720px),(max-height:500px){:root{--deck-h:min(248px,42svh)}
-  .hud-top{gap:6px;padding-top:max(8px,env(safe-area-inset-top))}
-  .almanac-plaque{grid-template-columns:36px minmax(0,1fr);width:auto;max-width:240px;height:74px}
+@media(max-width:760px),(max-height:500px){:root{--deck-h:min(248px,42svh)}
+  .hud-top{
+    grid-template-columns:minmax(0,1fr);
+    grid-template-rows:auto auto auto;
+    gap:6px;
+    padding:max(8px,env(safe-area-inset-top)) 8px 0;
+  }
+  .hud-left{grid-column:1;grid-row:1}
+  .hud-right{grid-column:1;grid-row:2;width:100%;align-items:stretch;gap:5px}
+  .hud-center{grid-column:1;grid-row:3;justify-content:center}
+  .almanac-plaque{grid-template-columns:36px minmax(0,1fr);width:100%;max-width:100%;height:auto}
   .seal-rail{padding:5px 3px}
-  .plaque-body{padding:5px 8px;gap:4px}
+  .plaque-body{padding:5px 8px 6px;gap:3px}
+  .plaque-head{gap:6px;flex-wrap:wrap}
   .seal{width:26px;height:26px;font-size:.88rem}
   .brand-sub,
 .day-counter,
@@ -1828,26 +1794,28 @@ body.ending-active #guest-tag {
 .almanac-weather,
 .hud-btn kbd,
 .move kbd {display:none}
-  .plaque-body h1{font-size:.94rem}
-  .period{font-size:.6rem;padding:1px 5px}
-  .quick-resources{height:auto;flex-wrap:wrap;justify-content:flex-end}
-  .resources div{padding:4px 7px;gap:4px;min-width:46px}
-  .resources .stat-icon{width:12px;height:12px}
-  .resources dt{font-size:.58rem}
+  .plaque-body h1{font-size:.96rem;flex-shrink:0}
+  .period{font-size:.62rem;padding:2px 5px}
+  .quick-resources{width:100%;height:auto;min-height:36px;flex-wrap:nowrap;justify-content:stretch}
+  .resources div{flex:1 1 0;padding:4px 4px;gap:2px;min-width:0;justify-content:center}
+  .resources .res-group-start{margin-left:0}
+  .resources .stat-icon{display:none}
+  .resources dt{font-size:.56rem}
   .resources dd{font-size:.76rem}
-  .hud-btn{height:30px;min-height:30px;padding:0 7px;font-size:.72rem}
-  #encounter-hud{width:min(360px,100%);height:76px;padding:6px 9px}
+  .hud-tools{width:100%;justify-content:flex-end;gap:6px}
+  .hud-btn{height:30px;min-height:30px;padding:0 9px;font-size:.74rem}
+  #encounter-hud{width:100%;height:auto;min-height:74px;padding:6px 9px}
 
   .pip{width:9px;height:5px}
   .speech-bubble{width:min(340px,calc(100% - 24px));height:184px}
   .stage{padding:8px 10px}
-  .deck-main,.deck-main.with-controls{grid-template-columns:minmax(0,1fr) 136px;gap:8px}
+  .deck-main,.deck-main.with-controls{grid-template-columns:minmax(0,1fr) 112px;gap:8px}
 
   .deck-controls{padding-left:8px}
-  .move{height:42px;min-height:42px;padding:5px 8px}
+  .move{height:auto;min-height:42px;padding:6px 8px}
   .move:has(kbd){padding-left:8px}
-  .move strong{font-size:.8rem}
-  .move small{font-size:.66rem}
+  .move strong{font-size:.82rem;white-space:normal;overflow-wrap:anywhere}
+  .move small{font-size:.66rem;white-space:normal;overflow-wrap:anywhere}
   .hotspot{min-height:30px;font-size:.7rem;padding:4px 8px}
 }
 @media(prefers-reduced-motion:reduce){.delta-pop,.feedback,.transition-curtain,.atmosphere,.guide-pulse{animation:none!important;transition:none!important}

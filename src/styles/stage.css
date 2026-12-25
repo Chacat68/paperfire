@@ -18,8 +18,8 @@
   animation:guidePulse 2s ease-in-out infinite;
 }
 @keyframes guidePulse{
-  0%,100%{box-shadow:0 0 0 1px rgba(232,115,91,.55),0 0 12px rgba(224,97,73,.32)}
-  50%{box-shadow:0 0 0 2px rgba(255,152,126,.92),0 0 22px rgba(224,97,73,.62)}
+  0%,100%{opacity:1}
+  50%{opacity:.78}
 }
 .stage-wrap{
   position:relative;
@@ -59,8 +59,8 @@
   animation:mascotBadgePulse 1.8s ease-in-out infinite;
 }
 @keyframes mascotBadgePulse{
-  0%,100%{transform:scale(1);box-shadow:0 0 0 0 rgba(224,72,54,.6)}
-  50%{transform:scale(1.08);box-shadow:0 0 0 5px rgba(224,72,54,0)}
+  0%,100%{transform:scale(1);opacity:1}
+  50%{transform:scale(1.08);opacity:.82}
 }
 .sys-mascot-bubble{
   position:absolute;left:calc(100% - 6px);top:28px;
@@ -92,7 +92,6 @@
     linear-gradient(125deg,rgba(155,89,48,.14),transparent 42%),
     var(--panel);
   box-shadow:0 16px 48px rgba(0,0,0,.68),inset 0 0 0 1px rgba(255,224,180,.08);
-  backdrop-filter:blur(10px);
   padding:12px 14px 10px;
   height:var(--deck-h);
   max-height:var(--deck-h);
@@ -491,3 +490,61 @@
 .curtain-kicker{font-size:.78rem;letter-spacing:.28em;color:var(--accent);padding-left:.28em}
 .curtain-title{font:700 clamp(1.6rem,3.4vw,2.35rem) var(--serif);letter-spacing:.2em;color:#fff1d6;padding-left:.2em}
 .curtain-sub{font-family:var(--serif);font-size:.86rem;color:var(--muted);letter-spacing:.08em}
+
+@media (max-width: 760px) {
+  .stage{
+    padding:9px 10px 8px;
+  }
+  .deck-main,
+  .deck-main.with-controls{
+    grid-template-columns:minmax(0,1fr) 116px;
+    gap:8px;
+  }
+  .deck-controls{
+    padding-left:8px;
+  }
+  .deck-controls .ctrl-btn,
+  .deck-controls .ctrl-btn.main{
+    height:auto;
+    min-height:40px;
+    padding:6px 8px;
+  }
+  .deck-controls .ctrl-btn:has(kbd),
+  .deck-controls .ctrl-btn.main:has(kbd){
+    padding-left:8px;
+  }
+  .deck-controls .ctrl-btn kbd{
+    display:none;
+  }
+  .card-hand{
+    grid-template-columns:minmax(0,1fr);
+    gap:7px;
+  }
+  .order-card{
+    height:auto;
+    min-height:104px;
+    padding:8px 9px;
+  }
+  .oc-title{
+    white-space:normal;
+    overflow-wrap:anywhere;
+    -webkit-line-clamp:2;
+  }
+  .actions{
+    grid-template-columns:minmax(0,1fr);
+    gap:6px;
+  }
+  .move{
+    height:auto;
+    min-height:40px;
+    padding:6px 9px;
+  }
+  .move:has(kbd){
+    padding-left:30px;
+  }
+  .move strong,
+  .move small{
+    white-space:normal;
+    overflow-wrap:anywhere;
+  }
+}

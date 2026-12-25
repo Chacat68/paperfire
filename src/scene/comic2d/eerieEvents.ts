@@ -1,5 +1,8 @@
 import type { GameState } from '../../data/types';
 
+import { drawGlowSprite } from './glowSprites';
+import { makeSeededRand } from './textures';
+
 export type EerieEventKind =
   | 'window_silhouette'
   | 'window_handprint'
@@ -52,11 +55,7 @@ export interface EerieEventController {
 export function createEerieEventController(
   onTrigger?: (kind: EerieEventKind) => void
 ): EerieEventController {
-  let rng = 20261125;
-  const rand = () => {
-    rng = (Math.imul(1664525, rng) + 1013904223) >>> 0;
-    return rng / 4294967296;
-  };
+  const rand = makeSeededRand(20261125);
 
   let activeEvent: ActiveEvent | null = null;
   let nextEventAt = 3.2; // First subtle eerie beat happens early so player notices life in the scene!
@@ -266,20 +265,13 @@ export function createEerieEventController(
 
     // 2. 穿堂阴风：流动的湿冷青雾丝带（替代旧漫画白线条与「呼——」拟声字）
     if (snap.windGust > 0.06) {
-      ctx.save();
       const a = snap.windGust * (night ? 0.22 : 0.14);
+      const rx = viewW * 0.25;
       for (let i = 0; i < 3; i++) {
         const wy = viewH * (0.34 + i * 0.16);
         const wx = viewW * (0.2 + ((i * 0.27 + snap.windGust * 0.35) % 0.65));
-        const g = ctx.createRadialGradient(wx, wy, 10, wx, wy, viewW * 0.24);
-        g.addColorStop(0, `rgba(110, 168, 172, ${a.toFixed(3)})`);
-        g.addColorStop(1, 'rgba(110, 168, 172, 0)');
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.ellipse(wx, wy, viewW * 0.26, 46, -0.08, 0, Math.PI * 2);
-        ctx.fill();
+        drawGlowSprite(ctx, 'soft', '110, 168, 172', wx, wy, rx, 46, a);
       }
-      ctx.restore();
     }
 
     // 3. 门心轻叩朱砂涟漪（静默细思极恐，无浮空文字）

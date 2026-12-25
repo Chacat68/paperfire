@@ -2,16 +2,46 @@ import { DAY_ORDERS } from '../data/orders';
 import { buildDailyQuests } from '../data/systemShop';
 import type { GameState, Phase, RunDifficulty, ScenarioId, SkillId, VisitRecord } from '../data/types';
 import { formatEndlessEdictsSummary, getEndlessWave, isEndlessPeakDay, rollEndlessEdicts } from './endless';
-import { getTokenById, loadMetaArchive, saveMetaArchive, syncMetaFromState, type MetaArchive } from './meta';
-import { snapshotDayStart } from './systemEngine';
+import {
+  getTokenById,
+  loadMetaArchive,
+  sanitizeMetaArchive,
+  saveMetaArchive,
+  syncMetaFromState,
+  type MetaArchive
+} from './meta';
+import {
+  DAY_DURATION_SEC,
+  NIGHT_DURATION_SEC,
+  OUTCOME_LABELS,
+  STRICT_DAY_DURATION_SEC,
+  STRICT_NIGHT_DURATION_SEC,
+  getPhaseDurationSec,
+  hasSkill,
+  hasToken,
+  markCharacterMet,
+  note,
+  recordVisit,
+  snapshotDayStart
+} from './stateHelpers';
+
+export {
+  DAY_DURATION_SEC,
+  NIGHT_DURATION_SEC,
+  OUTCOME_LABELS,
+  STRICT_DAY_DURATION_SEC,
+  STRICT_NIGHT_DURATION_SEC,
+  getPhaseDurationSec,
+  hasSkill,
+  hasToken,
+  markCharacterMet,
+  note,
+  recordVisit
+};
 
 export const STORAGE_KEY = 'paperfire-v4-run';
 export const LEGACY_STORAGE_KEY = 'paperfire-v3-run';
 export const ACTIVE_SLOT_KEY = 'paperfire-v4-active-slot';
-export const DAY_DURATION_SEC = 180; // 白天倒计时 03:00（卯时 06:00 → 酉时 18:00）
-export const NIGHT_DURATION_SEC = 150; // 夜晚倒计时 02:30（酉时 18:30 → 卯时 06:00）
-export const STRICT_DAY_DURATION_SEC = 144; // 加严模式白天倒计时 02:24
-export const STRICT_NIGHT_DURATION_SEC = 120; // 加严模式夜晚倒计时 02:00
 
 export type SaveSlotId = 1 | 2 | 3;
 
@@ -53,64 +83,6 @@ export function setActiveSaveSlot(slot: SaveSlotId): void {
   } catch {
     // ignore storage errors
   }
-}
-
-export function getPhaseDurationSec(
-  phase: Phase,
-  difficulty: RunDifficulty = 'normal',
-  fogClock = false
-): number {
-  const strict = difficulty === 'strict';
-  const base =
-    phase === 'day'
-      ? strict
-        ? STRICT_DAY_DURATION_SEC
-        : DAY_DURATION_SEC
-      : phase === 'board' || phase === 'site'
-        ? strict
-          ? STRICT_NIGHT_DURATION_SEC
-          : NIGHT_DURATION_SEC
-        : 0;
-  if (base <= 0) return 0;
-  return fogClock ? Math.max(60, Math.floor(base * 0.85)) : base;
-}
-
-export const OUTCOME_LABELS: Record<string, string> = {
-  success: '已交付',
-  failed: '履约失败',
-  refused: '未接这笔单',
-  pressed: '压下·留了把柄',
-  fled: '中途离开',
-  rested: '歇铺闭门',
-  quiet: '静夜无事'
-};
-
-export function note(state: GameState, text: string): void {
-  state.message = text;
-  state.log.push(`D${state.day} · ${text}`);
-}
-
-export function markCharacterMet(state: GameState, characterId: string): void {
-  state.metCharacterIds ??= ['liu_tailor', 'helper_xiaoshuan', 'paper_boy'];
-  if (!state.metCharacterIds.includes(characterId)) {
-    state.metCharacterIds.push(characterId);
-  }
-}
-
-export function recordVisit(state: GameState, entry: Omit<VisitRecord, 'id'>): void {
-  state.visitRecords ??= [];
-  state.visitRecords.push({
-    ...entry,
-    id: `v_${state.day}_${state.visitRecords.length + 1}_${entry.orderId}`
-  });
-}
-
-export function hasSkill(state: GameState, skillId: SkillId): boolean {
-  return Boolean(state.learnedSkills?.includes(skillId));
-}
-
-export function hasToken(state: GameState, tokenId: string): boolean {
-  return state.tokens.some((t) => t.id === tokenId);
 }
 
 function hashOrderForDay(orderId: string, day: number): number {
@@ -158,30 +130,29 @@ export function refreshDayOrders(state: GameState): void {
     jitterMap.set(o.id, hashOrderForDay(o.id, state.day) + Math.random() * 44);
   }
 
-  pool.sort((a, b) => {
-    const score = (o: (typeof DAY_ORDERS)[number]): number => {
-      let s = (o.priority ?? 0) * 3;
-      // 刚在昨日出现过：重度冷却，杜绝连日刷同单
-      if (prevNonFixed.includes(o.id)) s -= 260;
-      else {
-        const recIdx = trimmedRecent.indexOf(o.id);
-        if (recIdx !== -1) s -= 65 + recIdx * 10;
-      }
-      // 近期已完成的单子大幅降低优先级，让未体验过的新委托优先随机刷出
-      const lastDoneDay = completedHistory[o.id];
-      if (typeof lastDoneDay === 'number') {
-        const gap = Math.max(0, state.day - lastDoneDay);
-        s -= gap <= 2 ? 140 : gap <= 5 ? 65 : 22;
-      }
-      // 当期新解锁委托小幅加权，但仍保有随机性
-      if (!isEndlessDay && state.day === o.dayMin && state.day > 1) s += 14;
-      // 无尽旬末大煞日优先抬升一笔高酬大单助备战
-      if (isEndlessDay && isEndlessPeakDay(state.day) && o.payBase >= 32) s += 28;
-      s += jitterMap.get(o.id) ?? 0;
-      return s;
-    };
-    return score(b) - score(a);
-  });
+  const scoreMap = new Map<string, number>();
+  for (const o of pool) {
+    let s = (o.priority ?? 0) * 3;
+    // 刚在昨日出现过：重度冷却，杜绝连日刷同单
+    if (prevNonFixed.includes(o.id)) s -= 260;
+    else {
+      const recIdx = trimmedRecent.indexOf(o.id);
+      if (recIdx !== -1) s -= 65 + recIdx * 10;
+    }
+    // 近期已完成的单子大幅降低优先级，让未体验过的新委托优先随机刷出
+    const lastDoneDay = completedHistory[o.id];
+    if (typeof lastDoneDay === 'number') {
+      const gap = Math.max(0, state.day - lastDoneDay);
+      s -= gap <= 2 ? 140 : gap <= 5 ? 65 : 22;
+    }
+    // 当期新解锁委托小幅加权，但仍保有随机性
+    if (!isEndlessDay && state.day === o.dayMin && state.day > 1) s += 14;
+    // 无尽旬末大煞日优先抬升一笔高酬大单助备战
+    if (isEndlessDay && isEndlessPeakDay(state.day) && o.payBase >= 32) s += 28;
+    s += jitterMap.get(o.id) ?? 0;
+    scoreMap.set(o.id, s);
+  }
+  pool.sort((a, b) => (scoreMap.get(b.id) ?? 0) - (scoreMap.get(a.id) ?? 0));
 
   // 每日刷新单数：D1 保持 2 单新手聚焦，D2+ 默认 3 单供玩家自由挑选（传闻日减 1 单）
   const baseCount = state.day === 1 ? (state.ty >= 7 ? 3 : 2) : 3;
@@ -199,8 +170,8 @@ export function refreshDayOrders(state: GameState): void {
     if (!picked.includes(o.id) && !activePendingIds.has(o.id)) picked.push(o.id);
   }
 
-  // 空仓止损单独立于普通刷新数量（设计稿 4.6 节 QA-07）
-  if (state.reliefEligible && !activePendingIds.has('d4_relief_self')) {
+  // 空仓止损单独立于普通刷新数量（设计稿 4.6 节 QA-07，仅限第 4 日未完成时）
+  if (state.day === 4 && state.reliefEligible && !state.reliefDone && !activePendingIds.has('d4_relief_self')) {
     picked.push('d4_relief_self');
   }
 
@@ -612,84 +583,197 @@ function readSavedRaw(slot: SaveSlotId): string | null {
   return null;
 }
 
+const VALID_PHASES = new Set<Phase>(['day', 'board', 'site', 'settle', 'end', 'bad_end']);
+const VALID_VISIT_KINDS = new Set<VisitRecord['kind']>(['living', 'eerie', 'trap']);
+
+function finiteNum(val: unknown, fallback: number, min = -Infinity, max = Infinity): number {
+  if (typeof val !== 'number' || !Number.isFinite(val)) return fallback;
+  return Math.max(min, Math.min(max, val));
+}
+
+function safeStringArray(val: unknown, fallback: string[] = []): string[] {
+  if (!Array.isArray(val)) return [...fallback];
+  return val.filter((v): v is string => typeof v === 'string');
+}
+
+function validateSavedState(candidate: unknown): GameState | null {
+  if (!candidate || typeof candidate !== 'object') return null;
+  const parsed = candidate as GameState;
+  const maxValidDay = 999;
+  if (
+    typeof parsed.day !== 'number' ||
+    !Number.isFinite(parsed.day) ||
+    parsed.day < 1 ||
+    parsed.day > maxValidDay ||
+    !VALID_PHASES.has(parsed.phase) ||
+    typeof parsed.pts !== 'number' ||
+    !Number.isFinite(parsed.pts) ||
+    typeof parsed.ration !== 'number' ||
+    !Number.isFinite(parsed.ration)
+  ) {
+    return null;
+  }
+
+  parsed.day = Math.floor(parsed.day);
+  parsed.maxDay = Math.max(parsed.day, Math.floor(finiteNum(parsed.maxDay, Math.max(15, parsed.day), 1, 999)));
+  parsed.difficulty = parsed.difficulty === 'strict' ? 'strict' : 'normal';
+  parsed.endless = Boolean(parsed.endless);
+  if (parsed.endless) {
+    parsed.endlessWave ??= getEndlessWave(parsed.day);
+    parsed.endlessEdicts ??= rollEndlessEdicts(parsed.endlessWave);
+    parsed.endlessScore = finiteNum(parsed.endlessScore, 0, 0);
+    parsed.maxDay = Math.max(parsed.maxDay, parsed.day, 16);
+  }
+  parsed.m = Math.floor(finiteNum(parsed.m, 0, 0));
+  parsed.s = Math.floor(finiteNum(parsed.s, 0, 0));
+  parsed.h = Math.floor(finiteNum(parsed.h, 0, 0));
+  parsed.ap = Math.floor(finiteNum(parsed.ap, 4, 0));
+  parsed.apMax = Math.floor(finiteNum(parsed.apMax, 4, 1));
+  parsed.ty = Math.floor(finiteNum(parsed.ty, 0, 0));
+  parsed.tn = Math.floor(finiteNum(parsed.tn, 0, 0));
+  parsed.f = Math.floor(finiteNum(parsed.f, 0, 0));
+  parsed.handle = Math.floor(finiteNum(parsed.handle, 0, 0));
+  parsed.pts = Math.floor(finiteNum(parsed.pts, 0, 0));
+  parsed.ration = Math.floor(finiteNum(parsed.ration, 0, 0));
+  parsed.starveStreak = Math.floor(finiteNum(parsed.starveStreak, 0, 0));
+  parsed.threat = Math.floor(finiteNum(parsed.threat, 0, 0));
+  parsed.turns = Math.floor(finiteNum(parsed.turns, 0, 0));
+  parsed.deposit = Math.floor(finiteNum(parsed.deposit, 0, 0));
+  parsed.uneasy = Boolean(parsed.uneasy);
+  parsed.uneasyCleanDays = Math.floor(finiteNum(parsed.uneasyCleanDays, 0, 0));
+  parsed.peakCrashPending = Boolean(parsed.peakCrashPending);
+
+  parsed.log = safeStringArray(parsed.log);
+  parsed.tokens = Array.isArray(parsed.tokens)
+    ? parsed.tokens.filter(
+        (t): t is GameState['tokens'][number] =>
+          Boolean(t && typeof t === 'object' && typeof t.id === 'string' && typeof t.name === 'string')
+      )
+    : [];
+  parsed.upgrades = safeStringArray(parsed.upgrades) as GameState['upgrades'];
+  parsed.todayOrders = safeStringArray(parsed.todayOrders);
+  parsed.completedOrders = safeStringArray(parsed.completedOrders);
+  parsed.informedDays = Array.isArray(parsed.informedDays)
+    ? parsed.informedDays.filter((n): n is number => typeof n === 'number' && Number.isFinite(n))
+    : [];
+  parsed.steps = safeStringArray(parsed.steps);
+  parsed.favorCards = safeStringArray(parsed.favorCards) as GameState['favorCards'];
+  parsed.outcomes =
+    parsed.outcomes && typeof parsed.outcomes === 'object' && !Array.isArray(parsed.outcomes)
+      ? parsed.outcomes
+      : {};
+  parsed.helper =
+    parsed.helper && typeof parsed.helper === 'object'
+      ? {
+          hired: Boolean(parsed.helper.hired),
+          name: typeof parsed.helper.name === 'string' && parsed.helper.name.trim() ? parsed.helper.name.slice(0, 32) : '伙计小栓',
+          nerve: Math.floor(finiteNum(parsed.helper.nerve, 10, 0, 10))
+        }
+      : { hired: false, name: '伙计小栓', nerve: 10 };
+
+  parsed.dailyQuests = Array.isArray(parsed.dailyQuests)
+    ? parsed.dailyQuests
+        .filter((q): q is GameState['dailyQuests'][number] => Boolean(q && typeof q === 'object' && typeof q.id === 'string'))
+        .map((q) => ({
+          id: String(q.id).slice(0, 64),
+          title: typeof q.title === 'string' ? q.title.slice(0, 80) : '',
+          detail: typeof q.detail === 'string' ? q.detail.slice(0, 160) : '',
+          rewardPts: Math.floor(finiteNum(q.rewardPts, 0, 0, 999)),
+          kind: q.kind === 'day_order' || q.kind === 'night_success' || q.kind === 'keep_yin' ? q.kind : 'day_order',
+          done: Boolean(q.done),
+          claimed: Boolean(q.claimed)
+        }))
+    : buildDailyQuests(parsed.day);
+
+  parsed.items ??= { strip: 0, talisman: 0, wardDoll: 0, extraTurnCharm: 0 };
+  parsed.items.strip = Math.floor(finiteNum(parsed.items.strip, 0, 0));
+  parsed.items.talisman = Math.floor(finiteNum(parsed.items.talisman, 0, 0));
+  parsed.items.wardDoll = Math.floor(finiteNum(parsed.items.wardDoll, 0, 0));
+  parsed.items.extraTurnCharm = Math.floor(finiteNum(parsed.items.extraTurnCharm, 0, 0));
+  parsed.selectedNightOrderId ??= null;
+  parsed.dialogueStep = Math.floor(finiteNum(parsed.dialogueStep, 0, 0));
+  parsed.listenedOrderIds = safeStringArray(parsed.listenedOrderIds);
+  parsed.todayNightOrders = safeStringArray(parsed.todayNightOrders);
+  parsed.rejectedNightOrderIds = safeStringArray(parsed.rejectedNightOrderIds);
+  parsed.activeDayOrders = Array.isArray(parsed.activeDayOrders) ? parsed.activeDayOrders : [];
+  parsed.declinedDayOrderIds = safeStringArray(parsed.declinedDayOrderIds);
+  parsed.pendingNightOrders = Array.isArray(parsed.pendingNightOrders) ? parsed.pendingNightOrders : [];
+  parsed.tonightEvent ??= null;
+  parsed.recentDayOrderIds = safeStringArray(parsed.recentDayOrderIds);
+  parsed.completedDayHistory =
+    parsed.completedDayHistory && typeof parsed.completedDayHistory === 'object' ? parsed.completedDayHistory : {};
+  parsed.tutorialDismissed ??= parsed.day > 1;
+  parsed.incenseDealToday ??= false;
+  parsed.incenseRivalGrudge ??= false;
+  parsed.restNextNight ??= false;
+  parsed.settleChoreDone ??= false;
+  parsed.settleChosenId ??= null;
+  parsed.metCharacterIds = safeStringArray(parsed.metCharacterIds, ['liu_tailor', 'helper_xiaoshuan', 'paper_boy']);
+  if (parsed.metCharacterIds.includes('elder_scholar')) {
+    parsed.metCharacterIds = parsed.metCharacterIds.filter((id) => id !== 'elder_scholar');
+    if (!parsed.metCharacterIds.includes('old_scholar')) {
+      parsed.metCharacterIds.push('old_scholar');
+    }
+  }
+  parsed.nightOrderHistory =
+    parsed.nightOrderHistory && typeof parsed.nightOrderHistory === 'object' ? parsed.nightOrderHistory : {};
+  parsed.visitRecords = Array.isArray(parsed.visitRecords)
+    ? parsed.visitRecords
+        .filter((r): r is VisitRecord => Boolean(r && typeof r === 'object' && typeof r.orderId === 'string'))
+        .map((r, idx) => ({
+          id: typeof r.id === 'string' && r.id ? r.id.slice(0, 64) : `v_restored_${idx}`,
+          day: Math.floor(finiteNum(r.day, 1, 1, 999)),
+          period: r.period === 'night' ? 'night' : 'day',
+          characterId: typeof r.characterId === 'string' ? r.characterId.slice(0, 64) : 'liu_tailor',
+          guestName: typeof r.guestName === 'string' ? r.guestName.slice(0, 64) : '',
+          orderId: String(r.orderId).slice(0, 64),
+          orderTitle: typeof r.orderTitle === 'string' ? r.orderTitle.slice(0, 80) : '',
+          kind: VALID_VISIT_KINDS.has(r.kind) ? r.kind : 'living',
+          result: r.result,
+          cashDelta: Math.floor(finiteNum(r.cashDelta, 0)),
+          ptsDelta: Math.floor(finiteNum(r.ptsDelta, 0)),
+          note: typeof r.note === 'string' ? r.note.slice(0, 200) : ''
+        }))
+    : [];
+  parsed.scannedTrapDays = Array.isArray(parsed.scannedTrapDays)
+    ? parsed.scannedTrapDays.filter((n): n is number => typeof n === 'number' && Number.isFinite(n))
+    : [];
+  parsed.forecastDays = Array.isArray(parsed.forecastDays)
+    ? parsed.forecastDays.filter((n): n is number => typeof n === 'number' && Number.isFinite(n))
+    : [];
+  parsed.unlockedIntelIds = safeStringArray(parsed.unlockedIntelIds);
+  parsed.diaryPageIds = safeStringArray(parsed.diaryPageIds);
+  parsed.unlockedTools = safeStringArray(parsed.unlockedTools) as GameState['unlockedTools'];
+  parsed.inspectedNightOrderIds =
+    parsed.inspectedNightOrderIds && typeof parsed.inspectedNightOrderIds === 'object'
+      ? parsed.inspectedNightOrderIds
+      : {};
+  parsed.nightToolUsesToday = Math.floor(finiteNum(parsed.nightToolUsesToday, 0, 0));
+  parsed.claimedCodexMilestones = safeStringArray(parsed.claimedCodexMilestones);
+  parsed.learnedSkills = safeStringArray(parsed.learnedSkills) as SkillId[];
+  parsed.skillUsesTonight = safeStringArray(parsed.skillUsesTonight);
+  parsed.craftOrderCounter = Math.floor(finiteNum(parsed.craftOrderCounter, 0, 0));
+  parsed.streetZone = parsed.streetZone === 'back' ? 'back' : 'front';
+  parsed.streetVisitedToday = safeStringArray(parsed.streetVisitedToday) as GameState['streetVisitedToday'];
+  parsed.bookstoreVisitsTotal = Math.floor(finiteNum(parsed.bookstoreVisitsTotal, 0, 0));
+  const maxSec = getPhaseDurationSec(
+    parsed.phase,
+    parsed.difficulty,
+    Boolean(parsed.endless && parsed.endlessEdicts?.includes('fog_clock'))
+  );
+  if (typeof parsed.phaseRemainingSec !== 'number' || !Number.isFinite(parsed.phaseRemainingSec)) {
+    parsed.phaseRemainingSec = maxSec;
+  } else {
+    parsed.phaseRemainingSec = Math.max(0, Math.min(maxSec, Math.floor(parsed.phaseRemainingSec)));
+  }
+  if ((parsed.dayTab as string) === 'shop') parsed.dayTab = 'orders';
+  return parsed;
+}
+
 function parseSavedState(raw: string | null): GameState | null {
   if (!raw) return null;
   try {
-    const parsed = JSON.parse(raw) as GameState;
-    const phases = new Set(['day', 'board', 'site', 'settle', 'end', 'bad_end']);
-    const maxValidDay = parsed?.endless ? 999 : 15;
-    if (
-      parsed &&
-      typeof parsed.day === 'number' &&
-      parsed.day >= 1 &&
-      parsed.day <= maxValidDay &&
-      phases.has(parsed.phase) &&
-      typeof parsed.pts === 'number' &&
-      typeof parsed.ration === 'number'
-    ) {
-      parsed.difficulty = parsed.difficulty === 'strict' ? 'strict' : 'normal';
-      parsed.endless = Boolean(parsed.endless || parsed.day > 15);
-      if (parsed.endless) {
-        parsed.endlessWave ??= getEndlessWave(parsed.day);
-        parsed.endlessEdicts ??= rollEndlessEdicts(parsed.endlessWave);
-        parsed.endlessScore ??= 0;
-        parsed.maxDay = Math.max(parsed.maxDay ?? 16, parsed.day);
-      }
-      parsed.items ??= { strip: 0, talisman: 0, wardDoll: 0, extraTurnCharm: 0 };
-      parsed.items.extraTurnCharm ??= 0;
-      parsed.selectedNightOrderId ??= null;
-      parsed.dialogueStep ??= 0;
-      parsed.listenedOrderIds ??= [];
-      parsed.todayNightOrders ??= [];
-      parsed.rejectedNightOrderIds ??= [];
-      parsed.activeDayOrders ??= [];
-      parsed.declinedDayOrderIds ??= [];
-      parsed.pendingNightOrders ??= [];
-      parsed.tonightEvent ??= null;
-      parsed.recentDayOrderIds ??= [];
-      parsed.completedDayHistory ??= {};
-      parsed.tutorialDismissed ??= parsed.day > 1;
-      parsed.incenseDealToday ??= false;
-      parsed.incenseRivalGrudge ??= false;
-      parsed.restNextNight ??= false;
-      parsed.settleChoreDone ??= false;
-      parsed.settleChosenId ??= null;
-      parsed.metCharacterIds ??= ['liu_tailor', 'helper_xiaoshuan', 'paper_boy'];
-      if (parsed.metCharacterIds.includes('elder_scholar')) {
-        parsed.metCharacterIds = parsed.metCharacterIds.filter((id) => id !== 'elder_scholar');
-        if (!parsed.metCharacterIds.includes('old_scholar')) {
-          parsed.metCharacterIds.push('old_scholar');
-        }
-      }
-      parsed.nightOrderHistory ??= {};
-      parsed.visitRecords ??= [];
-      parsed.scannedTrapDays ??= [];
-      parsed.forecastDays ??= [];
-      parsed.unlockedIntelIds ??= [];
-      parsed.diaryPageIds ??= [];
-      parsed.unlockedTools ??= [];
-      parsed.inspectedNightOrderIds ??= {};
-      parsed.nightToolUsesToday ??= 0;
-      parsed.claimedCodexMilestones ??= [];
-      parsed.learnedSkills ??= [];
-      parsed.skillUsesTonight ??= [];
-      parsed.craftOrderCounter ??= 0;
-      parsed.streetZone = parsed.streetZone === 'back' ? 'back' : 'front';
-      parsed.streetVisitedToday ??= [];
-      parsed.bookstoreVisitsTotal ??= 0;
-      const maxSec = getPhaseDurationSec(
-        parsed.phase,
-        parsed.difficulty,
-        Boolean(parsed.endless && parsed.endlessEdicts?.includes('fog_clock'))
-      );
-      if (typeof parsed.phaseRemainingSec !== 'number' || !Number.isFinite(parsed.phaseRemainingSec)) {
-        parsed.phaseRemainingSec = maxSec;
-      } else {
-        parsed.phaseRemainingSec = Math.max(0, Math.min(maxSec, Math.floor(parsed.phaseRemainingSec)));
-      }
-      if ((parsed.dayTab as string) === 'shop') parsed.dayTab = 'orders';
-      return parsed;
-    }
+    return validateSavedState(JSON.parse(raw));
   } catch {
     // ignore storage errors
   }
@@ -733,15 +817,36 @@ export function listSaveSlots(): SaveSlotSummary[] {
   });
 }
 
-export function saveRun(state: GameState, slot: SaveSlotId = getActiveSaveSlot()): void {
-  try {
-    // 设计稿 2.5 节存档边界：夜履约现场内禁止检查点存档
-    if (state.phase !== 'site') {
-      localStorage.setItem(getSlotStorageKey(slot), JSON.stringify(state));
+export function saveRun(
+  state: GameState,
+  slot: SaveSlotId = getActiveSaveSlot(),
+  options?: { syncMeta?: boolean }
+): void {
+  const key = getSlotStorageKey(slot);
+  // 设计稿 2.5 节存档边界：夜履约现场内禁止检查点存档
+  if (state.phase !== 'site') {
+    try {
+      localStorage.setItem(key, JSON.stringify(state));
+    } catch {
+      // 存储配额不足时，剔除冗余清晨快照并截断历史日志做降级续存，避免静默丢档
+      try {
+        const trimmed: GameState = {
+          ...state,
+          lastDaySnapshot: null,
+          log: state.log.length > 240 ? state.log.slice(-240) : state.log
+        };
+        localStorage.setItem(key, JSON.stringify(trimmed));
+      } catch {
+        // ignore storage errors
+      }
     }
-    syncMetaFromState(state);
-  } catch {
-    // ignore storage errors
+  }
+  if (options?.syncMeta !== false) {
+    try {
+      syncMetaFromState(state);
+    } catch {
+      // ignore storage errors
+    }
   }
 }
 
@@ -806,27 +911,32 @@ export function importBackupCode(
       : trimmed;
     const parsed = JSON.parse(jsonText) as { run?: GameState; meta?: Partial<MetaArchive> };
     const candidate = parsed?.run ?? (parsed as unknown as GameState);
-    const validated = parseSavedState(JSON.stringify(candidate));
+    const validated = validateSavedState(candidate);
     if (!validated) {
       return { ok: false, error: '存档码内容校验未通过，请确认复制完整。' };
     }
     if (validated.phase === 'site') {
       validated.phase = 'board';
-      validated.phaseRemainingSec = getPhaseDurationSec('board', validated.difficulty);
+      validated.phaseRemainingSec = getPhaseDurationSec(
+        'board',
+        validated.difficulty,
+        Boolean(validated.endless && validated.endlessEdicts?.includes('fog_clock'))
+      );
     }
     if (parsed?.meta && typeof parsed.meta === 'object') {
       const currentMeta = loadMetaArchive();
+      const incomingMeta = sanitizeMetaArchive(parsed.meta);
       const mergedMeta: MetaArchive = {
-        metCharacterIds: [...new Set([...currentMeta.metCharacterIds, ...(parsed.meta.metCharacterIds ?? [])])],
-        unlockedIntelIds: [...new Set([...currentMeta.unlockedIntelIds, ...(parsed.meta.unlockedIntelIds ?? [])])],
-        collectedDiaryIds: [...new Set([...currentMeta.collectedDiaryIds, ...(parsed.meta.collectedDiaryIds ?? [])])],
-        collectedTokenIds: [...new Set([...currentMeta.collectedTokenIds, ...(parsed.meta.collectedTokenIds ?? [])])],
-        endingsUnlocked: [...new Set([...currentMeta.endingsUnlocked, ...(parsed.meta.endingsUnlocked ?? [])])],
-        runsCompleted: Math.max(currentMeta.runsCompleted, Number(parsed.meta.runsCompleted ?? 0) || 0),
-        bestPts: Math.max(currentMeta.bestPts, Number(parsed.meta.bestPts ?? 0) || 0),
-        bestEndlessDay: Math.max(currentMeta.bestEndlessDay, Number(parsed.meta.bestEndlessDay ?? 0) || 0),
-        bestEndlessWaves: Math.max(currentMeta.bestEndlessWaves, Number(parsed.meta.bestEndlessWaves ?? 0) || 0),
-        bestEndlessScore: Math.max(currentMeta.bestEndlessScore, Number(parsed.meta.bestEndlessScore ?? 0) || 0)
+        metCharacterIds: [...new Set([...currentMeta.metCharacterIds, ...incomingMeta.metCharacterIds])],
+        unlockedIntelIds: [...new Set([...currentMeta.unlockedIntelIds, ...incomingMeta.unlockedIntelIds])],
+        collectedDiaryIds: [...new Set([...currentMeta.collectedDiaryIds, ...incomingMeta.collectedDiaryIds])],
+        collectedTokenIds: [...new Set([...currentMeta.collectedTokenIds, ...incomingMeta.collectedTokenIds])],
+        endingsUnlocked: [...new Set([...currentMeta.endingsUnlocked, ...incomingMeta.endingsUnlocked])],
+        runsCompleted: Math.max(currentMeta.runsCompleted, incomingMeta.runsCompleted),
+        bestPts: Math.max(currentMeta.bestPts, incomingMeta.bestPts),
+        bestEndlessDay: Math.max(currentMeta.bestEndlessDay, incomingMeta.bestEndlessDay),
+        bestEndlessWaves: Math.max(currentMeta.bestEndlessWaves, incomingMeta.bestEndlessWaves),
+        bestEndlessScore: Math.max(currentMeta.bestEndlessScore, incomingMeta.bestEndlessScore)
       };
       saveMetaArchive(mergedMeta);
     }

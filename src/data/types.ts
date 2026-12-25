@@ -490,6 +490,8 @@ export interface GameState {
   favorCards: FavorCardId[];
   uneasy: boolean;
   uneasyCleanDays: number;
+  /** 本夜顶格失守前若已身负「不对劲」，次晨触发二次顶格崩盘坏结局 */
+  peakCrashPending?: boolean;
 
   // 当日经营状态
   todayOrders: string[];

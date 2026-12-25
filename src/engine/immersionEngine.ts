@@ -143,8 +143,9 @@ export function buildPeepholeObservation(state: GameState): PeepholeObservation 
     };
   }
 
-  // 正规诡客 / 异闻奇客
-  if (inspected || informed || scanned) {
+  // 正规诡客 / 异闻奇客：仅在动用法器勘验或八卦破绽扫描后才在门缝直接标定为「已验正册来客」，
+  // 单靠白天打听（informed）不免费泄露真假来客身份，避免与诱杀诡出现门缝样式差异。
+  if (inspected || scanned) {
     const clues: string[] = [];
     if ((informed || scanned || inspectedTools.includes('bronze_mirror')) && selected.taboo) {
       clues.push(`已核禁忌：${selected.taboo}`);

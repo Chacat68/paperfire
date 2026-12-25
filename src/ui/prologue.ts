@@ -18,6 +18,7 @@ import {
   easeOutCubic,
   layoutStyledLines
 } from './comicCanvasText';
+import { handleFocusTrapKeydown } from './focusTrap';
 
 type PanelStyle = 'narrator' | 'system' | 'boy';
 
@@ -366,6 +367,7 @@ export function createPrologueController(sfx: SfxEngine): PrologueController {
 
   document.addEventListener('keydown', (event) => {
     if (!open || event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (handleFocusTrapKeydown(overlay, event)) return;
     if (event.key === 'Escape') {
       event.preventDefault();
       sfx.paper();
@@ -373,7 +375,13 @@ export function createPrologueController(sfx: SfxEngine): PrologueController {
     } else if (event.key === 'ArrowLeft') {
       event.preventDefault();
       goPrev();
-    } else if (event.key === ' ' || event.key === 'Enter' || event.key === 'ArrowRight') {
+    } else if (event.key === 'ArrowRight') {
+      event.preventDefault();
+      advance();
+    } else if (event.key === ' ' || event.key === 'Enter') {
+      const targetEl = event.target as HTMLElement | null;
+      const focusedBtn = targetEl?.closest('button');
+      if (focusedBtn && focusedBtn !== nextBtn) return;
       event.preventDefault();
       advance();
     }
@@ -496,10 +504,17 @@ export function createPrologueController(sfx: SfxEngine): PrologueController {
   }
 
   function loop(now: number) {
-    if (!open) return;
+    if (!open || document.hidden) return;
     drawScene(now);
     raf = requestAnimationFrame(loop);
   }
+
+  document.addEventListener('visibilitychange', () => {
+    if (open && !document.hidden && !reducedMotion.matches) {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(loop);
+    }
+  });
 
   return {
     isOpen() {
@@ -509,7 +524,9 @@ export function createPrologueController(sfx: SfxEngine): PrologueController {
       finishCb = onComplete;
       open = true;
       overlay.hidden = false;
-      requestAnimationFrame(() => overlay.classList.add('show'));
+      requestAnimationFrame(() => {
+        if (open) overlay.classList.add('show');
+      });
       applyBeat(0);
       nextBtn.focus({ preventScroll: true });
       if (!reducedMotion.matches) {

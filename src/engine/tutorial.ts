@@ -29,7 +29,7 @@ export function getDayOneGuideTip(state: GameState): DayOneGuideTip | null {
           total,
           badge: '开铺指引 1/5',
           text: '可先点「返回纸扎铺 (G)」接下第 1 笔活人纸扎单赚现钱与功德，或先向柳裁缝打听今夜禁忌。',
-          highlightSelector: '[data-action="intel_liu"], [data-action="return_to_shop"]'
+          highlightSelector: '[data-action="inquire_liu"], [data-action="open_street_shop:tailor"], [data-action="return_to_shop"]'
         };
       }
       if (state.selectedOrderId) {
@@ -66,14 +66,14 @@ export function getDayOneGuideTip(state: GameState): DayOneGuideTip | null {
           total,
           badge: '开铺指引 2/5',
           text: '点击「柳记裁缝铺」向柳裁缝打听今夜禁忌，问清破绽后再回铺面落锁入夜。',
-          highlightSelector: '[data-action="intel_liu"]'
+          highlightSelector: '[data-action="inquire_liu"], [data-action="open_street_shop:tailor"]'
         };
       }
       return {
         step: 2,
         total,
         badge: '开铺指引 2/5',
-        text: '首单已办妥！点击右侧「外出街巷 (G)」或直接点画面里的老木门，找柳裁缝问清今夜禁忌。',
+        text: '首单已办妥！点击画面中央木门「推门外出街巷」（或按 G 键），去柳记裁缝铺问清今夜禁忌。',
         highlightSelector: '[data-action="open_street"]'
       };
     }

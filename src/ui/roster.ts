@@ -13,6 +13,7 @@ import {
   drawRepublicanFrameCorners,
   type ComicPatterns
 } from '../scene/comic2d/textures';
+import { escapeHtml } from './html';
 
 type RosterFilter = 'all' | 'living' | 'eerie' | 'trap';
 
@@ -23,14 +24,6 @@ const CAMP_LABELS: Record<CharacterCamp, string> = {
   trap: '门外诱杀伪装'
 };
 
-function escapeHtml(text: string): string {
-  return text
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;');
-}
-
 export interface RosterController {
   sync(state: GameState, initialCharId?: string): void;
   selectCharacter(state: GameState, charId: string): void;
@@ -38,7 +31,6 @@ export interface RosterController {
 }
 
 export function createRosterController(onFlipSound?: () => void): RosterController {
-  const tabsEl = document.getElementById('roster-tabs') as HTMLElement | null;
   const listEl = document.getElementById('roster-list') as HTMLElement;
   const countEl = document.getElementById('roster-count') as HTMLElement;
   const canvas = document.getElementById('roster-portrait') as HTMLCanvasElement;
@@ -454,12 +446,6 @@ export function createRosterController(onFlipSound?: () => void): RosterControll
     const revealedCount = CHARACTER_LIST.filter((c) => isCharUnlocked(c, sysLv) && isMet(c)).length;
     countEl.textContent = `已开放 ${unlockedCount} / ${CHARACTER_LIST.length} · 已照面 ${revealedCount}`;
 
-    tabsEl?.querySelectorAll<HTMLButtonElement>('button[data-filter]').forEach((btn) => {
-      const active = btn.dataset.filter === currentFilter;
-      btn.classList.toggle('active', active);
-      btn.setAttribute('aria-selected', String(active));
-    });
-
     if (items.length === 0) {
       listEl.innerHTML = `<div class="roster-empty-cards">
         <span class="rec-seal">雾</span>
@@ -480,9 +466,10 @@ export function createRosterController(onFlipSound?: () => void): RosterControll
           const lockClass = !levelUnlocked ? ' is-locked' : !met ? ' is-unmet' : '';
           btn.className = `roster-card ${campClass}${lockClass}${drawerOpen && c.id === selectedId ? ' active' : ''}${revealed && status === 'archive' ? ' from-archive' : ''}`;
           btn.dataset.charId = c.id;
-          const imgHtml = portrait
-            ? `<img class="rc-img" src="${escapeHtml(portrait.src)}" alt="" style="object-position:${portrait.objectPosition ?? '50% 16%'}" loading="lazy" decoding="async">`
-            : `<div class="rc-img rc-img-fallback"></div>`;
+          const imgHtml =
+            revealed && portrait
+              ? `<img class="rc-img" src="${escapeHtml(portrait.src)}" alt="" style="object-position:${portrait.objectPosition ?? '50% 16%'}" loading="lazy" decoding="async">`
+              : `<div class="rc-img rc-img-silhouette" aria-hidden="true"></div>`;
           const sealText = revealed ? c.sealChar : !levelUnlocked ? '封' : '？';
           const nameText = revealed ? c.name : '？？？';
           const badgeHtml = !levelUnlocked
@@ -532,17 +519,6 @@ export function createRosterController(onFlipSound?: () => void): RosterControll
 
   prevBtn?.addEventListener('click', () => stepSelection(-1));
   nextBtn?.addEventListener('click', () => stepSelection(1));
-
-  tabsEl?.addEventListener('click', (event) => {
-    const btn = (event.target as HTMLElement).closest<HTMLButtonElement>('button[data-filter]');
-    if (!btn) return;
-    const next = btn.dataset.filter as RosterFilter;
-    if (next && next !== currentFilter) {
-      currentFilter = next;
-      onFlipSound?.();
-      renderAll();
-    }
-  });
 
   listEl.addEventListener('click', (event) => {
     const btn = (event.target as HTMLElement).closest<HTMLButtonElement>('button[data-char-id]');

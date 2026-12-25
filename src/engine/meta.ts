@@ -146,34 +146,63 @@ function sanitizeEndings(list: unknown): EndingId[] {
   return [...new Set(list.filter((v): v is EndingId => typeof v === 'string' && valid.has(v as EndingId)))];
 }
 
+export function sanitizeMetaArchive(raw: unknown): MetaArchive {
+  if (!raw || typeof raw !== 'object') return createEmptyMetaArchive();
+  const parsed = raw as Partial<MetaArchive>;
+  return {
+    metCharacterIds: sanitizeCharacterIds(parsed.metCharacterIds),
+    unlockedIntelIds: sanitizeStringList(parsed.unlockedIntelIds),
+    collectedDiaryIds: sanitizeStringList(parsed.collectedDiaryIds),
+    collectedTokenIds: sanitizeStringList(parsed.collectedTokenIds),
+    endingsUnlocked: sanitizeEndings(parsed.endingsUnlocked),
+    runsCompleted: typeof parsed.runsCompleted === 'number' && Number.isFinite(parsed.runsCompleted) && parsed.runsCompleted >= 0 ? Math.floor(parsed.runsCompleted) : 0,
+    bestPts: typeof parsed.bestPts === 'number' && Number.isFinite(parsed.bestPts) && parsed.bestPts >= 0 ? Math.floor(parsed.bestPts) : 0,
+    bestEndlessDay:
+      typeof parsed.bestEndlessDay === 'number' && Number.isFinite(parsed.bestEndlessDay) && parsed.bestEndlessDay >= 0
+        ? Math.floor(parsed.bestEndlessDay)
+        : 0,
+    bestEndlessWaves:
+      typeof parsed.bestEndlessWaves === 'number' && Number.isFinite(parsed.bestEndlessWaves) && parsed.bestEndlessWaves >= 0
+        ? Math.floor(parsed.bestEndlessWaves)
+        : 0,
+    bestEndlessScore:
+      typeof parsed.bestEndlessScore === 'number' && Number.isFinite(parsed.bestEndlessScore) && parsed.bestEndlessScore >= 0
+        ? Math.floor(parsed.bestEndlessScore)
+        : 0
+  };
+}
+
+let cachedMetaRaw: string | null = null;
+let cachedMetaValue: MetaArchive | null = null;
+
+function cloneMetaArchive(meta: MetaArchive): MetaArchive {
+  return {
+    ...meta,
+    metCharacterIds: [...meta.metCharacterIds],
+    unlockedIntelIds: [...meta.unlockedIntelIds],
+    collectedDiaryIds: [...meta.collectedDiaryIds],
+    collectedTokenIds: [...meta.collectedTokenIds],
+    endingsUnlocked: [...meta.endingsUnlocked]
+  };
+}
+
 export function loadMetaArchive(): MetaArchive {
   try {
     const raw = localStorage.getItem(META_STORAGE_KEY);
     if (raw) {
-      const parsed = JSON.parse(raw) as Partial<MetaArchive>;
-      if (parsed && typeof parsed === 'object') {
-        return {
-          metCharacterIds: sanitizeCharacterIds(parsed.metCharacterIds),
-          unlockedIntelIds: sanitizeStringList(parsed.unlockedIntelIds),
-          collectedDiaryIds: sanitizeStringList(parsed.collectedDiaryIds),
-          collectedTokenIds: sanitizeStringList(parsed.collectedTokenIds),
-          endingsUnlocked: sanitizeEndings(parsed.endingsUnlocked),
-          runsCompleted: typeof parsed.runsCompleted === 'number' && parsed.runsCompleted >= 0 ? Math.floor(parsed.runsCompleted) : 0,
-          bestPts: typeof parsed.bestPts === 'number' && parsed.bestPts >= 0 ? Math.floor(parsed.bestPts) : 0,
-          bestEndlessDay:
-            typeof parsed.bestEndlessDay === 'number' && parsed.bestEndlessDay >= 0
-              ? Math.floor(parsed.bestEndlessDay)
-              : 0,
-          bestEndlessWaves:
-            typeof parsed.bestEndlessWaves === 'number' && parsed.bestEndlessWaves >= 0
-              ? Math.floor(parsed.bestEndlessWaves)
-              : 0,
-          bestEndlessScore:
-            typeof parsed.bestEndlessScore === 'number' && parsed.bestEndlessScore >= 0
-              ? Math.floor(parsed.bestEndlessScore)
-              : 0
-        };
+      if (raw === cachedMetaRaw && cachedMetaValue) {
+        return cloneMetaArchive(cachedMetaValue);
       }
+      const parsed = JSON.parse(raw) as unknown;
+      if (parsed && typeof parsed === 'object') {
+        const clean = sanitizeMetaArchive(parsed);
+        cachedMetaRaw = raw;
+        cachedMetaValue = clean;
+        return cloneMetaArchive(clean);
+      }
+    } else {
+      cachedMetaRaw = null;
+      cachedMetaValue = null;
     }
   } catch {
     // ignore storage errors
@@ -182,14 +211,18 @@ export function loadMetaArchive(): MetaArchive {
 }
 
 export function saveMetaArchive(meta: MetaArchive): void {
+  const clean = sanitizeMetaArchive(meta);
+  const serialized = JSON.stringify(clean);
+  cachedMetaRaw = serialized;
+  cachedMetaValue = clean;
   try {
-    localStorage.setItem(META_STORAGE_KEY, JSON.stringify(meta));
+    localStorage.setItem(META_STORAGE_KEY, serialized);
   } catch {
     // ignore storage errors
   }
 }
 
-export function getTokenCatalog(): ActiveToken[] {
+const TOKEN_CATALOG: ActiveToken[] = (() => {
   const map = new Map<string, ActiveToken>();
   for (const order of Object.values(NIGHT_ORDERS)) {
     if (order.tokenReward && !map.has(order.tokenReward.id)) {
@@ -197,19 +230,30 @@ export function getTokenCatalog(): ActiveToken[] {
     }
   }
   return [...map.values()];
+})();
+
+const TOKEN_BY_ID: Record<string, ActiveToken> = Object.fromEntries(
+  TOKEN_CATALOG.map((t) => [t.id, t])
+);
+
+export function getTokenCatalog(): ActiveToken[] {
+  return TOKEN_CATALOG.map((t) => ({ ...t }));
 }
 
 export function getTokenById(id: string | null | undefined): ActiveToken | undefined {
   if (!id) return undefined;
-  return getTokenCatalog().find((t) => t.id === id);
+  const hit = TOKEN_BY_ID[id];
+  return hit ? { ...hit } : undefined;
 }
 
 export function getInheritableTokens(meta: MetaArchive = loadMetaArchive()): ActiveToken[] {
   const owned = new Set(meta.collectedTokenIds);
-  return getTokenCatalog().filter((t) => owned.has(t.id));
+  return TOKEN_CATALOG.filter((t) => owned.has(t.id)).map((t) => ({ ...t }));
 }
 
 export function clearMetaArchive(): void {
+  cachedMetaRaw = null;
+  cachedMetaValue = null;
   try {
     localStorage.removeItem(META_STORAGE_KEY);
   } catch {
@@ -271,7 +315,12 @@ export function syncMetaFromState(state: GameState): MetaArchive {
   }
 
   if (state.endless && state.day >= 16) {
-    const completedWaves = Math.max(0, Math.floor((state.day - 15) / 5));
+    const isPeakWonToday =
+      state.day > 15 && (state.day - 15) % 5 === 0 && state.outcomes[state.day] === 'success';
+    const completedWaves = Math.max(
+      0,
+      Math.floor((state.day - 16) / 5) + (isPeakWonToday ? 1 : 0)
+    );
     const score = Math.max(0, Math.floor(state.endlessScore ?? 0));
     if (state.day > meta.bestEndlessDay) {
       meta.bestEndlessDay = state.day;

@@ -3,7 +3,7 @@ import {
   getEndlessDayMeta,
   getEndlessRegularNightOrderId,
   getEndlessViralNightOrderId
-} from '../engine/endless';
+} from './endless';
 import { NIGHT_TRAP_ORDERS, getScheduledTrapOrder } from './nightTraps';
 import { POPULAR_NIGHT_ORDERS, getScheduledViralNightOrder } from './popularNightOrders';
 

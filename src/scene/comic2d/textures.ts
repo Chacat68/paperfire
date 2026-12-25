@@ -3,7 +3,7 @@ export interface ComicPatterns {
   woodcutH: CanvasPattern | null;
 }
 
-function makeSeededRand(seedInit: number) {
+export function makeSeededRand(seedInit: number): () => number {
   let seed = seedInit >>> 0;
   return () => {
     seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
@@ -11,12 +11,13 @@ function makeSeededRand(seedInit: number) {
   };
 }
 
-/**
- * Generates cached offscreen Chinese ink-wash & Republican-era fine-line engraving patterns:
- * - Aged Xuan paper fiber & foxing speckles
- * - Republican-era lianhuanhua horizontal fine woodcut hatching
- */
-export function createComicPatterns(ctx: CanvasRenderingContext2D): ComicPatterns {
+let cachedPaperTile: HTMLCanvasElement | null = null;
+let cachedWcH: HTMLCanvasElement | null = null;
+
+function getSharedTiles(): { paperTile: HTMLCanvasElement; wcH: HTMLCanvasElement } {
+  if (cachedPaperTile && cachedWcH) {
+    return { paperTile: cachedPaperTile, wcH: cachedWcH };
+  }
   const rand = makeSeededRand(7331);
 
   // 1. 宣纸纤维、泛黄虫蛀斑与水墨飞点 (256x256 tileable)
@@ -64,6 +65,18 @@ export function createComicPatterns(ctx: CanvasRenderingContext2D): ComicPattern
   wch.lineTo(32, 6);
   wch.stroke();
 
+  cachedPaperTile = paperTile;
+  cachedWcH = wcH;
+  return { paperTile, wcH };
+}
+
+/**
+ * Generates cached offscreen Chinese ink-wash & Republican-era fine-line engraving patterns:
+ * - Aged Xuan paper fiber & foxing speckles
+ * - Republican-era lianhuanhua horizontal fine woodcut hatching
+ */
+export function createComicPatterns(ctx: CanvasRenderingContext2D): ComicPatterns {
+  const { paperTile, wcH } = getSharedTiles();
   return {
     paperTile,
     woodcutH: ctx.createPattern(wcH, 'repeat')

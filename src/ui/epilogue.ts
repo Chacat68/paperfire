@@ -17,6 +17,7 @@ import {
   dryBrushLine
 } from '../scene/comic2d/textures';
 import type { SfxEngine } from './audio';
+import { handleFocusTrapKeydown } from './focusTrap';
 import {
   COMIC_CANVAS_H as CANVAS_H,
   COMIC_CANVAS_W as CANVAS_W,
@@ -888,6 +889,7 @@ export function createEpilogueController(sfx: SfxEngine): EpilogueController {
 
   document.addEventListener('keydown', (event) => {
     if (!open || event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (handleFocusTrapKeydown(overlay, event)) return;
     if (event.key === 'Escape') {
       event.preventDefault();
       sfx.paper();
@@ -895,7 +897,13 @@ export function createEpilogueController(sfx: SfxEngine): EpilogueController {
     } else if (event.key === 'ArrowLeft') {
       event.preventDefault();
       goPrev();
-    } else if (event.key === ' ' || event.key === 'Enter' || event.key === 'ArrowRight') {
+    } else if (event.key === 'ArrowRight') {
+      event.preventDefault();
+      advance();
+    } else if (event.key === ' ' || event.key === 'Enter') {
+      const targetEl = event.target as HTMLElement | null;
+      const focusedBtn = targetEl?.closest('button');
+      if (focusedBtn && focusedBtn !== nextBtn) return;
       event.preventDefault();
       advance();
     }
@@ -989,10 +997,17 @@ export function createEpilogueController(sfx: SfxEngine): EpilogueController {
   }
 
   function loop(now: number) {
-    if (!open) return;
+    if (!open || document.hidden) return;
     drawScene(now);
     raf = requestAnimationFrame(loop);
   }
+
+  document.addEventListener('visibilitychange', () => {
+    if (open && !document.hidden && !reducedMotion.matches) {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(loop);
+    }
+  });
 
   function exportSummaryCard(state: GameState): boolean {
     try {
@@ -1163,11 +1178,15 @@ export function createEpilogueController(sfx: SfxEngine): EpilogueController {
         ? `终审之后再守长夜，于重重冥墟律令与大煞潮汐中安稳熬过第 ${wave} 旬（第 ${state.day} 日），功绩累计 ${score} 分。今朝功成挂印、体面合账，永安双灯百年常明。`
         : endingId === 'true_ending'
           ? '五页残笺焚断百年死契，活人信任与亡魂善缘共护灯火。自此永安纸扎铺门楣双红灯温润长明，掌柜以活人之身立于阴阳缝口。'
-          : endingId === 'steady_foot'
-            ? '十五日账目无亏，然旧契真相未尽。系统承认度满格之际，新掌柜化为老铺新镇魂，静候下一个雨夜推门人。'
-            : endingId === 'barely_open'
-              ? '宁焚旧账不作笼中纸偶，一盏红灯半捆净纸破雾而出，从此诡异长街多了一位自定规矩的游方纸扎匠。'
-              : '五更前双灯转青，阴气漫过阳火，永安纸扎铺暂别活人烟火，沉入冥墟鬼市待后人重燃。';
+          : endingId === 'street_patron'
+            ? '十五日人间烟火聚成不灭护城灯，街坊情义与伙计相守替老铺撑起一片阳间暖土，纵使雾深街冷，灯火始终为活人留门。'
+            : endingId === 'folklore_warden'
+              ? '百诡信物入册、诸般伪装尽破，你以铁律与胆识立下永安长街的新规矩，成了阴阳两界皆须礼让三分的执灯掌柜。'
+              : endingId === 'steady_foot'
+                ? '十五日账目无亏，然旧契真相未尽。系统承认度满格之际，新掌柜化为老铺新镇魂，静候下一个雨夜推门人。'
+                : endingId === 'barely_open'
+                  ? '宁焚旧账不作笼中纸偶，一盏红灯半捆净纸破雾而出，从此诡异长街多了一位自定规矩的游方纸扎匠。'
+                  : '五更前双灯转青，阴气漫过阳火，永安纸扎铺暂别活人烟火，沉入冥墟鬼市待后人重燃。';
       c.fillStyle = '#1d1714';
       c.font = '18px "Songti SC","Noto Serif SC",serif';
       drawWrappedText(c, verdict, 76, quoteY + 70, W - 152, 30, 4);
@@ -1213,7 +1232,9 @@ export function createEpilogueController(sfx: SfxEngine): EpilogueController {
       finishCb = onComplete ?? null;
       open = true;
       overlay.hidden = false;
-      requestAnimationFrame(() => overlay.classList.add('show'));
+      requestAnimationFrame(() => {
+        if (open) overlay.classList.add('show');
+      });
       if (exportBtn) {
         exportBtn.textContent = '保存结业总账纪念图 (PNG)';
       }

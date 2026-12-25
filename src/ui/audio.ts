@@ -82,6 +82,9 @@ export function createSfx(): SfxEngine {
   let currentAmbientLabel = AMBIENT_MODE_LABELS.off;
   let pendingCue: { fn: () => void; at: number } | null = null;
   let unlockBound = false;
+  let unbindUnlock: (() => void) | null = null;
+  let suspendTimer: number | null = null;
+  let sharedNoiseBuf: AudioBuffer | null = null;
 
   function readSavedNum(key: string, fallback: number): number {
     try {
@@ -221,11 +224,58 @@ export function createSfx(): SfxEngine {
     scheduler.configure(desiredAmbient, desiredRainy, true);
   }
 
+  function cancelScheduledSuspend() {
+    if (suspendTimer !== null && typeof window !== 'undefined') {
+      window.clearTimeout(suspendTimer);
+      suspendTimer = null;
+    }
+  }
+
+  function scheduleSuspend(ac: AudioContext) {
+    if (typeof window === 'undefined' || ac.state !== 'running') return;
+    cancelScheduledSuspend();
+    suspendTimer = window.setTimeout(() => {
+      suspendTimer = null;
+      const shouldSuspend =
+        !enabled ||
+        volume <= 0.001 ||
+        (desiredAmbient === 'off' && typeof document !== 'undefined' && document.hidden);
+      if (shouldSuspend && ctx === ac && ac.state === 'running') {
+        ac.suspend().catch(() => {});
+      }
+    }, 180);
+  }
+
+  function clearGestureUnlock() {
+    if (unbindUnlock) {
+      unbindUnlock();
+      unbindUnlock = null;
+    }
+    unlockBound = false;
+  }
+
+  function getSharedNoiseBuffer(ac: AudioContext): AudioBuffer {
+    if (sharedNoiseBuf && sharedNoiseBuf.sampleRate === ac.sampleRate) {
+      return sharedNoiseBuf;
+    }
+    const len = Math.max(1, Math.floor(ac.sampleRate * 2));
+    const buf = ac.createBuffer(1, len, ac.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+    sharedNoiseBuf = buf;
+    return buf;
+  }
+
   function bindGestureUnlock() {
-    if (unlockBound || typeof window === 'undefined') return;
+    if (unlockBound || typeof window === 'undefined' || !enabled) return;
     unlockBound = true;
     const onGesture = () => {
-      if (!enabled) return;
+      if (!enabled) {
+        clearGestureUnlock();
+        return;
+      }
       const ac = ensure();
       if (!ac) return;
       const flush = () => {
@@ -236,9 +286,7 @@ export function createSfx(): SfxEngine {
         if (queued && Date.now() - queued.at < 8000) {
           queued.fn();
         }
-        window.removeEventListener('pointerdown', onGesture);
-        window.removeEventListener('keydown', onGesture);
-        unlockBound = false;
+        clearGestureUnlock();
       };
       if (ac.state === 'suspended') {
         ac.resume().then(flush).catch(() => {});
@@ -247,7 +295,15 @@ export function createSfx(): SfxEngine {
       }
     };
     window.addEventListener('pointerdown', onGesture, { passive: true });
+    window.addEventListener('touchend', onGesture, { passive: true });
+    window.addEventListener('click', onGesture, { passive: true });
     window.addEventListener('keydown', onGesture, { passive: true });
+    unbindUnlock = () => {
+      window.removeEventListener('pointerdown', onGesture);
+      window.removeEventListener('touchend', onGesture);
+      window.removeEventListener('click', onGesture);
+      window.removeEventListener('keydown', onGesture);
+    };
   }
 
   function ensure(): AudioContext | null {
@@ -257,6 +313,7 @@ export function createSfx(): SfxEngine {
       window.AudioContext ||
       (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!AC) return null;
+    cancelScheduledSuspend();
     if (!ctx) {
       ctx = new AC();
       masterGain = ctx.createGain();
@@ -293,9 +350,16 @@ export function createSfx(): SfxEngine {
     }
     if (ctx.state === 'suspended') {
       bindGestureUnlock();
-      ctx.resume().then(() => {
-        if (ctx) applyAmbient(ctx);
-      }).catch(() => {});
+      const targetCtx = ctx;
+      targetCtx
+        .resume()
+        .then(() => {
+          if (ctx === targetCtx && targetCtx.state === 'running') {
+            syncBusGains(targetCtx);
+            applyAmbient(targetCtx);
+          }
+        })
+        .catch(() => {});
     }
     return ctx;
   }
@@ -318,23 +382,30 @@ export function createSfx(): SfxEngine {
 
   function noise(ac: AudioContext, dur: number, freq: number, q: number, gainVal: number, delay = 0) {
     if (!sfxBus || sfxVolume <= 0.001) return;
-    const len = Math.max(1, Math.floor(ac.sampleRate * dur));
-    const buf = ac.createBuffer(1, len, ac.sampleRate);
-    const data = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 1.4);
+    const safeDur = Math.max(0.02, dur);
+    const buf = getSharedNoiseBuffer(ac);
     const src = ac.createBufferSource();
     src.buffer = buf;
+    const maxOffset = Math.max(0, buf.duration - safeDur - 0.02);
+    const offset = maxOffset > 0 ? Math.random() * maxOffset : 0;
     const filter = ac.createBiquadFilter();
     filter.type = 'bandpass';
     filter.frequency.value = freq;
     filter.Q.value = q;
     const g = ac.createGain();
     const t0 = ac.currentTime + delay;
+    const attack = Math.min(0.015, safeDur * 0.35);
+    const peakGain = Math.max(0.0002, gainVal);
     g.gain.setValueAtTime(0.0001, t0);
-    g.gain.exponentialRampToValueAtTime(gainVal, t0 + 0.015);
-    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    g.gain.exponentialRampToValueAtTime(peakGain, t0 + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + safeDur);
     src.connect(filter).connect(g).connect(sfxBus);
-    src.start(t0);
+    src.onended = () => {
+      src.disconnect();
+      filter.disconnect();
+      g.disconnect();
+    };
+    src.start(t0, offset, safeDur + 0.01);
   }
 
   function tone(
@@ -347,18 +418,25 @@ export function createSfx(): SfxEngine {
     delay = 0
   ) {
     if (!sfxBus || sfxVolume <= 0.001) return;
+    const safeDur = Math.max(0.02, dur);
     const osc = ac.createOscillator();
     osc.type = type;
     const t0 = ac.currentTime + delay;
     osc.frequency.setValueAtTime(f1, t0);
-    if (f2 !== f1) osc.frequency.exponentialRampToValueAtTime(f2, t0 + dur);
+    if (f2 !== f1) osc.frequency.exponentialRampToValueAtTime(f2, t0 + safeDur);
     const g = ac.createGain();
+    const attack = Math.min(0.014, safeDur * 0.35);
+    const peakGain = Math.max(0.0002, gainVal);
     g.gain.setValueAtTime(0.0001, t0);
-    g.gain.exponentialRampToValueAtTime(gainVal, t0 + 0.014);
-    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    g.gain.exponentialRampToValueAtTime(peakGain, t0 + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + safeDur);
     osc.connect(g).connect(sfxBus);
+    osc.onended = () => {
+      osc.disconnect();
+      g.disconnect();
+    };
     osc.start(t0);
-    osc.stop(t0 + dur + 0.02);
+    osc.stop(t0 + safeDur + 0.02);
   }
 
   return {
@@ -387,17 +465,22 @@ export function createSfx(): SfxEngine {
       } catch {
         // ignore
       }
-      if (ctx) {
-        syncBusGains(ctx);
-        applyAmbient(ctx);
-      } else if (!enabled) {
+      if (!enabled) {
+        clearGestureUnlock();
         scheduler.stop();
+        if (ctx) {
+          syncBusGains(ctx);
+          applyAmbient(ctx);
+          scheduleSuspend(ctx);
+        }
+        return enabled;
       }
-      if (enabled) {
-        const ac = ensure();
-        if (ac) applyAmbient(ac);
-        this.paper();
+      const ac = ensure();
+      if (ac) {
+        syncBusGains(ac);
+        applyAmbient(ac);
       }
+      this.paper();
       return enabled;
     },
     setVolume(value: number) {
@@ -415,9 +498,19 @@ export function createSfx(): SfxEngine {
           // ignore
         }
       }
-      if (ctx) {
-        syncBusGains(ctx);
-        applyAmbient(ctx);
+      if (volume <= 0.001) {
+        scheduler.stop();
+        if (ctx) {
+          syncBusGains(ctx);
+          applyAmbient(ctx);
+          scheduleSuspend(ctx);
+        }
+        return volume;
+      }
+      const ac = ensure();
+      if (ac) {
+        syncBusGains(ac);
+        applyAmbient(ac);
       }
       return volume;
     },
@@ -440,7 +533,13 @@ export function createSfx(): SfxEngine {
       } catch {
         // ignore
       }
-      if (ctx) {
+      if (ambientVolume > 0.001 && enabled && volume > 0.001) {
+        const ac = ensure();
+        if (ac) {
+          syncBusGains(ac);
+          applyAmbient(ac);
+        }
+      } else if (ctx) {
         syncBusGains(ctx);
         applyAmbient(ctx);
       }
@@ -451,13 +550,44 @@ export function createSfx(): SfxEngine {
       desiredRainy = Boolean(opts?.rainy);
       currentAmbientLabel = opts?.label ?? AMBIENT_MODE_LABELS[mode];
       if (!enabled || volume <= 0.001 || ambientVolume <= 0.001) {
-        if (ctx) applyAmbient(ctx);
-        else scheduler.stop();
+        if (ctx) {
+          applyAmbient(ctx);
+          if (!enabled || volume <= 0.001) scheduleSuspend(ctx);
+        } else {
+          scheduler.stop();
+        }
         return;
       }
-      if (ctx && ctx.state === 'running') {
-        applyAmbient(ctx);
-      } else if (mode !== 'off') {
+      if (mode === 'off') {
+        if (ctx) {
+          applyAmbient(ctx);
+          if (typeof document !== 'undefined' && document.hidden) {
+            scheduleSuspend(ctx);
+          }
+        } else {
+          scheduler.stop();
+        }
+        return;
+      }
+      cancelScheduledSuspend();
+      if (ctx) {
+        if (ctx.state === 'suspended') {
+          const targetCtx = ctx;
+          targetCtx
+            .resume()
+            .then(() => {
+              if (ctx === targetCtx && targetCtx.state === 'running') {
+                syncBusGains(targetCtx);
+                applyAmbient(targetCtx);
+              }
+            })
+            .catch(() => {
+              bindGestureUnlock();
+            });
+        } else if (ctx.state === 'running') {
+          applyAmbient(ctx);
+        }
+      } else {
         bindGestureUnlock();
       }
     },
@@ -499,6 +629,11 @@ export function createSfx(): SfxEngine {
         g.gain.exponentialRampToValueAtTime(0.078, t0 + 0.3);
         g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
         src.connect(hp).connect(g).connect(sfxBus);
+        src.onended = () => {
+          src.disconnect();
+          hp.disconnect();
+          g.disconnect();
+        };
         src.start(t0);
         // 撕离后纸张轻飘落纸声
         noise(ac, 0.16, 1080, 0.9, 0.036, 0.3);

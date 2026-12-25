@@ -5,6 +5,7 @@ import {
   listSaveSlots,
   loadMetaArchive
 } from '../engine';
+import { handleFocusTrapKeydown } from './focusTrap';
 
 export interface TitleScreenCallbacks {
   onContinue: () => void;
@@ -111,11 +112,17 @@ export function createTitleScreenController(
 
   function open(state: GameState) {
     if (!root) return;
+    const bgImg = document.getElementById('ts-backdrop-img') as HTMLImageElement | null;
+    if (bgImg && !bgImg.getAttribute('src') && bgImg.dataset.src) {
+      bgImg.setAttribute('src', bgImg.dataset.src);
+    }
     visible = true;
     refresh(state);
     root.hidden = false;
     document.body.classList.add('title-active');
-    requestAnimationFrame(() => root.classList.add('show'));
+    requestAnimationFrame(() => {
+      if (visible) root.classList.add('show');
+    });
     const focusTarget = continueBtn && !continueBtn.hidden ? continueBtn : newGameBtn;
     focusTarget?.focus({ preventScroll: true });
   }
@@ -153,7 +160,10 @@ export function createTitleScreenController(
     if (!visible || event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
     const anyDialog = document.querySelector<HTMLDialogElement>('dialog[open]');
     if (anyDialog) return;
+    if (handleFocusTrapKeydown(root, event)) return;
     if (event.key === 'Enter') {
+      const targetEl = event.target as HTMLElement | null;
+      if (targetEl?.closest('button, a, input, textarea, select')) return;
       event.preventDefault();
       const target = continueBtn && !continueBtn.hidden ? continueBtn : newGameBtn;
       target?.click();

@@ -456,7 +456,7 @@ export const FAVOR_CARDS: Record<FavorCardId, FavorCardDef> = {
 };
 
 export function buildDailyQuests(day: number): DailyQuest[] {
-  const isPeak = day === 6 || day === 10 || day === 13;
+  const isPeak = day === 6 || day === 10 || day === 13 || (day > 15 && (day - 15) % 5 === 0);
   return [
     {
       id: `q_day_${day}`,

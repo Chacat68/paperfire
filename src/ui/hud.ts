@@ -9,6 +9,7 @@ import {
   isNightPhase
 } from '../engine';
 import type { SfxEngine } from './audio';
+import { escapeHtml } from './html';
 
 const STAT_ICONS: Record<string, string> = {
   ap: '<svg class="stat-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/><path d="M8 5v3.2l2.2 1.3"/></svg>',
@@ -34,6 +35,7 @@ export interface ClockView {
 
 export interface HudController {
   render(state: GameState, screen: StageView): void;
+  renderLedgerResources(state: GameState): void;
   renderClock(clock: ClockView): void;
   resetDeltas(): void;
   syncAudioUI(sfx: SfxEngine): void;
@@ -46,6 +48,8 @@ export function createHudController(): HudController {
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   let prevStats: StatSnapshot | null = null;
   let lastQuickSignature = '';
+  let lastClockKey = '';
+  let lastLedgerResourcesHtml = '';
   let curtainTimer = 0;
   let displayedPts: number | null = null;
   let ptsRollRaf = 0;
@@ -72,7 +76,7 @@ export function createHudController(): HudController {
     if (ledgerVal) {
       ledgerVal.textContent = String(rounded);
     }
-    const sysVal = document.querySelector<HTMLElement>('#system-shop-status .sys-asset.primary strong');
+    const sysVal = document.getElementById('system-merit-val');
     if (sysVal) {
       sysVal.textContent = String(rounded);
       sysVal.classList.toggle('pts-rolling', rolling);
@@ -122,7 +126,7 @@ export function createHudController(): HudController {
     const systemDialog = document.getElementById('system-shop') as HTMLDialogElement | null;
     const targetEl =
       systemDialog?.open
-        ? document.querySelector<HTMLElement>('#system-shop-status .sys-asset.primary')
+        ? document.getElementById('system-merit-card')
         : byId('quick-resources').querySelector<HTMLElement>('[data-stat="pts"]');
     if (!targetEl) return;
 
@@ -215,6 +219,8 @@ export function createHudController(): HudController {
     curtainTimer = window.setTimeout(() => curtain.classList.remove('show'), 1050);
   }
 
+  const slotFlashTimers = new WeakMap<HTMLElement, number>();
+
   function spawnDeltas(current: StatSnapshot) {
     if (!prevStats) {
       prevStats = current;
@@ -222,6 +228,9 @@ export function createHudController(): HudController {
       return;
     }
     const keys: Array<keyof StatSnapshot> = ['ap', 'f', 'm', 's', 'h', 'pts', 'ration'];
+    const quickEl = byId('quick-resources');
+    const pending: Array<{ slot: HTMLElement; diff: number; cls: 'good' | 'bad' | 'neutral' }> = [];
+
     for (const key of keys) {
       const diff = current[key] - prevStats[key];
       if (!diff) continue;
@@ -233,19 +242,38 @@ export function createHudController(): HudController {
           continue;
         }
       }
-      const slot = byId('quick-resources').querySelector<HTMLElement>(`[data-stat="${key}"]`);
+      const slot = quickEl.querySelector<HTMLElement>(`[data-stat="${key}"]`);
       if (!slot) continue;
       const good = key === 'h' ? diff < 0 : diff > 0;
-      const cls = key === 'ap' && diff < 0 ? 'neutral' : good ? 'good' : 'bad';
-      slot.classList.remove('stat-flash-up', 'stat-flash-down');
-      void slot.offsetWidth;
-      slot.classList.add(cls === 'bad' ? 'stat-flash-down' : 'stat-flash-up');
-      window.setTimeout(() => slot.classList.remove('stat-flash-up', 'stat-flash-down'), 520);
-      const pop = document.createElement('span');
-      pop.className = `delta-pop ${cls}`;
-      pop.textContent = diff > 0 ? `+${diff}` : String(diff);
-      slot.append(pop);
-      window.setTimeout(() => pop.remove(), 1550);
+      const cls: 'good' | 'bad' | 'neutral' = key === 'ap' && diff < 0 ? 'neutral' : good ? 'good' : 'bad';
+      pending.push({ slot, diff, cls });
+    }
+
+    if (pending.length > 0) {
+      // Phase 1 (Write): clear old flash classes across all modified slots before forcing a single reflow
+      for (const { slot } of pending) {
+        slot.classList.remove('stat-flash-up', 'stat-flash-down');
+      }
+      // Single layout flush for the entire batch instead of N per-slot forced reflows
+      void quickEl.offsetWidth;
+      // Phase 2 (Write): re-apply animations & delta pops
+      for (const { slot, diff, cls } of pending) {
+        slot.classList.add(cls === 'bad' ? 'stat-flash-down' : 'stat-flash-up');
+        const prevTimer = slotFlashTimers.get(slot);
+        if (prevTimer) window.clearTimeout(prevTimer);
+        slotFlashTimers.set(
+          slot,
+          window.setTimeout(() => {
+            slot.classList.remove('stat-flash-up', 'stat-flash-down');
+            slotFlashTimers.delete(slot);
+          }, 520)
+        );
+        const pop = document.createElement('span');
+        pop.className = `delta-pop ${cls}`;
+        pop.textContent = diff > 0 ? `+${diff}` : String(diff);
+        slot.append(pop);
+        window.setTimeout(() => pop.remove(), 1550);
+      }
     }
     prevStats = current;
   }
@@ -283,7 +311,7 @@ export function createHudController(): HudController {
           : '';
     hud.innerHTML = `<div class="encounter-row">${meter('局面', state.threat, 5, 'threat')}${meter('剩余回合', state.turns, maxTurns, 'turns')}${turnAlert}</div>
       <div class="encounter-taboo">
-        ${screen.notice ? `<span class="taboo-tag"><b>忌</b>${screen.notice}</span>` : ''}
+        ${screen.notice ? `<span class="taboo-tag"><b>忌</b>${escapeHtml(screen.notice)}</span>` : ''}
         ${stepsHtml ? `<ol class="encounter-steps" aria-label="履约步骤">${stepsHtml}</ol>` : ''}
       </div>`;
   }
@@ -332,14 +360,53 @@ export function createHudController(): HudController {
     showTransition,
     hideTransition,
     renderClock(clock: ClockView) {
+      const label = clock.paused ? `${clock.countdownLabel} · ${clock.pauseTag ?? '暂停'}` : clock.countdownLabel;
+      const pct = Math.max(0, Math.min(100, clock.progressPct));
+      const key = `${clock.periodText}|${label}|${clock.countdownText}|${pct.toFixed(1)}|${clock.urgent ? 1 : 0}`;
+      if (key === lastClockKey) return;
+      lastClockKey = key;
       byId('period').textContent = clock.periodText;
-      byId('countdown-label').textContent = clock.paused
-        ? `${clock.countdownLabel} · ${clock.pauseTag ?? '暂停'}`
-        : clock.countdownLabel;
+      byId('countdown-label').textContent = label;
       byId('countdown-value').textContent = clock.countdownText;
-      byId('countdown-fill').style.width = `${Math.max(0, Math.min(100, clock.progressPct))}%`;
+      byId('countdown-fill').style.width = `${pct}%`;
       byId('clock-countdown').classList.toggle('urgent', clock.urgent);
       document.getElementById('clock-countdown-track')?.classList.toggle('urgent', clock.urgent);
+    },
+    renderLedgerResources(state: GameState) {
+      const nighttime = isNightPhase(state.phase);
+      const shownPts = ptsRollRaf && displayedPts !== null ? Math.round(displayedPts) : state.pts;
+      const tally: Array<[string, string, string | number]> = [
+        [nighttime ? 'f' : 'ap', nighttime ? '人情' : '工时', nighttime ? state.f : `${state.ap}/${state.apMax}`],
+        ['pts', '功德', shownPts],
+        ['ration', '口粮', state.ration],
+        ['m', '现金', state.m],
+        ['s', '纸料', state.s],
+        ['h', '阴气', state.h],
+        ['ty', '镇民信任', state.ty],
+        ['tn', '夜口碑', state.tn]
+      ];
+      if (state.helper.hired) {
+        tally.push(['nerve', '小栓胆量', `${state.helper.nerve}/10`]);
+      }
+      const html = tally
+        .map(([key, name, value]) => {
+          const isGroupStart = key === 'ration' || key === 'h';
+          const group = key === 'ap' || key === 'f' || key === 'pts' ? 'core' : key === 'h' || key === 'tn' ? 'aura' : 'shop';
+          const classes = [
+            `res-group-${group}`,
+            isGroupStart ? 'res-group-start' : '',
+            key === 'ap' || key === 'f' || key === 'pts' ? 'primary' : '',
+            (key === 'h' && state.h >= 10) || (key === 'ration' && state.ration === 0) ? 'stat-yin-high' : ''
+          ]
+            .filter(Boolean)
+            .join(' ');
+          return `<div data-stat="${escapeHtml(key)}" class="${classes}" title="${escapeHtml(name)}"><span class="stat-text"><dt>${escapeHtml(name)}</dt><dd>${escapeHtml(value)}</dd></span></div>`;
+        })
+        .join('');
+      if (html !== lastLedgerResourcesHtml) {
+        lastLedgerResourcesHtml = html;
+        byId('resources').innerHTML = html;
+      }
     },
     render(state: GameState, screen: StageView) {
       const nighttime = isNightPhase(state.phase);
@@ -389,7 +456,7 @@ export function createHudController(): HudController {
         const firstChar = cleanedYi.slice(0, 1);
         if (firstChar === '宜' || firstChar === '忌') {
           const rest = cleanedYi.slice(1).trim();
-          yiEl.innerHTML = `<b class="${firstChar === '忌' ? 'ji' : 'yi'}">${firstChar}</b><span>${rest}</span>`;
+          yiEl.innerHTML = `<b class="${firstChar === '忌' ? 'ji' : 'yi'}">${escapeHtml(firstChar)}</b><span>${escapeHtml(rest)}</span>`;
         } else {
           yiEl.textContent = cleanedYi;
         }
@@ -466,10 +533,17 @@ export function createHudController(): HudController {
         ]
           .filter(Boolean)
           .join(' ');
-        return `<div data-stat="${key}" class="${classes}" title="${metaInfo.tip}">${withIcon ? (STAT_ICONS[key] ?? '') : ''}<span class="stat-text"><dt>${name}</dt><dd>${value}</dd></span></div>`;
+        return `<div data-stat="${escapeHtml(key)}" class="${classes}" title="${escapeHtml(metaInfo.tip)}">${withIcon ? (STAT_ICONS[key] ?? '') : ''}<span class="stat-text"><dt>${escapeHtml(name)}</dt><dd>${escapeHtml(value)}</dd></span></div>`;
       };
 
-      byId('resources').innerHTML = tally.map((_, i) => renderStat(i, false)).join('');
+      const ledgerDlg = document.getElementById('ledger') as HTMLDialogElement | null;
+      if (ledgerDlg?.open) {
+        const resHtml = tally.map((_, i) => renderStat(i, false)).join('');
+        if (resHtml !== lastLedgerResourcesHtml) {
+          lastLedgerResourcesHtml = resHtml;
+          byId('resources').innerHTML = resHtml;
+        }
+      }
 
       // 顶栏 6 大核心资源（工时/人情、功德 ｜ 口粮、现金、纸料 ｜ 阴气），就地更新避免打断飘字动画
       const quickIndices = [0, 1, 2, 3, 4, 5];

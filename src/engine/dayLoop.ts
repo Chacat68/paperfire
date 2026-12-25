@@ -81,6 +81,36 @@ export function costReason(state: GameState, ap: number, material = 0, cash = 0)
   return '';
 }
 
+/** Single source of truth for a daytime order's effective base cash pay (including audit & weather). */
+function computeDayOrderBasePay(state: GameState, order: DayOrderDef): { basePay: number; weatherCashNote: string } {
+  let pay = order.dayToNight ? order.dayToNight.deposit : order.payBase;
+  if (state.audit && !order.dayToNight && !order.reliefOnly) {
+    pay = Math.max(8, Math.round(pay * 0.78));
+  }
+  const weather = getWeatherEffect(state.day);
+  let weatherCashNote = '';
+  if (weather.dayOrderBonusCash > 0 && !order.dayToNight) {
+    pay += weather.dayOrderBonusCash;
+    weatherCashNote = `（天象·${weather.label} +${weather.dayOrderBonusCash} 现）`;
+  }
+  return { basePay: pay, weatherCashNote };
+}
+
+function resolveOverdueDayOrders(state: GameState, contextPhrase: string): void {
+  state.activeDayOrders ??= [];
+  const overdueDayOrders = state.activeDayOrders.filter((p) => p.deadlineDay <= state.day);
+  if (overdueDayOrders.length === 0) return;
+  state.activeDayOrders = state.activeDayOrders.filter((p) => p.deadlineDay > state.day);
+  for (const p of overdueDayOrders) {
+    const ord = ORDER_BY_ID[p.orderId];
+    state.ty = Math.max(0, state.ty - 1);
+    note(
+      state,
+      `【逾期违约】跨日活人单「${ord?.title ?? p.orderId}」${contextPhrase}仍未交货，街坊颇有怨言（镇民信任 −1）。`
+    );
+  }
+}
+
 export function fulfillDayOrder(state: GameState, order: DayOrderDef, mode: CraftMode): void {
   const hasNimble = hasSkill(state, 'craft_nimble');
   const hasTrim = hasSkill(state, 'craft_trim');
@@ -90,25 +120,16 @@ export function fulfillDayOrder(state: GameState, order: DayOrderDef, mode: Craf
   const baseAp = hasMaster ? Math.max(1, order.apCost - 1) : order.apCost;
   let apCost = baseAp;
   let needS = order.needS;
-  let pay = order.dayToNight ? order.dayToNight.deposit : order.payBase;
+  const { basePay, weatherCashNote } = computeDayOrderBasePay(state, order);
+  let pay = basePay;
   let tyGain = order.tyReward;
   let hDelta = 0;
   let modeLabel = '标准工艺';
-
-  if (state.audit && !order.dayToNight && !order.reliefOnly) {
-    pay = Math.max(8, Math.round(pay * 0.78));
-  }
 
   let zhongNote = '';
   if (hasRedZhong && !order.dayToNight && (mode === 'standard' || mode === 'fine' || mode === 'ritual')) {
     pay += 4;
     zhongNote = '（红中老千骰 +4 现）';
-  }
-  const weather = getWeatherEffect(state.day);
-  let weatherCashNote = '';
-  if (weather.dayOrderBonusCash > 0 && !order.dayToNight) {
-    pay += weather.dayOrderBonusCash;
-    weatherCashNote = `（天象·${weather.label} +${weather.dayOrderBonusCash} 现）`;
   }
 
   if (mode === 'rush') {
@@ -276,19 +297,7 @@ export function extendDayOrderDeadline(state: GameState, orderId: string): boole
 /** 文明式自由过日：白天可直接跳过今日（不接单也可直接推进到次日天明） */
 export function passDayDirectly(state: GameState): void {
   // 1. 结算今日到期的活人跨日待办
-  state.activeDayOrders ??= [];
-  const overdueDayOrders = state.activeDayOrders.filter((p) => p.deadlineDay <= state.day);
-  if (overdueDayOrders.length > 0) {
-    state.activeDayOrders = state.activeDayOrders.filter((p) => p.deadlineDay > state.day);
-    for (const p of overdueDayOrders) {
-      const ord = ORDER_BY_ID[p.orderId];
-      state.ty = Math.max(0, state.ty - 1);
-      note(
-        state,
-        `【逾期违约】跨日活人单「${ord?.title ?? p.orderId}」至第 ${state.day} 日仍未交货，街坊略有怨言（镇民信任 −1）。`
-      );
-    }
-  }
+  resolveOverdueDayOrders(state, `至第 ${state.day} 日`);
 
   // 2. 若白天已收吴支书订金却直接跳日，记作失约抽查
   if (state.day === 2 && state.promiseWu && !state.outcomes[2]) {
@@ -313,19 +322,7 @@ export function passDayDirectly(state: GameState): void {
 
 export function flipToNight(state: GameState, options?: { roll?: number }): void {
   // 落锁前先结算今日到期的活人跨日待办
-  state.activeDayOrders ??= [];
-  const overdueDayOrders = state.activeDayOrders.filter((p) => p.deadlineDay <= state.day);
-  if (overdueDayOrders.length > 0) {
-    state.activeDayOrders = state.activeDayOrders.filter((p) => p.deadlineDay > state.day);
-    for (const p of overdueDayOrders) {
-      const ord = ORDER_BY_ID[p.orderId];
-      state.ty = Math.max(0, state.ty - 1);
-      note(
-        state,
-        `【逾期违约】跨日活人单「${ord?.title ?? p.orderId}」到第 ${state.day} 日落锁仍未交货，主顾颇有怨言（镇民信任 −1）。`
-      );
-    }
-  }
+  resolveOverdueDayOrders(state, `到第 ${state.day} 日落锁`);
 
   state.phase = 'board';
   state.phaseRemainingSec = getPhaseDurationSec(
@@ -441,11 +438,7 @@ export function buildDayOrderMoves(state: GameState): ActionOption[] {
       const hasSoul = hasSkill(state, 'craft_soul');
       const hasRedZhong = hasToken(state, 'red_zhong_die');
       const baseAp = hasMaster ? Math.max(1, order.apCost - 1) : order.apCost;
-      const basePay = order.dayToNight
-        ? order.dayToNight.deposit
-        : state.audit && !order.reliefOnly
-          ? Math.max(8, Math.round(order.payBase * 0.78))
-          : order.payBase;
+      const { basePay } = computeDayOrderBasePay(state, order);
       const zhongExtra = hasRedZhong && !order.dayToNight ? 4 : 0;
       const soulCash = hasSoul ? 15 : 0;
       const soulPts = hasSoul ? 4 : 0;
@@ -458,6 +451,9 @@ export function buildDayOrderMoves(state: GameState): ActionOption[] {
         state.day >= GAMEPLAY_UNLOCK_DAYS.craftRitual &&
         Boolean((order.maxH || order.apCost >= 2) && !order.reliefOnly && !order.dayToNight);
       const ritualMaxH = 10 + (hasSightEye ? 4 : 0);
+      const effectiveRitualMaxH = order.maxH !== undefined ? Math.min(ritualMaxH, order.maxH) : ritualMaxH;
+      const orderMaxHReason =
+        order.maxH !== undefined && state.h > order.maxH ? `需阴气≤${order.maxH}` : '';
       const canProxy = state.day >= GAMEPLAY_UNLOCK_DAYS.craftProxy && order.needS > 0 && !order.reliefOnly;
       const basePts = order.ptsReward ?? 4;
 
@@ -467,9 +463,7 @@ export function buildDayOrderMoves(state: GameState): ActionOption[] {
           title: order.dayToNight ? '接单 · 收订金' : hasMaster ? '普通工艺 · 鬼斧省时' : '普通工艺',
           detail: `工时−${baseAp}${order.needS ? ` · 料−${order.needS}` : ' · 自带料'} · 现+${basePay + zhongExtra}${zhongExtra ? '(老千骰)' : ''} · 功德+${basePts}`,
           primary: true,
-          reason:
-            costReason(state, baseAp, order.needS) ||
-            (order.maxH !== undefined && state.h > order.maxH ? `需阴气≤${order.maxH}` : ''),
+          reason: costReason(state, baseAp, order.needS) || orderMaxHReason,
           run: () => fulfillDayOrder(state, order, 'standard')
         }
       ];
@@ -479,7 +473,7 @@ export function buildDayOrderMoves(state: GameState): ActionOption[] {
           id: `craft_rush_${order.id}`,
           title: hasNimble ? '赶工省时 · 熟手免增阴' : '赶工省时',
           detail: `工时−${rushAp} · 料−${order.needS}${hasNimble ? ' · 免增阴气' : ' · 阴气+1'} · 现+${basePay}`,
-          reason: costReason(state, rushAp, order.needS),
+          reason: costReason(state, rushAp, order.needS) || orderMaxHReason,
           run: () => fulfillDayOrder(state, order, 'rush')
         });
       }
@@ -489,7 +483,7 @@ export function buildDayOrderMoves(state: GameState): ActionOption[] {
           id: `craft_fine_${order.id}`,
           title: hasNimble ? '精工细作 · 熟手免加料' : '精工细作',
           detail: `工时−${baseAp} · 料−${fineNeedS} · 阴气−1 · 现+${basePay + 4 + zhongExtra + soulCash} · 功德+${basePts + 2 + soulPts}`,
-          reason: costReason(state, baseAp, fineNeedS),
+          reason: costReason(state, baseAp, fineNeedS) || orderMaxHReason,
           run: () => fulfillDayOrder(state, order, 'fine')
         });
       }
@@ -501,7 +495,7 @@ export function buildDayOrderMoves(state: GameState): ActionOption[] {
           detail: `工时−${baseAp} · 料−${fineNeedS} · 阴气−2 · 现+${basePay + 8 + zhongExtra + soulCash} · 功德+${basePts + 6 + soulPts}`,
           reason:
             costReason(state, baseAp, fineNeedS) ||
-            (state.h > ritualMaxH ? `需阴气≤${ritualMaxH}` : ''),
+            (state.h > effectiveRitualMaxH ? `需阴气≤${effectiveRitualMaxH}` : ''),
           run: () => fulfillDayOrder(state, order, 'ritual')
         });
       }
@@ -512,7 +506,7 @@ export function buildDayOrderMoves(state: GameState): ActionOption[] {
           title: '替代料应急',
           detail: `工时−${baseAp} · 免料 · 阴气+1 · 夜局面+1`,
           danger: '使用替代料应急不耗纸料，但会抬高阴气，且今夜诡异履约初始局面 +1。确定如此交货？',
-          reason: costReason(state, baseAp, 0),
+          reason: costReason(state, baseAp, 0) || orderMaxHReason,
           run: () => fulfillDayOrder(state, order, 'proxy')
         });
       }
@@ -595,11 +589,7 @@ export function buildDayOrderMoves(state: GameState): ActionOption[] {
     const done = state.completedOrders.includes(order.id);
     const declined = !pendingRec && declinedIds.has(order.id);
     const heard = Boolean(pendingRec) || state.listenedOrderIds.includes(order.id);
-    const payVal = order.dayToNight
-      ? order.dayToNight.deposit
-      : state.audit && !order.reliefOnly
-        ? Math.max(8, Math.round(order.payBase * 0.78))
-        : order.payBase;
+    const { basePay: payVal } = computeDayOrderBasePay(state, order);
     const tag = pendingRec
       ? '待办委托'
       : order.dayToNight
@@ -735,11 +725,17 @@ export function buildDayOrderMoves(state: GameState): ActionOption[] {
     passDayWarnings.push('今日已收吴支书订金，跳过今夜将引来次日抽查');
   }
 
+  const endlessPeakLock = Boolean(state.endless && state.day > 15 && (state.day - 15) % 5 === 0);
   moves.push({
     id: 'pass_day',
     title: '静度此日 · 明日',
-    detail: state.ration > 0 ? '略过今日杂务 · 直接进入明日' : '口粮为 0 · 跳日将断供',
+    detail: endlessPeakLock
+      ? '无尽旬末大煞夜须亲身守关'
+      : state.ration > 0
+        ? '略过今日杂务 · 直接进入明日'
+        : '口粮为 0 · 跳日将断供',
     presentation: 'control',
+    reason: endlessPeakLock ? '旬末大煞夜不可跳过' : '',
     danger:
       passDayWarnings.length > 0
         ? `直接跳过今日将面临以下后果：${passDayWarnings.join('；')}。确定静度此日？`

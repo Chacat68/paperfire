@@ -48,9 +48,12 @@ export function buildSiteMoves(state: GameState): ActionOption[] {
     }
   });
 
-  const finishReason = (reqStep: string, missingMsg: string) => {
+  const finishReason = (reqStep: string, missingMsg: string, allowBolt = false) => {
     if (!has(reqStep)) return missingMsg;
-    if (state.threat > 0) return '先把局面压到 0';
+    const threshold = allowBolt ? boltBonus : 0;
+    if (state.threat > threshold) {
+      return threshold > 0 ? `先把局面压到 ${threshold} 及以下（玄铁门闩）` : '先把局面压到 0';
+    }
     return '';
   };
 
@@ -153,9 +156,9 @@ export function buildSiteMoves(state: GameState): ActionOption[] {
       siteAction(
         'seal',
         '封门交差',
-        boltBonus ? '玄铁门闩加成 · 完成交付' : '完成交付',
+        boltBonus ? '玄铁门闩 · 局面≤1可封门交付' : '完成交付',
         () => recordStep('done', '封门符拍稳，第三盏灯始终没有亮。', boltBonus),
-        finishReason('seated', '先让纸人安座')
+        finishReason('seated', '先让纸人安座', true)
       )
     ];
   } else if (order.id === 'n4_cross_alley') {
@@ -179,9 +182,9 @@ export function buildSiteMoves(state: GameState): ActionOption[] {
       siteAction(
         'seal',
         '落闩交差',
-        boltBonus ? '玄铁门闩加成 · 完成交付' : '完成交付',
+        boltBonus ? '玄铁门闩 · 局面≤1可封门交付' : '完成交付',
         () => recordStep('done', '门闩落稳，巷口彻底静了下来。', boltBonus),
-        finishReason('escort', '先把伞送出门槛')
+        finishReason('escort', '先把伞送出门槛', true)
       )
     ];
   } else if (order.id === 'n4_watched_door') {
@@ -264,7 +267,7 @@ export function buildSiteMoves(state: GameState): ActionOption[] {
       siteAction(
         'deliver',
         isFinale
-          ? has('burned_diaries') || hasAllDiaries
+          ? has('burned_diaries')
             ? '以人心破契 · 落印化人通关'
             : '落朱砂总印通关'
           : '盖章结清五日旧账',
@@ -273,7 +276,7 @@ export function buildSiteMoves(state: GameState): ActionOption[] {
           recordStep(
             'done',
             isFinale
-              ? has('burned_diaries') || hasAllDiaries
+              ? has('burned_diaries')
                 ? '朱砂总印落在灰烬与香火之上，百年死契应声崩裂！柜角红袍纸人深深一揖化作青烟，你听见左胸口响起第一声清晰有力的心跳！'
                 : '朱砂总印落下，阿契面板弹出「十五日考核通过」金红篆文！'
               : '朱砂印落定，旧账阴差收单告辞。'
@@ -321,9 +324,9 @@ export function buildSiteMoves(state: GameState): ActionOption[] {
       siteAction(
         'seal',
         '合卺送轿出门',
-        boltBonus ? '玄铁门闩加成 · 完成交付' : '完成交付',
+        boltBonus ? '玄铁门闩 · 局面≤1可封门交付' : '完成交付',
         () => recordStep('done', '红盖头微微颔首，素轿随无声唢呐退入北巷深处。', boltBonus),
-        finishReason('rite_main', '先完成「垂目敬香献轿」')
+        finishReason('rite_main', '先完成「垂目敬香献轿」', true)
       )
     ];
   } else if (order.id === 'n10_temple_fair_peak') {
@@ -373,9 +376,9 @@ export function buildSiteMoves(state: GameState): ActionOption[] {
       siteAction(
         'seal',
         '礼送游神过街',
-        boltBonus ? '玄铁门闩加成 · 完成交付' : '完成交付',
+        boltBonus ? '玄铁门闩 · 局面≤1可封门交付' : '完成交付',
         () => recordStep('done', '百戏鼓点渐远，两道朱砂幡旗缓缓隐入十里阴市。', boltBonus),
-        finishReason('rite_main', '先完成「亮灯献三牲纸扎」')
+        finishReason('rite_main', '先完成「亮灯献三牲纸扎」', true)
       )
     ];
   } else if (order.id === 'n13_peak_empty_chair') {
@@ -414,9 +417,9 @@ export function buildSiteMoves(state: GameState): ActionOption[] {
       siteAction(
         'seal',
         '鸣锣散戏送客',
-        boltBonus ? '玄铁门闩加成 · 完成交付' : '完成交付',
+        boltBonus ? '玄铁门闩 · 局面≤1可封门交付' : '完成交付',
         () => recordStep('done', '一声清脆散场锣落定，月光下的空太师椅悄然隐去。', boltBonus),
-        finishReason('rite_main', '先完成「献三折纸戏偶」')
+        finishReason('rite_main', '先完成「献三折纸戏偶」', true)
       )
     ];
   } else {
@@ -544,9 +547,9 @@ export function buildSiteMoves(state: GameState): ActionOption[] {
       siteAction(
         'seal',
         doneStep.label,
-        boltBonus ? '玄铁门闩加成 · 完成交付' : '完成交付',
+        boltBonus ? '玄铁门闩 · 局面≤1可封门交付' : '完成交付',
         () => recordStep('done', `${order.client}收妥纸活，悄无声息退入夜色。`, boltBonus),
-        finishReason('rite_main', `先完成「${mainStep.label}」`)
+        finishReason('rite_main', `先完成「${mainStep.label}」`, true)
       )
     ];
   }

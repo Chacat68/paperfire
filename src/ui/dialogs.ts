@@ -1,5 +1,5 @@
-import { getDayMeta, getNightOrderById, getScheduledNightOrder } from '../data/night';
-import { SCENARIOS } from '../data/scenarios';
+import { CN_NUM, getAlmanacDailyNote } from '../data/almanac';
+import { getNightOrderById, getScheduledNightOrder } from '../data/night';
 import {
   INSPECTION_TOOLS,
   SHOP_UPGRADES,
@@ -7,7 +7,6 @@ import {
   SYSTEM_LEVELS,
   SYSTEM_SUPPLIES,
   SYSTEM_TAB_UNLOCK_LEVELS,
-  YONGAN_SHOP_RULES,
   type ShopIconKind
 } from '../data/systemShop';
 import type {
@@ -21,7 +20,6 @@ import type {
 } from '../data/types';
 import {
   OUTCOME_LABELS,
-  buildLedgerNotes,
   computeRecognitionState,
   computeSystemLevel,
   exportBackupCode,
@@ -29,17 +27,17 @@ import {
   getInheritableTokens,
   getSystemProgressUnlocks,
   getWardDollCost,
-  isNightPhase,
-  isRuleRevealed,
   listSaveSlots,
   loadMetaArchive,
   type CreateRunOptions,
   type SaveSlotId
 } from '../engine';
-import {
-  createSystemPanelController,
-  type SystemTabId,
-  type VisitorFilterKind
+import { escapeHtml } from './html';
+import { createLedgerDialogController } from './ledgerDialog';
+import type {
+  SystemPanelController,
+  SystemTabId,
+  VisitorFilterKind
 } from './systemPanel';
 
 const SHOP_ITEM_ICONS: Record<ShopIconKind, string> = {
@@ -89,132 +87,6 @@ export interface DialogsController {
   markLogSeen(count: number): void;
 }
 
-const CN_NUM = ['', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一', '十二', '十三', '十四', '十五'];
-
-interface AlmanacDayNote {
-  ganzhi: string;
-  yi: string;
-  ji: string;
-  proverb: string;
-}
-
-/** 传统老黄历日常注意事项（仅作民俗日常叮嘱，绝不剧透次日剧情与来客） */
-const ALMANAC_DAILY_NOTES: AlmanacDayNote[] = [
-  {
-    ganzhi: '乙亥日 · 晨雾初凝',
-    yi: '宜 扫舍 · 净案 · 点检口粮',
-    ji: '忌 子时吹灯 · 跨槛应门',
-    proverb: '早起扫净门前灰，先检口粮与净纸；入夜落闩守双灯，凡事依规莫贪急。'
-  },
-  {
-    ganzhi: '丙子日 · 露重风清',
-    yi: '宜 开市 · 理账 · 晒竹裁纸',
-    ji: '忌 湿手碰纸 · 轻信夜叩',
-    proverb: '白日理清阳间账，纸料防潮莫堆墙角；夜半叩门先听声，不问来历不动闩。'
-  },
-  {
-    ganzhi: '丁丑日 · 阴云蔽日',
-    yi: '宜 敬香 · 修灯 · 街坊走动',
-    ji: '忌 贪图便宜 · 违逆旧例',
-    proverb: '勤往老街听闲话，多留人情好周转；柜台烛芯早修齐，火稳自然百邪退。'
-  },
-  {
-    ganzhi: '戊寅日 · 寒露微凉',
-    yi: '宜 补料 · 拂尘 · 备齐纸符',
-    ji: '忌 留垢入夜 · 仓促交活',
-    proverb: '纸扎重在手净心稳，切莫图快误了成色；临暮前清点符纸，有备方能无患。'
-  },
-  {
-    ganzhi: '己卯日 · 轻烟绕巷',
-    yi: '宜 整仓 · 盘点 · 静心养神',
-    ji: '忌 吹熄平安烛 · 敞门迎风',
-    proverb: '阳账收现、阴账循规，两本账目切忌混记；日落之前检门闩，莫留缝隙招寒气。'
-  },
-  {
-    ganzhi: '庚辰日 · 霜风肃穆',
-    yi: '宜 净铺 · 焚香 · 稳守柜台',
-    ji: '忌 贸然离铺 · 贪利忘忌',
-    proverb: '重利背后常藏虚实，夜来天价须多思量；宁可稳守半盏灯，莫随陌生出门槛。'
-  },
-  {
-    ganzhi: '辛巳日 · 细雨润石',
-    yi: '宜 焙纸 · 拭案 · 温茶待客',
-    ji: '忌 潮纸糊骨 · 急躁失礼',
-    proverb: '阴湿天最怕纸受潮，早起先焙干宣纸；待活人客多几分耐心，口碑自会传长街。'
-  },
-  {
-    ganzhi: '壬午日 · 微风穿廊',
-    yi: '宜 裁纸 · 查账 · 添置口粮',
-    ji: '忌 断粮挨饿 · 拖延收尾',
-    proverb: '人不食五谷则气弱，灯不添新油则火衰；每日留足两日粮，心里有底手不慌。'
-  },
-  {
-    ganzhi: '癸未日 · 暮霭沉沉',
-    yi: '宜 检炉 · 擦灯 · 温故旧录',
-    ji: '忌 妄动禁忌 · 疏忽细节',
-    proverb: '老镇规矩代代相传，宁可多问一句，不可自作主张；细看卷宗留心眼，处处皆学问。'
-  },
-  {
-    ganzhi: '甲申日 · 秋气微寒',
-    yi: '宜 祈福 · 整备 · 固守门户',
-    ji: '忌 夜深远行 · 卸闩窥外',
-    proverb: '香火不断则堂屋清，门闩紧闭则外煞难侵；凡遇异响莫慌神，稳住呼吸再应对。'
-  },
-  {
-    ganzhi: '乙酉日 · 江雾弥漫',
-    yi: '宜 扫尘 · 存料 · 结善人情',
-    ji: '忌 贪功冒进 · 轻诺寡信',
-    proverb: '既应人约便须守信，力所不及切莫硬撑；留一分余地给今夜，便是留一分生机。'
-  },
-  {
-    ganzhi: '丙戌日 · 寒星初现',
-    yi: '宜 剪烛 · 净手 · 整理货架',
-    ji: '忌 乱丢纸灰 · 恶语伤邻',
-    proverb: '废纸残灰归入炉底，莫随手散落门前；邻里和睦阳气盛，小铺自然安稳长久。'
-  },
-  {
-    ganzhi: '丁亥日 · 霜月清冷',
-    yi: '宜 静守 · 核账 · 备足护身',
-    ji: '忌 分神张望 · 忘却本分',
-    proverb: '越是临近盘账之时，越要守住平常心；案头洁净、灯火通明，便是守铺根本。'
-  },
-  {
-    ganzhi: '戊子日 · 朔风微起',
-    yi: '宜 清债 · 涤阴 · 修整器物',
-    ji: '忌 积煞不除 · 懈怠大意',
-    proverb: '阴气宜早化、把柄宜早消，莫等积重难返；趁着天明理顺手头杂务，夜里自省心。'
-  },
-  {
-    ganzhi: '己丑日 · 岁序更始',
-    yi: '宜 合账 · 敬灯 · 诚心守诺',
-    ji: '忌 慌乱失矩 · 弃灯离位',
-    proverb: '行百里者半九十，终日犹须慎始慎终；双红灯下守规矩，天明雾散见真章。'
-  }
-];
-
-function getAlmanacDailyNote(day: number): AlmanacDayNote {
-  const idx = Math.max(0, day - 1) % ALMANAC_DAILY_NOTES.length;
-  return ALMANAC_DAILY_NOTES[idx];
-}
-
-function toChineseVol(day: number): string {
-  return `卷之${CN_NUM[day] ?? day}`;
-}
-
-function classifyLogEntry(text: string): { tag: string; cls: string } {
-  if (text.includes('识破') || text.includes('诱杀')) return { tag: '诡破', cls: 'eerie' };
-  if (text.includes('阿契') || text.includes('系统') || text.includes('功德') || text.includes('兑换') || text.includes('指标')) {
-    return { tag: '系统', cls: 'sys' };
-  }
-  if (text.includes('活人') || text.includes('订金') || text.includes('进货') || text.includes('补了货')) {
-    return { tag: '阳账', cls: 'day' };
-  }
-  if (text.includes('夜') || text.includes('诡') || text.includes('把柄') || text.includes('阴气')) {
-    return { tag: '阴账', cls: 'eerie' };
-  }
-  return { tag: '记事', cls: 'note' };
-}
-
 export interface SystemDialogHooks {
   onLearnSkill?: (skillId: SkillId) => boolean;
   onIntelScan?: () => boolean;
@@ -244,19 +116,51 @@ export function createDialogsController(
   systemHooks: SystemDialogHooks = {}
 ): DialogsController {
   const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-  const ledgerDialog = byId<HTMLDialogElement>('ledger');
+  const ledger = createLedgerDialogController(onFlipSound);
+  const ledgerDialog = ledger.dialog;
   const systemDialog = byId<HTMLDialogElement>('system-shop');
   const settingsDialog = byId<HTMLDialogElement>('settings-dialog');
   const confirmDialog = byId<HTMLDialogElement>('confirmation');
   const dawnDialog = byId<HTMLDialogElement>('dawn-ritual');
-  const systemPanel = createSystemPanelController();
+  let systemPanelCtrl: SystemPanelController | null = null;
+  let systemPanelPromise: Promise<SystemPanelController> | null = null;
+  const loadSystemPanel = (): Promise<SystemPanelController> => {
+    if (systemPanelCtrl) return Promise.resolve(systemPanelCtrl);
+    if (!systemPanelPromise) {
+      systemPanelPromise = import('./systemPanel')
+        .then(({ createSystemPanelController }) => {
+          systemPanelCtrl = createSystemPanelController();
+          return systemPanelCtrl;
+        })
+        .catch((err) => {
+          systemPanelPromise = null;
+          throw err;
+        });
+    }
+    return systemPanelPromise;
+  };
+  const syncSystemPanel = (state: GameState, tab: SystemTabId) => {
+    if (systemPanelCtrl) {
+      systemPanelCtrl.render(state, freshUnlockLevels, tab);
+      return;
+    }
+    void loadSystemPanel()
+      .then((ctrl) => {
+        if (systemDialog.open && lastSystemState) {
+          ctrl.render(lastSystemState, freshUnlockLevels, activeSystemTab);
+        }
+      })
+      .catch(() => {
+        // ignore transient dynamic import failure
+      });
+  };
+  const safeShowModal = (dlg: HTMLDialogElement) => {
+    if (!dlg.open) dlg.showModal();
+  };
 
-  let seenLogCount = 0;
   let pendingConfirm: (() => void) | null = null;
   let pendingDawnClose: (() => void) | null = null;
   let toastTimer = 0;
-  let ledgerViewDay = 1;
-  let lastLedgerState: GameState | null = null;
   let lastSystemState: GameState | null = null;
   let activeSystemTab: SystemTabId = 'exchange';
   let activeExchangeSub: 'supplies' | 'facilities' = 'supplies';
@@ -324,156 +228,6 @@ export function createDialogsController(
     if (sub) setExchangeSubtab(sub);
   });
 
-  function animateLedgerFlip(dir: 'prev' | 'next') {
-    const book = byId('ledger-book');
-    book.classList.remove('flip-next', 'flip-prev');
-    void book.offsetWidth;
-    book.classList.add(dir === 'next' ? 'flip-next' : 'flip-prev');
-  }
-
-  function renderLedgerPage(state: GameState) {
-    lastLedgerState = state;
-    const maxPage = Math.max(1, state.day);
-    ledgerViewDay = Math.max(1, Math.min(maxPage, ledgerViewDay));
-    const isToday = ledgerViewDay === state.day;
-    const nighttime = isNightPhase(state.phase);
-    const meta = getDayMeta(ledgerViewDay);
-    const outcome = state.outcomes[ledgerViewDay];
-
-    // 顶部按钮与红点同步
-    byId('ledger-btn-label').textContent = nighttime ? '夜账' : '日账';
-    byId('ledger-dot').hidden = ledgerDialog.open || state.log.length <= seenLogCount;
-
-    // 顶部书签条：超过 15 天自动显示最近 15 卷滑动窗口，防止无尽高天数撑爆顶栏
-    const bmEl = byId('ledger-bookmarks');
-    bmEl.replaceChildren();
-    const startPage = maxPage > 15 ? Math.max(1, Math.min(maxPage - 14, ledgerViewDay - 7)) : 1;
-    const endPage = Math.min(maxPage, startPage + 14);
-    for (let d = startPage; d <= endPage; d++) {
-      const tab = document.createElement('button');
-      tab.type = 'button';
-      tab.role = 'tab';
-      tab.className = `ledger-bm${d === ledgerViewDay ? ' active' : ''}${d === state.day ? ' today' : ''}`;
-      tab.setAttribute('aria-selected', String(d === ledgerViewDay));
-      tab.dataset.day = String(d);
-      tab.textContent = d === state.day ? `${CN_NUM[d] ?? d} · 今` : `${CN_NUM[d] ?? d}`;
-      tab.title = `${toChineseVol(d)} · ${getDayMeta(d).title}`;
-      bmEl.append(tab);
-    }
-
-    // 左页头部与印章
-    byId('ledger-page-vol').textContent = toChineseVol(ledgerViewDay);
-    byId('ledger-title').textContent = isToday
-      ? nighttime
-        ? '夜里那本账'
-        : '白天明面账'
-      : '往日归档老账';
-    byId('ledger-sub').textContent = isToday
-      ? nighttime
-        ? '阴页 · 今夜诡异需求、禁忌与系统奖惩'
-        : '阳页 · 今日活人收支、口粮与铺面盘点'
-      : `封存页 · ${meta.title} 经营记录`;
-
-    const sealText = outcome
-      ? OUTCOME_LABELS[outcome] ?? '已结'
-      : isToday
-        ? nighttime
-          ? '夜审中'
-          : '营业中'
-        : '已归档';
-    const sealEl = byId('ledger-page-seal');
-    sealEl.textContent = sealText;
-    sealEl.classList.toggle('settled', Boolean(outcome));
-
-    byId('ledger-day-name').textContent = meta.title;
-    byId('ledger-day-yi').textContent = isToday && nighttime ? meta.yiNight : meta.yiDay;
-
-    // 左页主体切换：今日实时盘点 vs 往日归档摘要
-    byId('ledger-today-panel').hidden = !isToday;
-    byId('ledger-archive-panel').hidden = isToday;
-
-    if (isToday) {
-      const lines = buildLedgerNotes(state);
-      byId('notes').innerHTML = lines.map(([label, detail]) => `<li><b>${label}</b>${detail}</li>`).join('');
-    } else {
-      byId('ledger-archive-dayline').textContent = `【白昼】${meta.dayLine}`;
-      byId('ledger-archive-nightline').textContent = `【入夜】${meta.nightLine}`;
-      const statusSummary = outcome ? OUTCOME_LABELS[outcome] ?? outcome : '平稳度过';
-      byId('ledger-archive-meta').innerHTML = `
-        <span><b>当夜结账</b>${statusSummary}</span>
-        <span><b>黄历日忌</b>${meta.yiNight}</span>
-      `;
-    }
-
-    // 右页：筛选该日流水记录
-    const prefix = `D${ledgerViewDay} · `;
-    const dayEntries = state.log
-      .filter((entry) => entry.startsWith(prefix))
-      .map((entry) => entry.slice(prefix.length));
-
-    byId('ledger-log-heading').textContent = isToday ? '今日收支与经过流水' : `${toChineseVol(ledgerViewDay)} · 当日流水明细`;
-    byId('ledger-log-count').textContent = `共 ${dayEntries.length} 笔`;
-
-    const logEl = byId('log');
-    logEl.replaceChildren();
-    if (dayEntries.length > 0) {
-      dayEntries.forEach((text, idx) => {
-        const { tag, cls } = classifyLogEntry(text);
-        const li = document.createElement('li');
-        li.className = `lf-item lf-${cls}`;
-        const num = document.createElement('span');
-        num.className = 'lf-num';
-        num.textContent = String(idx + 1).padStart(2, '0');
-        const badge = document.createElement('b');
-        badge.className = 'lf-tag';
-        badge.textContent = tag;
-        const body = document.createElement('span');
-        body.className = 'lf-text';
-        body.textContent = text;
-        li.append(num, badge, body);
-        logEl.append(li);
-      });
-    } else {
-      const li = document.createElement('li');
-      li.className = 'lf-empty';
-      li.textContent = isToday
-        ? '今日尚未落笔流水。接下一笔活人单或外出走动后，账目会自动记入此页。'
-        : outcome
-          ? `【前账已合】当日「${meta.title}」以「${OUTCOME_LABELS[outcome] ?? outcome}」归档入册，细目已随旧页封存。`
-          : '此页暂未记有额外流水。';
-      logEl.append(li);
-    }
-
-    byId('ledger-page-num').textContent = `第 ${ledgerViewDay} / ${maxPage} 页`;
-    byId('ledger-pager-info').textContent = `当前翻阅：${toChineseVol(ledgerViewDay)} · ${meta.title}`;
-    (byId('ledger-prev') as HTMLButtonElement).disabled = ledgerViewDay <= 1;
-    (byId('ledger-next') as HTMLButtonElement).disabled = ledgerViewDay >= maxPage;
-  }
-
-  function setLedgerDay(nextDay: number) {
-    if (!lastLedgerState) return;
-    const clamped = Math.max(1, Math.min(lastLedgerState.day, nextDay));
-    if (clamped === ledgerViewDay) return;
-    const dir = clamped > ledgerViewDay ? 'next' : 'prev';
-    ledgerViewDay = clamped;
-    renderLedgerPage(lastLedgerState);
-    animateLedgerFlip(dir);
-    onFlipSound?.();
-  }
-
-  byId('ledger-bookmarks').addEventListener('click', (event) => {
-    const btn = (event.target as HTMLElement).closest<HTMLButtonElement>('button[data-day]');
-    if (!btn) return;
-    const d = Number(btn.dataset.day);
-    if (Number.isFinite(d)) setLedgerDay(d);
-  });
-
-  byId('ledger-prev').addEventListener('click', () => setLedgerDay(ledgerViewDay - 1));
-  byId('ledger-next').addEventListener('click', () => setLedgerDay(ledgerViewDay + 1));
-  byId('ledger-jump-today').addEventListener('click', () => {
-    if (lastLedgerState) setLedgerDay(lastLedgerState.day);
-  });
-
   function showShopToast(text: string) {
     const el = document.getElementById('system-shop-toast');
     if (!el) return;
@@ -495,8 +249,8 @@ export function createDialogsController(
     const tab = tabBtn.dataset.sysTab as SystemTabId;
     if (tab && tab !== activeSystemTab) {
       setSystemTab(tab);
-      if (tab === 'visitors' && lastSystemState) {
-        systemHooks.onSyncRoster?.(lastSystemState);
+      if (lastSystemState) {
+        renderSystemShopContent(lastSystemState);
       }
       onFlipSound?.();
     }
@@ -509,6 +263,9 @@ export function createDialogsController(
     if (lvToggle) {
       const nextTab: SystemTabId = activeSystemTab === 'level' ? 'exchange' : 'level';
       setSystemTab(nextTab);
+      if (lastSystemState) {
+        renderSystemShopContent(lastSystemState);
+      }
       onFlipSound?.();
       return;
     }
@@ -517,8 +274,12 @@ export function createDialogsController(
     if (filterBtn) {
       const nextFilter = filterBtn.dataset.visitorFilter as VisitorFilterKind;
       if (nextFilter && lastSystemState) {
-        systemPanel.setVisitorFilter(nextFilter);
-        systemPanel.render(lastSystemState);
+        void loadSystemPanel()
+          .then((ctrl) => {
+            ctrl.setVisitorFilter(nextFilter);
+            if (lastSystemState) ctrl.render(lastSystemState, freshUnlockLevels, 'visitors');
+          })
+          .catch(() => {});
         onFlipSound?.();
       }
       return;
@@ -594,7 +355,7 @@ export function createDialogsController(
     settingsDialog.close();
     pendingConfirm = onResetRun;
     byId('consequence').textContent = '确定清除本地保存的本周目进度与剩余时辰，从第一日清晨重新开铺吗？';
-    confirmDialog.showModal();
+    safeShowModal(confirmDialog);
   });
 
   const phaseNames: Record<string, string> = {
@@ -719,7 +480,7 @@ export function createDialogsController(
                 ? `第 ${s.day}/${s.maxDay} 日`
                 : `第 ${s.day} 日`;
             const phaseText = phaseNames[s.phase] ?? s.phase;
-            meta.innerHTML = `<span>${dayText} · ${phaseText}</span><span class="slot-nums">现 ${s.m} · 功德 ${s.pts}</span>`;
+            meta.innerHTML = `<span>${escapeHtml(dayText)} · ${escapeHtml(phaseText)}</span><span class="slot-nums">现 ${escapeHtml(s.m)} · 功德 ${escapeHtml(s.pts)}</span>`;
           }
           info.append(head, meta);
 
@@ -764,24 +525,6 @@ export function createDialogsController(
         })
       );
     }
-
-    // 4. 异闻卷宗快速选段
-    const scenGrid = document.getElementById('scenario-grid');
-    if (scenGrid && scenGrid.childElementCount === 0) {
-      scenGrid.replaceChildren(
-        ...SCENARIOS.map((sc) => {
-          const btn = document.createElement('button');
-          btn.type = 'button';
-          btn.className = 'move scenario-btn';
-          btn.innerHTML = `<strong>${sc.title}</strong><small>${sc.detail}</small>`;
-          btn.addEventListener('click', () => {
-            settingsDialog.close();
-            systemHooks.onStartScenario?.(sc.id);
-          });
-          return btn;
-        })
-      );
-    }
   }
 
   document.getElementById('start-configured-run')?.addEventListener('click', () => {
@@ -794,7 +537,7 @@ export function createDialogsController(
       systemHooks.onStartConfiguredRun?.({ difficulty, inheritedTokenId });
     };
     byId('consequence').textContent = `确定以【${difficulty === 'strict' ? '加严守铺' : '常规守铺'}】${inheritedTokenId ? '并携带所选传家信物' : ''}开启新一周目吗？当前存档槽进度将被覆盖（跨周目图鉴总卷会保留）。`;
-    confirmDialog.showModal();
+    safeShowModal(confirmDialog);
   });
 
   document.getElementById('start-endless-run')?.addEventListener('click', () => {
@@ -807,7 +550,7 @@ export function createDialogsController(
       systemHooks.onStartEndlessRun?.({ difficulty, inheritedTokenId });
     };
     byId('consequence').textContent = `确定以【${difficulty === 'strict' ? '加严无尽（铁人禁回溯）' : '常规无尽'}】直接从第 16 日开启无尽守铺吗？当前存档槽进度将被覆盖。`;
-    confirmDialog.showModal();
+    safeShowModal(confirmDialog);
   });
 
   document.getElementById('export-backup-btn')?.addEventListener('click', () => {
@@ -879,282 +622,125 @@ export function createDialogsController(
     if (fn) fn();
   });
 
-  return {
-    markLogSeen(count: number) {
-      seenLogCount = count;
-      byId('ledger-dot').hidden = true;
-    },
-    isAnyOpen() {
-      return document.querySelector<HTMLDialogElement>('dialog[open]');
-    },
-    openSettings(state?: GameState) {
-      renderSettingsPanel(state ?? lastSettingsState);
-      setSettingsTab(activeSettingsTab);
-      const status = document.getElementById('backup-status');
-      if (status) status.textContent = '';
-      settingsDialog.showModal();
-    },
-    openLedger(state: GameState) {
-      seenLogCount = state.log.length;
-      byId('ledger-dot').hidden = true;
-      ledgerViewDay = state.day;
-      renderLedgerPage(state);
-      ledgerDialog.showModal();
-    },
-    flipLedgerPage(delta: number) {
-      if (!ledgerDialog.open) return;
-      setLedgerDay(ledgerViewDay + delta);
-    },
-    openSystemShop(state: GameState, initialTab?: SystemTabId) {
-      const lv = computeSystemLevel(state);
-      let lockedMsg = '';
-      if (initialTab) {
-        const targetTab: SystemTabId = initialTab === 'codex' ? 'intel' : initialTab;
-        const minLv = SYSTEM_TAB_UNLOCK_LEVELS[targetTab];
-        if (lv.level >= minLv) {
-          activeSystemTab = targetTab;
-        } else {
-          activeSystemTab = 'level';
-          const tabNames: Record<SystemTabId, string> = {
-            exchange: '兑换阁',
-            skills: '技能研习',
-            intel: '情报卷宗',
-            visitors: '人物卷',
-            codex: '情报卷宗',
-            level: '阿契等阶'
-          };
-          lockedMsg = `「${tabNames[targetTab]}」需阿契升至 Lv.${minLv} 方可启封。`;
-        }
+  function renderSystemShopContent(state: GameState) {
+    lastSystemState = state;
+    const inSite = state.phase === 'site';
+    const unlocks = getSystemProgressUnlocks(state);
+    const lv = unlocks.levelState;
+    const recog = computeRecognitionState(state);
+    const recogLevel =
+      unlocks.recognitionRevealed && recog.pct >= 75
+        ? 'danger'
+        : unlocks.recognitionRevealed && recog.pct >= 45
+          ? 'watch'
+          : 'calm';
+    systemDialog.dataset.recogLevel = recogLevel;
+    systemDialog.dataset.starve = state.ration === 0 ? 'true' : 'false';
+
+    // 顶部状态徽标与网文「【叮】」实时播报
+    const liveBadge = document.getElementById('system-live-badge');
+    if (liveBadge) {
+      if (state.ration === 0) {
+        liveBadge.textContent = '断粮';
+        liveBadge.dataset.tone = 'danger';
+      } else if (recogLevel === 'danger') {
+        liveBadge.textContent = '异动';
+        liveBadge.dataset.tone = 'danger';
+      } else if (state.h >= 12) {
+        liveBadge.textContent = '阴重';
+        liveBadge.dataset.tone = 'warn';
+      } else if (state.endless) {
+        liveBadge.textContent = '无尽';
+        liveBadge.dataset.tone = 'endless';
+      } else {
+        liveBadge.textContent = '契约中';
+        liveBadge.dataset.tone = 'ok';
       }
-      this.renderSystemShop(state);
-      if (!systemDialog.open) {
-        systemDialog.showModal();
+    }
+
+    // 模块一：系统标题 + 时间周期 + 等级历练 + 承认度监控
+    if (revealedMaxLevel === null || lv.level < revealedMaxLevel) {
+      revealedMaxLevel = lv.level;
+      freshUnlockLevels.clear();
+    } else if (lv.level > revealedMaxLevel) {
+      for (let next = revealedMaxLevel + 1; next <= lv.level; next++) {
+        freshUnlockLevels.add(next);
       }
-      if (lockedMsg) {
-        showShopToast(lockedMsg);
-      }
-    },
-    getActiveSystemTab() {
-      return activeSystemTab;
-    },
-    confirmDanger(text: string, onConfirm: () => void) {
-      pendingConfirm = onConfirm;
-      byId('consequence').textContent = text;
-      confirmDialog.showModal();
-    },
-    openDawnRitual(
-      state: GameState,
-      survivedDay: number,
-      prevOutcome: NightOutcome | undefined,
-      onClose?: () => void
-    ) {
-      pendingDawnClose = onClose ?? null;
-      const prevNight =
-        getNightOrderById(state.nightOrderHistory?.[survivedDay]) ??
-        getScheduledNightOrder(survivedDay, state.h);
-      const almanac = getAlmanacDailyNote(state.day);
-      const starved = state.starveStreak > 0;
-      const survivedPeak = Boolean(prevNight.peak && prevOutcome === 'success');
-
-      const seal = starved ? '危' : survivedPeak ? '胜' : '存';
-      const title = starved
-        ? '今天惊险活下来了 · 急需补粮'
-        : survivedPeak
-          ? '顶格诡夜生还 · 今天成功活下来了！'
-          : '今天成功活下来了';
-
-      const quoteByOutcome: Record<string, string> = {
-        success: '门外诡影随晨雾散尽，门楣「纸」「火」双红灯与平安烛安稳燃至五更。阿契已核销昨夜阴账，又从诡异小镇手里抢回一天性命。',
-        rested: '昨夜早早落闩熄灯，铺门紧闭未沾半点阴风。鸡鸣声起时门缝透进微光，你在静寂中安然熬到了天明。',
-        refused: '你死守门闩未让诡异得逞，虽少挣一笔夜赏，但总算平平安安把这条命留到了天亮。',
-        pressed: '昨夜借人情强行压住了局面，账上虽添一笔暗债，好歹又把白昼盼了回来。',
-        failed: '昨夜惊魂险些失守，所幸红灯未绝、性命尚在——今日务必净铺整备，莫让阴气继续蔓延。',
-        fled: '昨夜退避保住一命，天明雾散后铺门犹在，重新打起精神应对今日阳账吧。'
-      };
-
-      const sealEl = byId('dawn-seal');
-      sealEl.textContent = seal;
-      sealEl.classList.remove('stamp-drop');
-      void sealEl.offsetWidth;
-      sealEl.classList.add('stamp-drop');
-
-      byId('dawn-kicker').textContent = '鸡鸣卯时 · 今日存活签核';
-      byId('dawn-ritual-title').textContent = title;
-      byId('dawn-quote').textContent = quoteByOutcome[prevOutcome ?? 'success'] ?? quoteByOutcome.success;
-
-      byId('dawn-survived-label').textContent = '熬过时辰：戌 → 亥 → 子 → 丑 → 寅 → 卯';
-      byId('dawn-remaining-label').textContent = '卯时 06:00 · 天色已明';
-      byId('dawn-progress-fill').style.width = '100%';
-
-      const outcomeText = OUTCOME_LABELS[prevOutcome ?? ''] ?? '平安度夜';
-      const rationText = starved
-        ? `断供警告（${state.starveStreak}/2）· 工时 −1`
-        : `已耗 1 份 · 余 ${state.ration} 份`;
-      const dawnPassives: string[] = [];
-      if (state.upgrades.includes('jade_censer')) dawnPassives.push('沉香炉：阴气−2');
-      if (state.upgrades.includes('cinnabar_inkstone')) dawnPassives.push('朱砂压契砚：阴气−1');
-      const censerBonus = dawnPassives.length > 0 ? `（${dawnPassives.join(' · ')}）` : '';
-
-      const items: Array<[string, string, boolean?]> = [
-        ['昨夜结账', outcomeText, prevOutcome === 'failed' || prevOutcome === 'fled'],
-        ['生存口粮', rationText, starved || state.ration === 0],
-        ['铺面阴气', `阴气 ${state.h}${censerBonus}`, state.h >= 12],
-        ['当前资产', `现金 ${state.m} · 功德 ${state.pts} · 纸料 ${state.s}`, false]
-      ];
-      byId('dawn-tally').innerHTML = items
-        .map(
-          ([k, v, warn]) =>
-            `<div class="${warn ? 'warn' : ''}"><dt>${k}</dt><dd>${v}</dd></div>`
-        )
-        .join('');
-
-      dawnTearing = false;
-      window.clearTimeout(dawnTearTimer);
-      calStackEl?.classList.remove('is-tearing');
-      calBoardEl?.classList.remove('is-tearing');
-      const confirmBtn = byId<HTMLButtonElement>('dawn-ritual-confirm');
-      confirmBtn.disabled = false;
-
-      const prevNumEl = document.getElementById('cal-prev-num');
-      const prevCnEl = document.getElementById('cal-prev-cn');
-      const nextNumEl = document.getElementById('cal-next-num');
-      const nextCnEl = document.getElementById('cal-next-cn');
-      if (prevNumEl) prevNumEl.textContent = String(survivedDay).padStart(2, '0');
-      if (prevCnEl) prevCnEl.textContent = `第 ${CN_NUM[survivedDay] ?? survivedDay} 日`;
-      if (nextNumEl) nextNumEl.textContent = String(state.day).padStart(2, '0');
-      if (nextCnEl) nextCnEl.textContent = `第 ${CN_NUM[state.day] ?? state.day} 日`;
-
-      byId('dawn-next-badge').textContent = '通胜新页';
-      byId('dawn-next-title').textContent = almanac.ganzhi;
-      byId('dawn-next-yi').textContent = `${almanac.yi} · ${almanac.ji}`;
-      byId('dawn-next-line').textContent = almanac.proverb;
-      const previewTitleEl = document.getElementById('cal-preview-title');
-      const previewYiEl = document.getElementById('cal-preview-yi');
-      if (previewTitleEl) previewTitleEl.textContent = almanac.yi;
-      if (previewYiEl) previewYiEl.textContent = almanac.ji;
-      byId('dawn-confirm-label').textContent = '撕下旧黄历 · 迎明日开铺';
-
-      dawnDialog.showModal();
-      confirmBtn.focus({ preventScroll: true });
-    },
-    renderSystemShop(state: GameState) {
-      lastSystemState = state;
-      const inSite = state.phase === 'site';
-      const unlocks = getSystemProgressUnlocks(state);
-      const recog = computeRecognitionState(state);
-      const recogLevel =
-        unlocks.recognitionRevealed && recog.pct >= 75
-          ? 'danger'
-          : unlocks.recognitionRevealed && recog.pct >= 45
-            ? 'watch'
-            : 'calm';
-      systemDialog.dataset.recogLevel = recogLevel;
-      systemDialog.dataset.starve = state.ration === 0 ? 'true' : 'false';
-
-      // 顶部状态徽标与网文「【叮】」实时播报
-      const liveBadge = document.getElementById('system-live-badge');
-      if (liveBadge) {
-        if (state.ration === 0) {
-          liveBadge.textContent = '断粮';
-          liveBadge.dataset.tone = 'danger';
-        } else if (recogLevel === 'danger') {
-          liveBadge.textContent = '异动';
-          liveBadge.dataset.tone = 'danger';
-        } else if (state.h >= 12) {
-          liveBadge.textContent = '阴重';
-          liveBadge.dataset.tone = 'warn';
-        } else if (state.endless) {
-          liveBadge.textContent = '无尽';
-          liveBadge.dataset.tone = 'endless';
-        } else {
-          liveBadge.textContent = '契约中';
-          liveBadge.dataset.tone = 'ok';
-        }
-      }
-
-      // 模块一：系统标题 + 时间周期 + 等级历练 + 承认度监控
-      const lv = computeSystemLevel(state);
-      if (revealedMaxLevel === null || lv.level < revealedMaxLevel) {
-        revealedMaxLevel = lv.level;
-        freshUnlockLevels.clear();
-      } else if (lv.level > revealedMaxLevel) {
-        for (let next = revealedMaxLevel + 1; next <= lv.level; next++) {
-          freshUnlockLevels.add(next);
-        }
-        revealedMaxLevel = lv.level;
-      }
-      const cyclePill = document.getElementById('system-cycle-pill');
-      if (cyclePill) {
-        cyclePill.textContent = state.endless
-          ? `无尽 · 第 ${state.day} 日`
-          : state.maxDay <= 5
-            ? `第 ${state.day}/${state.maxDay} 日`
-            : `第 ${state.day} 日`;
-      }
-      const meritValEl = document.getElementById('system-merit-val');
-      if (meritValEl) {
-        meritValEl.textContent = String(state.pts);
-      }
-      const moodEl = document.getElementById('system-mood-meter');
-      if (moodEl) {
-        const barPct = Math.max(6, Math.min(100, unlocks.recognitionRevealed ? recog.pct : 12));
-        const moodStateText = unlocks.recognitionRevealed
-          ? `${recog.stageLabel} ${recog.pct}%`
-          : recogLevel === 'danger'
-            ? '反噬逼近'
-            : state.h >= 8
-              ? '躁动'
-              : '平静';
-        const moodTitle = unlocks.recognitionRevealed
-          ? `阿契情绪与反噬监测（承认度 ${recog.pct}%）：${recog.glitchWhisper ?? recog.comment}`
-          : `阿契情绪监测（防系统反噬）：${recog.comment}`;
-        moodEl.innerHTML = `
-          <div class="shm-cell shm-recog${recogLevel === 'danger' ? ' danger' : ''}" title="${moodTitle}">
-            <div class="shm-row">
-              <b>${unlocks.recognitionRevealed ? '契灵反噬' : '情绪监测'}</b>
-              <strong>${moodStateText}</strong>
-            </div>
-            <i class="shm-bar" aria-hidden="true"><em style="width:${barPct}%"></em></i>
+      revealedMaxLevel = lv.level;
+    }
+    const cyclePill = document.getElementById('system-cycle-pill');
+    if (cyclePill) {
+      cyclePill.textContent = state.endless
+        ? `无尽 · 第 ${state.day} 日`
+        : state.maxDay <= 5
+          ? `第 ${state.day}/${state.maxDay} 日`
+          : `第 ${state.day} 日`;
+    }
+    const meritValEl = document.getElementById('system-merit-val');
+    if (meritValEl) {
+      meritValEl.textContent = String(state.pts);
+    }
+    const moodEl = document.getElementById('system-mood-meter');
+    if (moodEl) {
+      const barPct = Math.max(6, Math.min(100, unlocks.recognitionRevealed ? recog.pct : 12));
+      const moodStateText = unlocks.recognitionRevealed
+        ? `${recog.stageLabel} ${recog.pct}%`
+        : recogLevel === 'danger'
+          ? '反噬逼近'
+          : state.h >= 8
+            ? '躁动'
+            : '平静';
+      const moodTitle = unlocks.recognitionRevealed
+        ? `阿契情绪与反噬监测（承认度 ${recog.pct}%）：${recog.glitchWhisper ?? recog.comment}`
+        : `阿契情绪监测（防系统反噬）：${recog.comment}`;
+      moodEl.innerHTML = `
+        <div class="shm-cell shm-recog${recogLevel === 'danger' ? ' danger' : ''}" title="${escapeHtml(moodTitle)}">
+          <div class="shm-row">
+            <b>${unlocks.recognitionRevealed ? '契灵反噬' : '情绪监测'}</b>
+            <strong>${escapeHtml(moodStateText)}</strong>
           </div>
-        `;
-      }
-      const hostMetaEl = document.getElementById('system-host-meta');
-      if (hostMetaEl) {
-        const onLevelTab = activeSystemTab === 'level';
-        hostMetaEl.innerHTML = `
-          <button type="button" class="shm-level-btn${onLevelTab ? ' open' : ''}${lv.isMax ? ' max' : ''}" id="sys-level-toggle" aria-pressed="${onLevelTab}" title="点击切换至阿契等阶">
-            <div class="shm-row">
-              <span class="shm-lv-tag">Lv.${lv.level}</span>
-              <strong class="shm-lv-title">${lv.title}</strong>
-              <span class="shm-lv-exp">${lv.isMax ? '满阶' : `${lv.exp}/${lv.nextDef!.minExp}`}</span>
-            </div>
-            <i class="shm-lv-bar" aria-hidden="true"><em style="width:${lv.progressPct}%"></em></i>
-          </button>
-        `;
-      }
+          <i class="shm-bar" aria-hidden="true"><em style="width:${barPct}%"></em></i>
+        </div>
+      `;
+    }
+    const hostMetaEl = document.getElementById('system-host-meta');
+    if (hostMetaEl) {
+      const onLevelTab = activeSystemTab === 'level';
+      hostMetaEl.innerHTML = `
+        <button type="button" class="shm-level-btn${onLevelTab ? ' open' : ''}${lv.isMax ? ' max' : ''}" id="sys-level-toggle" aria-pressed="${onLevelTab}" title="点击切换至阿契等阶">
+          <div class="shm-row">
+            <span class="shm-lv-tag">Lv.${lv.level}</span>
+            <strong class="shm-lv-title">${escapeHtml(lv.title)}</strong>
+            <span class="shm-lv-exp">${lv.isMax ? '满阶' : `${lv.exp}/${lv.nextDef!.minExp}`}</span>
+          </div>
+          <i class="shm-lv-bar" aria-hidden="true"><em style="width:${lv.progressPct}%"></em></i>
+        </button>
+      `;
+    }
 
-      // 四大主功能页签按系统等级逐级显现（系统升级统一由左下角等级卡唤出）
-      const tabNumerals = ['壹', '贰', '叁', '肆'];
-      const tabsEl = byId('system-tabs');
-      let visibleTabIdx = 0;
-      tabsEl.querySelectorAll<HTMLButtonElement>('button[data-sys-tab]').forEach((btn) => {
-        const tabId = btn.dataset.sysTab as SystemTabId | undefined;
-        if (!tabId) return;
-        const minLv = SYSTEM_TAB_UNLOCK_LEVELS[tabId];
-        const unlocked = lv.level >= minLv;
-        btn.hidden = !unlocked;
-        btn.classList.toggle('sys-just-unlocked', unlocked && minLv > 1 && freshUnlockLevels.has(minLv));
-        if (unlocked) {
-          const idxEl = btn.querySelector<HTMLElement>('.sys-tab-idx');
-          if (idxEl) idxEl.textContent = tabNumerals[visibleTabIdx] ?? String(visibleTabIdx + 1);
-          visibleTabIdx += 1;
-        }
-      });
-      if (lv.level < SYSTEM_TAB_UNLOCK_LEVELS[activeSystemTab]) {
-        activeSystemTab = 'exchange';
+    // 四大主功能页签按系统等级逐级显现（系统升级统一由左下角等级卡唤出）
+    const tabNumerals = ['壹', '贰', '叁', '肆'];
+    const tabsEl = byId('system-tabs');
+    let visibleTabIdx = 0;
+    tabsEl.querySelectorAll<HTMLButtonElement>('button[data-sys-tab]').forEach((btn) => {
+      const tabId = btn.dataset.sysTab as SystemTabId | undefined;
+      if (!tabId) return;
+      const minLv = SYSTEM_TAB_UNLOCK_LEVELS[tabId];
+      const unlocked = lv.level >= minLv;
+      btn.hidden = !unlocked;
+      btn.classList.toggle('sys-just-unlocked', unlocked && minLv > 1 && freshUnlockLevels.has(minLv));
+      if (unlocked) {
+        const idxEl = btn.querySelector<HTMLElement>('.sys-tab-idx');
+        if (idxEl) idxEl.textContent = tabNumerals[visibleTabIdx] ?? String(visibleTabIdx + 1);
+        visibleTabIdx += 1;
       }
-      setSystemTab(activeSystemTab);
+    });
+    if (lv.level < SYSTEM_TAB_UNLOCK_LEVELS[activeSystemTab]) {
+      activeSystemTab = 'exchange';
+    }
+    setSystemTab(activeSystemTab);
 
+    if (activeSystemTab === 'level') {
       const drawerEl = document.getElementById('sys-level-drawer');
       if (drawerEl) {
         const infuseDisabled = inSite
@@ -1190,15 +776,15 @@ export function createDialogsController(
           return `<div class="sld-card${isCurrent ? ' current' : ' unlocked'}${justNew ? ' sys-just-unlocked' : ''}">
             <div class="sld-card-top">
               <span class="sld-lv">Lv.${def.level}</span>
-              <strong>${def.title}</strong>
+              <strong>${escapeHtml(def.title)}</strong>
               <i class="sld-state">${statusLabel}</i>
             </div>
-            <p class="sld-facade"><b>铺面 · ${def.facadeTitle}</b><span>${def.facadeNote}</span></p>
-            <ul class="sld-unlocks">${def.unlocks.map((u) => `<li>${u}</li>`).join('')}</ul>
+            <p class="sld-facade"><b>铺面 · ${escapeHtml(def.facadeTitle)}</b><span>${escapeHtml(def.facadeNote)}</span></p>
+            <ul class="sld-unlocks">${def.unlocks.map((u) => `<li>${escapeHtml(u)}</li>`).join('')}</ul>
           </div>`;
         }).join('');
 
-        const revealedRules = YONGAN_SHOP_RULES.filter((r) => isRuleRevealed(state, r));
+        const revealedRules = unlocks.revealedRules;
         const rulesSectionHtml =
           revealedRules.length > 0
             ? `<section class="sld-rules-sec" aria-label="永安铁律">
@@ -1211,11 +797,11 @@ export function createDialogsController(
                     .map(
                       (r) => `<article class="intel-rule-card${freshUnlockLevels.has(r.minLevel) ? ' sys-just-unlocked' : ''}">
                         <div class="intel-rc-head">
-                          <span class="intel-rc-num">${r.num}</span>
-                          <h4>${r.title}</h4>
+                          <span class="intel-rc-num">${escapeHtml(r.num)}</span>
+                          <h4>${escapeHtml(r.title)}</h4>
                         </div>
-                        <p class="intel-rc-body">${r.rule}</p>
-                        <p class="intel-rc-warn">※ ${r.warning}</p>
+                        <p class="intel-rc-body">${escapeHtml(r.rule)}</p>
+                        <p class="intel-rc-warn">※ ${escapeHtml(r.warning)}</p>
                       </article>`
                     )
                     .join('')}
@@ -1229,7 +815,7 @@ export function createDialogsController(
               ? ''
               : `<div class="sld-head sld-head-compact">
                   <button type="button" class="sld-infuse-btn" data-action="sys_infuse_exp" data-card-title="凝火升阶" ${infuseDisabled ? 'disabled' : ''}>
-                    ${infuseDisabled || `凝火升阶 · ${SYSTEM_EXP_INFUSE.costPts} 功德`}
+                    ${escapeHtml(infuseDisabled || `凝火升阶 · ${SYSTEM_EXP_INFUSE.costPts} 功德`)}
                   </button>
                 </div>`
           }
@@ -1237,19 +823,16 @@ export function createDialogsController(
           ${rulesSectionHtml}
         `;
       }
+    }
 
-      const statusEl = document.getElementById('system-shop-status');
-      if (statusEl) {
-        statusEl.innerHTML = '';
-      }
-
+    if (activeSystemTab === 'exchange') {
       byId('system-quests').innerHTML = state.dailyQuests
         .map(
           (q) =>
-            `<li class="${q.done ? 'quest-done' : ''}" title="${q.detail}">
+            `<li class="${q.done ? 'quest-done' : ''}" title="${escapeHtml(q.detail)}">
               <span class="sq-mark">${q.done ? '✓' : '○'}</span>
-              <strong>${q.title.replace(/^[^·]+·\s*/, '')}</strong>
-              ${q.done ? '' : `<b>+${q.rewardPts}</b>`}
+              <strong>${escapeHtml(q.title.replace(/^[^·]+·\s*/, ''))}</strong>
+              ${q.done ? '' : `<b>+${escapeHtml(q.rewardPts)}</b>`}
             </li>`
         )
         .join('');
@@ -1290,17 +873,17 @@ export function createDialogsController(
         btn.innerHTML = `<div class="sc-emblem">${SHOP_ITEM_ICONS[opts.icon]}</div>
           <div class="sc-main">
             <div class="sc-title-row">
-              <strong class="sc-title">${opts.title}</strong>
+              <strong class="sc-title">${escapeHtml(opts.title)}</strong>
               ${opts.justUnlocked ? '<span class="sc-new-pill">新</span>' : ''}
-              ${opts.ownedText ? `<span class="sc-owned">${opts.ownedText}</span>` : ''}
+              ${opts.ownedText ? `<span class="sc-owned">${escapeHtml(opts.ownedText)}</span>` : ''}
             </div>
-            <p class="sc-desc">${shortEffect}</p>
+            <p class="sc-desc">${escapeHtml(shortEffect)}</p>
           </div>
           <div class="sc-side">
-            <span class="sc-price">${opts.priceText}</span>
-            <span class="sc-cta">${opts.disabledReason ? opts.disabledReason : opts.ctaText}</span>
+            <span class="sc-price">${escapeHtml(opts.priceText)}</span>
+            <span class="sc-cta">${escapeHtml(opts.disabledReason ? opts.disabledReason : opts.ctaText)}</span>
           </div>
-          ${opts.ownedStamp ? `<span class="sc-stamp">${opts.ownedStamp}</span>` : ''}`;
+          ${opts.ownedStamp ? `<span class="sc-stamp">${escapeHtml(opts.ownedStamp)}</span>` : ''}`;
         return btn;
       };
 
@@ -1452,16 +1035,171 @@ export function createDialogsController(
       } else {
         setExchangeSubtab(activeExchangeSub);
       }
+    }
 
-      setSystemTab(activeSystemTab);
-      systemPanel.render(state, freshUnlockLevels);
+    syncSystemPanel(state, activeSystemTab);
+    if (activeSystemTab === 'visitors') {
       systemHooks.onSyncRoster?.(state);
+    }
+  }
+
+  return {
+    markLogSeen(count: number) {
+      ledger.markLogSeen(count);
+    },
+    isAnyOpen() {
+      if (confirmDialog.open) return confirmDialog;
+      if (dawnDialog.open) return dawnDialog;
+      if (settingsDialog.open) return settingsDialog;
+      if (systemDialog.open) return systemDialog;
+      if (ledgerDialog.open) return ledgerDialog;
+      return null;
+    },
+    openSettings(state?: GameState) {
+      renderSettingsPanel(state ?? lastSettingsState);
+      setSettingsTab(activeSettingsTab);
+      const status = document.getElementById('backup-status');
+      if (status) status.textContent = '';
+      safeShowModal(settingsDialog);
+    },
+    openLedger(state: GameState) {
+      ledger.open(state);
+    },
+    flipLedgerPage(delta: number) {
+      ledger.flipPage(delta);
+    },
+    openSystemShop(state: GameState, initialTab?: SystemTabId) {
+      const lv = computeSystemLevel(state);
+      let lockedMsg = '';
+      if (initialTab) {
+        const targetTab: SystemTabId = initialTab === 'codex' ? 'intel' : initialTab;
+        const minLv = SYSTEM_TAB_UNLOCK_LEVELS[targetTab];
+        if (lv.level >= minLv) {
+          activeSystemTab = targetTab;
+        } else {
+          activeSystemTab = 'level';
+          lockedMsg = `「${SYS_TAB_TITLES[targetTab] ?? targetTab}」需阿契升至 Lv.${minLv} 方可启封。`;
+        }
+      }
+      renderSystemShopContent(state);
+      safeShowModal(systemDialog);
+      if (lockedMsg) {
+        showShopToast(lockedMsg);
+      }
+    },
+    getActiveSystemTab() {
+      return activeSystemTab;
+    },
+    confirmDanger(text: string, onConfirm: () => void) {
+      pendingConfirm = onConfirm;
+      byId('consequence').textContent = text;
+      safeShowModal(confirmDialog);
+    },
+    openDawnRitual(
+      state: GameState,
+      survivedDay: number,
+      prevOutcome: NightOutcome | undefined,
+      onClose?: () => void
+    ) {
+      pendingDawnClose = onClose ?? null;
+      const prevNight =
+        getNightOrderById(state.nightOrderHistory?.[survivedDay]) ??
+        getScheduledNightOrder(survivedDay, state.h);
+      const almanac = getAlmanacDailyNote(state.day);
+      const starved = state.starveStreak > 0;
+      const survivedPeak = Boolean(prevNight.peak && prevOutcome === 'success');
+
+      const seal = starved ? '危' : survivedPeak ? '胜' : '存';
+      const title = starved
+        ? '今天惊险活下来了 · 急需补粮'
+        : survivedPeak
+          ? '顶格诡夜生还 · 今天成功活下来了！'
+          : '今天成功活下来了';
+
+      const quoteByOutcome: Record<string, string> = {
+        success: '门外诡影随晨雾散尽，门楣「纸」「火」双红灯与平安烛安稳燃至五更。阿契已核销昨夜阴账，又从诡异小镇手里抢回一天性命。',
+        rested: '昨夜早早落闩熄灯，铺门紧闭未沾半点阴风。鸡鸣声起时门缝透进微光，你在静寂中安然熬到了天明。',
+        refused: '你死守门闩未让诡异得逞，虽少挣一笔夜赏，但总算平平安安把这条命留到了天亮。',
+        pressed: '昨夜借人情强行压住了局面，账上虽添一笔暗债，好歹又把白昼盼了回来。',
+        failed: '昨夜惊魂险些失守，所幸红灯未绝、性命尚在——今日务必净铺整备，莫让阴气继续蔓延。',
+        fled: '昨夜退避保住一命，天明雾散后铺门犹在，重新打起精神应对今日阳账吧。'
+      };
+
+      const sealEl = byId('dawn-seal');
+      sealEl.textContent = seal;
+      sealEl.classList.remove('stamp-drop');
+      void sealEl.offsetWidth;
+      sealEl.classList.add('stamp-drop');
+
+      byId('dawn-kicker').textContent = '鸡鸣卯时 · 今日存活签核';
+      byId('dawn-ritual-title').textContent = title;
+      byId('dawn-quote').textContent = quoteByOutcome[prevOutcome ?? 'success'] ?? quoteByOutcome.success;
+
+      byId('dawn-survived-label').textContent = '熬过时辰：戌 → 亥 → 子 → 丑 → 寅 → 卯';
+      byId('dawn-remaining-label').textContent = '卯时 06:00 · 天色已明';
+      byId('dawn-progress-fill').style.width = '100%';
+
+      const outcomeText = OUTCOME_LABELS[prevOutcome ?? ''] ?? '平安度夜';
+      const rationText = starved
+        ? `断供警告（${state.starveStreak}/2）· 工时 −1`
+        : `已耗 1 份 · 余 ${state.ration} 份`;
+      const dawnPassives: string[] = [];
+      if (state.upgrades.includes('jade_censer')) dawnPassives.push('沉香炉：阴气−2');
+      if (state.upgrades.includes('cinnabar_inkstone')) dawnPassives.push('朱砂压契砚：阴气−1');
+      const censerBonus = dawnPassives.length > 0 ? `（${dawnPassives.join(' · ')}）` : '';
+
+      const items: Array<[string, string, boolean?]> = [
+        ['昨夜结账', outcomeText, prevOutcome === 'failed' || prevOutcome === 'fled'],
+        ['生存口粮', rationText, starved || state.ration === 0],
+        ['铺面阴气', `阴气 ${state.h}${censerBonus}`, state.h >= 12],
+        ['当前资产', `现金 ${state.m} · 功德 ${state.pts} · 纸料 ${state.s}`, false]
+      ];
+      byId('dawn-tally').innerHTML = items
+        .map(
+          ([k, v, warn]) =>
+            `<div class="${warn ? 'warn' : ''}"><dt>${escapeHtml(k)}</dt><dd>${escapeHtml(v)}</dd></div>`
+        )
+        .join('');
+
+      dawnTearing = false;
+      window.clearTimeout(dawnTearTimer);
+      calStackEl?.classList.remove('is-tearing');
+      calBoardEl?.classList.remove('is-tearing');
+      const confirmBtn = byId<HTMLButtonElement>('dawn-ritual-confirm');
+      confirmBtn.disabled = false;
+
+      const prevNumEl = document.getElementById('cal-prev-num');
+      const prevCnEl = document.getElementById('cal-prev-cn');
+      const nextNumEl = document.getElementById('cal-next-num');
+      const nextCnEl = document.getElementById('cal-next-cn');
+      if (prevNumEl) prevNumEl.textContent = String(survivedDay).padStart(2, '0');
+      if (prevCnEl) prevCnEl.textContent = `第 ${CN_NUM[survivedDay] ?? survivedDay} 日`;
+      if (nextNumEl) nextNumEl.textContent = String(state.day).padStart(2, '0');
+      if (nextCnEl) nextCnEl.textContent = `第 ${CN_NUM[state.day] ?? state.day} 日`;
+
+      byId('dawn-next-badge').textContent = '通胜新页';
+      byId('dawn-next-title').textContent = almanac.ganzhi;
+      byId('dawn-next-yi').textContent = `${almanac.yi} · ${almanac.ji}`;
+      byId('dawn-next-line').textContent = almanac.proverb;
+      const previewTitleEl = document.getElementById('cal-preview-title');
+      const previewYiEl = document.getElementById('cal-preview-yi');
+      if (previewTitleEl) previewTitleEl.textContent = almanac.yi;
+      if (previewYiEl) previewYiEl.textContent = almanac.ji;
+      byId('dawn-confirm-label').textContent = '撕下旧黄历 · 迎明日开铺';
+
+      safeShowModal(dawnDialog);
+      confirmBtn.focus({ preventScroll: true });
+    },
+    renderSystemShop(state: GameState) {
+      lastSystemState = state;
+      if (revealedMaxLevel === null) {
+        revealedMaxLevel = computeSystemLevel(state).level;
+      }
+      if (!systemDialog.open) return;
+      renderSystemShopContent(state);
     },
     renderLedger(state: GameState) {
-      if (!ledgerDialog.open) {
-        ledgerViewDay = state.day;
-      }
-      renderLedgerPage(state);
+      ledger.render(state);
     }
   };
 }

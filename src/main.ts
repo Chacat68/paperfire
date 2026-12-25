@@ -3,7 +3,7 @@ import { getBodyAnomalyForDay } from './data/immersion';
 import { getDayMeta, getNightOrderById, getScheduledNightOrder } from './data/night';
 import { STREET_SHOP_META } from './data/streetDialogues';
 import { GAMEPLAY_UNLOCK_DAYS } from './data/systemShop';
-import type { ActionOption, GameState, StreetShopId } from './data/types';
+import type { ActionOption, GameState, StageView, StreetShopId } from './data/types';
 import {
   buyInspectionTool,
   buyShopUpgrade,
@@ -16,9 +16,7 @@ import {
   flipToNight,
   forecastTomorrowIntel,
   getDayOneGuideTip,
-  getPhaseDurationSec,
   getStageView,
-  hasEndlessEdict,
   hasSkill,
   importBackupCode,
   infuseSystemExp,
@@ -36,15 +34,27 @@ import {
 import { createComic2DScene } from './scene/comic2dScene';
 import { actionIdToShopFx } from './scene/shopInteractFx';
 import { createSfx, resolveAmbientScene, type FolkPreviewKind, type ViralAudioKind } from './ui/audio';
+import { buildClockView } from './ui/clock';
 import { createDialogsController } from './ui/dialogs';
-import { createEndingScreenController } from './ui/endingScreen';
+import type { EndingScreenController } from './ui/endingScreen';
 import type { EpilogueController } from './ui/epilogue';
-import { createHudController, type ClockView } from './ui/hud';
+import { createHudController } from './ui/hud';
 import type { PrologueController } from './ui/prologue';
-import { createRosterController } from './ui/roster';
+import type { RosterController } from './ui/roster';
 import { renderStage } from './ui/stage';
 import { createSystemMascotController } from './ui/systemMascot';
 import { createTitleScreenController } from './ui/titleScreen';
+
+function playStreetEnterSfx(shopId: StreetShopId, fallback: 'paper' | 'wood' = 'wood') {
+  const meta = STREET_SHOP_META[shopId];
+  if (meta?.enterSfx === 'abacus') sfx.abacus();
+  else if (meta?.enterSfx === 'tea') sfx.teaPour();
+  else if (meta?.enterSfx === 'bell') sfx.bellChime();
+  else if (meta?.enterSfx === 'incense') sfx.incenseTap();
+  else if (meta?.enterSfx === 'wood') sfx.woodTap();
+  else if (fallback === 'paper') sfx.paper();
+  else sfx.woodTap();
+}
 
 const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -58,10 +68,15 @@ let prologueLoading = false;
 function loadPrologue(): Promise<PrologueController> {
   if (prologueCtrl) return Promise.resolve(prologueCtrl);
   if (!prologuePromise) {
-    prologuePromise = import('./ui/prologue').then(({ createPrologueController }) => {
-      prologueCtrl = createPrologueController(sfx);
-      return prologueCtrl;
-    });
+    prologuePromise = import('./ui/prologue')
+      .then(({ createPrologueController }) => {
+        prologueCtrl = createPrologueController(sfx);
+        return prologueCtrl;
+      })
+      .catch((err) => {
+        prologuePromise = null;
+        throw err;
+      });
   }
   return prologuePromise;
 }
@@ -71,6 +86,7 @@ const prologue = {
       prologueCtrl.play(onComplete);
       return;
     }
+    if (prologueLoading) return;
     prologueLoading = true;
     syncClockHud();
     void loadPrologue()
@@ -96,10 +112,15 @@ let epilogueLoading = false;
 function loadEpilogue(): Promise<EpilogueController> {
   if (epilogueCtrl) return Promise.resolve(epilogueCtrl);
   if (!epiloguePromise) {
-    epiloguePromise = import('./ui/epilogue').then(({ createEpilogueController }) => {
-      epilogueCtrl = createEpilogueController(sfx);
-      return epilogueCtrl;
-    });
+    epiloguePromise = import('./ui/epilogue')
+      .then(({ createEpilogueController }) => {
+        epilogueCtrl = createEpilogueController(sfx);
+        return epilogueCtrl;
+      })
+      .catch((err) => {
+        epiloguePromise = null;
+        throw err;
+      });
   }
   return epiloguePromise;
 }
@@ -109,6 +130,7 @@ const epilogue = {
       epilogueCtrl.play(curState, onComplete);
       return;
     }
+    if (epilogueLoading) return;
     epilogueLoading = true;
     syncClockHud();
     void loadEpilogue()
@@ -124,24 +146,117 @@ const epilogue = {
       });
   },
   exportSummaryCard(curState: GameState, onExported: () => void) {
-    void loadEpilogue().then((ctrl) => {
-      if (ctrl.exportSummaryCard(curState)) onExported();
-    });
+    void loadEpilogue()
+      .then((ctrl) => {
+        if (ctrl.exportSummaryCard(curState)) onExported();
+      })
+      .catch(() => {
+        // ignore transient dynamic import failure
+      });
   },
   isOpen(): boolean {
     return epilogueLoading || Boolean(epilogueCtrl?.isOpen());
   }
 };
-const endingScreen = createEndingScreenController((kind) => {
-  if (kind === 'ledger') byId('open-ledger').click();
-  else if (kind === 'settings') byId('open-settings').click();
-  else {
-    sfx.paper();
-    dialogs.openSystemShop(state);
-    syncClockHud();
+let endingScreenCtrl: EndingScreenController | null = null;
+let endingScreenPromise: Promise<EndingScreenController> | null = null;
+let pendingEndingSync: { screen: StageView; onRunMove: (move: ActionOption) => void } | null = null;
+function loadEndingScreen(): Promise<EndingScreenController> {
+  if (endingScreenCtrl) return Promise.resolve(endingScreenCtrl);
+  if (!endingScreenPromise) {
+    endingScreenPromise = import('./ui/endingScreen')
+      .then(({ createEndingScreenController }) => {
+        endingScreenCtrl = createEndingScreenController((kind) => {
+          if (kind === 'ledger') byId('open-ledger').click();
+          else if (kind === 'settings') byId('open-settings').click();
+          else {
+            sfx.paper();
+            dialogs.openSystemShop(state);
+            syncClockHud();
+          }
+        });
+        return endingScreenCtrl;
+      })
+      .catch((err) => {
+        endingScreenPromise = null;
+        throw err;
+      });
   }
-});
-const roster = createRosterController(() => sfx.paper());
+  return endingScreenPromise;
+}
+const endingScreen = {
+  sync(curState: GameState, screen: StageView, onRunMove: (move: ActionOption) => void) {
+    const isEnded = curState.phase === 'end' || curState.phase === 'bad_end';
+    if (!isEnded) {
+      pendingEndingSync = null;
+      endingScreenCtrl?.sync(curState, screen, onRunMove);
+      return;
+    }
+    if (endingScreenCtrl) {
+      endingScreenCtrl.sync(curState, screen, onRunMove);
+      return;
+    }
+    pendingEndingSync = { screen, onRunMove };
+    void loadEndingScreen()
+      .then((ctrl) => {
+        if (pendingEndingSync && (state.phase === 'end' || state.phase === 'bad_end')) {
+          ctrl.sync(state, pendingEndingSync.screen, pendingEndingSync.onRunMove);
+          syncClockHud();
+        }
+      })
+      .catch(() => {
+        // ignore transient dynamic import failure
+      });
+  },
+  isActive(): boolean {
+    return Boolean(endingScreenCtrl?.isActive());
+  },
+  setFxPaused(paused: boolean) {
+    endingScreenCtrl?.setFxPaused(paused);
+  }
+};
+
+let rosterCtrl: RosterController | null = null;
+let rosterPromise: Promise<RosterController> | null = null;
+function loadRoster(): Promise<RosterController> {
+  if (rosterCtrl) return Promise.resolve(rosterCtrl);
+  if (!rosterPromise) {
+    rosterPromise = import('./ui/roster')
+      .then(({ createRosterController }) => {
+        rosterCtrl = createRosterController(() => sfx.paper());
+        return rosterCtrl;
+      })
+      .catch((err) => {
+        rosterPromise = null;
+        throw err;
+      });
+  }
+  return rosterPromise;
+}
+const roster = {
+  sync(curState: GameState, initialCharId?: string) {
+    if (rosterCtrl) {
+      rosterCtrl.sync(curState, initialCharId);
+      return;
+    }
+    void loadRoster()
+      .then((ctrl) => {
+        ctrl.sync(state, initialCharId);
+      })
+      .catch(() => {});
+  },
+  selectCharacter(curState: GameState, charId: string) {
+    if (rosterCtrl) {
+      rosterCtrl.selectCharacter(curState, charId);
+      return;
+    }
+    void loadRoster()
+      .then((ctrl) => {
+        ctrl.selectCharacter(state, charId);
+      })
+      .catch(() => {});
+  }
+};
 const systemMascot = createSystemMascotController(() => {
   sfx.paper();
   dialogs.openSystemShop(state);
@@ -222,13 +337,7 @@ const sceneCtrl = createComic2DScene(
   (shopId: StreetShopId) => {
     if (state.phase !== 'day' || state.dayTab !== 'street') return;
     openStreetShop(state, shopId);
-    const meta = STREET_SHOP_META[shopId];
-    if (meta?.enterSfx === 'abacus') sfx.abacus();
-    else if (meta?.enterSfx === 'tea') sfx.teaPour();
-    else if (meta?.enterSfx === 'bell') sfx.bellChime();
-    else if (meta?.enterSfx === 'incense') sfx.incenseTap();
-    else if (meta?.enterSfx === 'wood') sfx.woodTap();
-    else sfx.paper();
+    playStreetEnterSfx(shopId, 'paper');
     render();
   },
   (eerie: boolean) => sfx.talkTick(eerie),
@@ -239,98 +348,6 @@ const sceneCtrl = createComic2DScene(
 
 let state: GameState = loadRun();
 let currentActions = new Map<string, ActionOption>();
-
-function shichenOf(hour: number): string {
-  const h = ((hour % 24) + 24) % 24;
-  if (h === 23 || h === 0) return '子时';
-  if (h <= 2) return '丑时';
-  if (h <= 4) return '寅时';
-  if (h <= 6) return '卯时';
-  if (h <= 8) return '辰时';
-  if (h <= 10) return '巳时';
-  if (h <= 12) return '午时';
-  if (h <= 14) return '未时';
-  if (h <= 16) return '申时';
-  if (h <= 18) return '酉时';
-  if (h <= 20) return '戌时';
-  return '亥时';
-}
-
-function formatMMSS(sec: number): string {
-  const s = Math.max(0, Math.floor(sec));
-  const mm = String(Math.floor(s / 60)).padStart(2, '0');
-  const ss = String(s % 60).padStart(2, '0');
-  return `${mm}:${ss}`;
-}
-
-function formatHHMM(totalMinutes: number): { shichen: string; hhmm: string } {
-  const mins = ((Math.round(totalMinutes) % 1440) + 1440) % 1440;
-  const h = Math.floor(mins / 60);
-  const m = mins % 60;
-  return {
-    shichen: shichenOf(h),
-    hhmm: `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`
-  };
-}
-
-function buildClockView(paused: boolean, pauseTag?: string): ClockView {
-  const totalSec = Math.max(
-    1,
-    getPhaseDurationSec(state.phase, state.difficulty, hasEndlessEdict(state, 'fog_clock'))
-  );
-  const remSec = Math.max(0, Math.min(totalSec, state.phaseRemainingSec));
-  if (state.phase === 'day') {
-    const elapsed = Math.max(0, Math.min(1, 1 - remSec / totalSec));
-    const { shichen, hhmm } = formatHHMM(360 + elapsed * 720); // 06:00 → 18:00
-    return {
-      periodText: `白天 · ${shichen} ${hhmm}`,
-      countdownLabel: '距入夜落锁',
-      countdownText: formatMMSS(remSec),
-      progressPct: (remSec / totalSec) * 100,
-      urgent: remSec <= 30,
-      paused,
-      pauseTag
-    };
-  }
-  if (state.phase === 'board' || state.phase === 'site') {
-    const elapsed = Math.max(0, Math.min(1, 1 - remSec / totalSec));
-    const { shichen, hhmm } = formatHHMM(1110 + elapsed * 690); // 18:30 → 06:00
-    return {
-      periodText: `夜里 · ${shichen} ${hhmm}`,
-      countdownLabel: state.phase === 'site' ? '距时辰失控' : '距五更天明',
-      countdownText: formatMMSS(remSec),
-      progressPct: (remSec / totalSec) * 100,
-      urgent: remSec <= 30,
-      paused,
-      pauseTag
-    };
-  }
-  if (state.phase === 'settle') {
-    return {
-      periodText: '将晓 · 卯时 05:50',
-      countdownLabel: '五更已尽 · 待迎天明',
-      countdownText: '00:00',
-      progressPct: 100,
-      urgent: false
-    };
-  }
-  if (state.phase === 'end') {
-    return {
-      periodText: '天明 · 卯时 06:00',
-      countdownLabel: '阴阳合账已定',
-      countdownText: '已结',
-      progressPct: 100,
-      urgent: false
-    };
-  }
-  return {
-    periodText: '子夜 · 停摆',
-    countdownLabel: '灯火俱灭',
-    countdownText: '00:00',
-    progressPct: 0,
-    urgent: true
-  };
-}
 
 function isModalPaused(): boolean {
   return titleScreen.isOpen() || prologue.isOpen() || epilogue.isOpen() || Boolean(dialogs.isAnyOpen()) || document.hidden;
@@ -354,7 +371,7 @@ function syncClockHud() {
   sceneCtrl?.setPaused(modalPaused || endingScreen.isActive());
   systemMascot.setPaused(modalPaused || endingScreen.isActive());
   endingScreen.setFxPaused(modalPaused);
-  hud.renderClock(buildClockView(modalPaused || reading, reading ? '听客暂停' : '暂停'));
+  hud.renderClock(buildClockView(state, modalPaused || reading, reading ? '听客暂停' : '暂停'));
 }
 
 function startFreshRun(options: CreateRunOptions = {}, playPrologue = true) {
@@ -702,7 +719,6 @@ function render() {
     }
   );
   hud.render(state, screen);
-  syncClockHud();
   syncAmbientAudio();
   currentActions = renderStage(
     byId('stage'),
@@ -881,12 +897,7 @@ function runMove(move: ActionOption) {
     sfx.creak();
   } else if (move.id.startsWith('enter_shop_')) {
     const sid = move.id.slice('enter_shop_'.length) as StreetShopId;
-    const meta = STREET_SHOP_META[sid];
-    if (meta?.enterSfx === 'abacus') sfx.abacus();
-    else if (meta?.enterSfx === 'tea') sfx.teaPour();
-    else if (meta?.enterSfx === 'bell') sfx.bellChime();
-    else if (meta?.enterSfx === 'incense') sfx.incenseTap();
-    else sfx.woodTap();
+    playStreetEnterSfx(sid, 'wood');
   } else if (move.id.startsWith('chat_street_')) {
     const mood = state.streetShopReply?.mood;
     if (mood === 'eerie') sfx.creak();
@@ -1014,7 +1025,7 @@ function tickPhaseClock() {
   if (state.phaseRemainingSec > 0) {
     // 节流存盘：仅每 10 秒同步写入一次 localStorage，降低主线程序列化开销（切后台与卸载时另有兜底保存）
     if (state.phaseRemainingSec % 10 === 0) {
-      saveRun(state);
+      saveRun(state, undefined, { syncMeta: false });
     }
     syncClockHud();
     return;
@@ -1068,20 +1079,19 @@ byId('open-settings').addEventListener('click', () => {
 
 byId('open-ledger').addEventListener('click', () => {
   sfx.paper();
+  hud.renderLedgerResources(state);
   dialogs.openLedger(state);
   syncClockHud();
 });
 
 byId('toggle-audio').addEventListener('click', () => {
   sfx.toggle();
-  hud.syncAudioUI(sfx);
   syncAmbientAudio();
 });
 
 const audioVolumeEl = document.getElementById('audio-volume') as HTMLInputElement | null;
 audioVolumeEl?.addEventListener('input', () => {
   sfx.setVolume(Number(audioVolumeEl.value) / 100);
-  hud.syncAudioUI(sfx);
   syncAmbientAudio();
 });
 audioVolumeEl?.addEventListener('change', () => {
@@ -1091,7 +1101,6 @@ audioVolumeEl?.addEventListener('change', () => {
 const audioAmbientEl = document.getElementById('audio-ambient-volume') as HTMLInputElement | null;
 audioAmbientEl?.addEventListener('input', () => {
   sfx.setAmbientVolume(Number(audioAmbientEl.value) / 100);
-  hud.syncAudioUI(sfx);
   syncAmbientAudio();
 });
 audioAmbientEl?.addEventListener('change', () => {
@@ -1130,6 +1139,8 @@ byId('stage').addEventListener('click', (event) => {
 
 document.addEventListener('keydown', (event) => {
   if (titleScreen.isOpen() || prologue.isOpen() || epilogue.isOpen()) return;
+  const targetEl = event.target as HTMLElement | null;
+  if (targetEl?.closest('input, textarea, select, [contenteditable="true"]')) return;
   if (byId('transition-curtain').classList.contains('show')) hud.hideTransition();
   if (event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
   const openDialog = dialogs.isAnyOpen();
