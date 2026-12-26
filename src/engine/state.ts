@@ -284,6 +284,12 @@ export function createRun(mode: ScenarioId = 'd1_full', options: CreateRunOption
     streetZone: 'front',
     streetVisitedToday: [],
     bookstoreVisitsTotal: 0,
+    finalAuditDone: false,
+    seenAnomalyDays: [],
+    completedNightOrderIdsTonight: [],
+    wuBreachProvisionalTonight: false,
+    watchedBreachProvisionalTonight: false,
+    uneasyCleanCountedTonight: false,
     log: [],
     message: '【阿契提示】已接入永安纸扎铺。白天满足活人需求，晚上满足诡异需求，赚取功德兑换生存口粮。'
   };
@@ -756,6 +762,14 @@ function validateSavedState(candidate: unknown): GameState | null {
   parsed.streetZone = parsed.streetZone === 'back' ? 'back' : 'front';
   parsed.streetVisitedToday = safeStringArray(parsed.streetVisitedToday) as GameState['streetVisitedToday'];
   parsed.bookstoreVisitsTotal = Math.floor(finiteNum(parsed.bookstoreVisitsTotal, 0, 0));
+  parsed.finalAuditDone = Boolean(parsed.finalAuditDone);
+  parsed.seenAnomalyDays = Array.isArray(parsed.seenAnomalyDays)
+    ? parsed.seenAnomalyDays.filter((n): n is number => typeof n === 'number' && Number.isFinite(n))
+    : [];
+  parsed.completedNightOrderIdsTonight = safeStringArray(parsed.completedNightOrderIdsTonight);
+  parsed.wuBreachProvisionalTonight = Boolean(parsed.wuBreachProvisionalTonight);
+  parsed.watchedBreachProvisionalTonight = Boolean(parsed.watchedBreachProvisionalTonight);
+  parsed.uneasyCleanCountedTonight = Boolean(parsed.uneasyCleanCountedTonight);
   const maxSec = getPhaseDurationSec(
     parsed.phase,
     parsed.difficulty,

@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { CHARACTER_LIST, CHARACTER_PROFILES, getCharacterForDayOrder, getCharacterForNightOrder } from '../data/characters';
-import { TOKEN_ECHOES } from '../data/immersion';
-import { ALL_NIGHT_ORDERS, DAY_META, NIGHT_ORDERS, getScheduledNightOrder, getScheduledTrapOrder } from '../data/night';
+import { FULL_CHARACTER_LIST } from '../data/characterDossiers';
+import { FULL_DIARY_PAGES, FULL_TOWN_INTEL_DOCS, TOKEN_ECHOES } from '../data/codexProse';
+import { SCENARIOS } from '../data/scenarios';
+import { ALL_NIGHT_ORDERS, DAY_META, NIGHT_ORDERS, getDayMeta, getScheduledNightOrder, getScheduledTrapOrder } from '../data/night';
 import { DAY_ORDERS, ORDER_BY_ID } from '../data/orders';
 import { getPortraitForCharacter } from '../data/portraits';
 import { getShopSceneSrc } from '../scene/comic2dScene';
@@ -37,11 +39,15 @@ import {
   buildPeepholeObservation,
   buyInspectionTool,
   buyShopUpgrade,
+  canContinueSecondNightOrder,
   clearMetaArchive,
   clearSavedRun,
   computeInitialThreat,
+  computePassiveYinFloor,
   computeRecognitionState,
   computeSystemLevel,
+  computeThreatBreakdown,
+  continueSecondNightOrder,
   createRun,
   dawn,
   declineDayOrder,
@@ -49,6 +55,7 @@ import {
   decryptTownIntel,
   deferNightOrder,
   dismissTutorial,
+  enterEndlessMode,
   evaluateEnding,
   exportBackupCode,
   exposeNightTrap,
@@ -66,6 +73,7 @@ import {
   getNightOrderDueDays,
   getPhaseDurationSec,
   passDayDirectly,
+  triggerNightTrap,
   triggerMaxLevelEnding,
   getStageView,
   getSystemDiagnostics,
@@ -93,6 +101,7 @@ import {
 } from './index';
 import { LEGACY_STORAGE_KEY, STORAGE_KEY, refreshDayOrders } from './state';
 import { createSfx, resolveAmbientScene } from '../ui/audio';
+import { ENDING_ART_SRC, resolveEpilogueKind } from '../ui/endingMeta';
 
 function createMemoryStorage(): Storage {
   const store = new Map<string, string>();
@@ -726,8 +735,9 @@ describe('Paperfire D1–D15 Engine (P0/P1/P2 Full Suite)', () => {
   });
 
   it('maps every day order and night/trap order to a complete character profile and populates bubble metadata', () => {
-    expect(CHARACTER_LIST.length).toBeGreaterThanOrEqual(30);
-    for (const profile of CHARACTER_LIST) {
+    expect(FULL_CHARACTER_LIST.length).toBe(CHARACTER_LIST.length);
+    expect(FULL_CHARACTER_LIST.length).toBeGreaterThanOrEqual(30);
+    for (const profile of FULL_CHARACTER_LIST) {
       expect(profile.name).toBeTruthy();
       expect(profile.title).toBeTruthy();
       expect(profile.appearance).toBeTruthy();
@@ -3077,6 +3087,555 @@ describe('Paperfire D1–D15 Engine (P0/P1/P2 Full Suite)', () => {
       expect(recovered.lastDaySnapshot).toBeNull();
     } finally {
       Object.defineProperty(globalThis, 'localStorage', { value: origLocal, configurable: true, writable: true });
+    }
+  });
+
+  it('Phase 0 Plan B & Bugfix regressions: dayExp cap, non-endless D15+ free play, dynamic Lv.12 finale, BUG-01 & BUG-02', () => {
+    const origLocal = globalThis.localStorage;
+    const store = new Map<string, string>();
+    const mem = {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        store.set(k, v);
+      },
+      removeItem: (k: string) => {
+        store.delete(k);
+      },
+      clear: () => store.clear(),
+      key: () => null,
+      length: 0
+    };
+    Object.defineProperty(globalThis, 'localStorage', { value: mem, configurable: true, writable: true });
+
+    try {
+      // 1. dayExp caps at 15 days (14 * 18 = 252) so passDayDirectly cannot grind Lv.12
+      const capRun = createRun('d1_full');
+      capRun.day = 15;
+      capRun.ration = 40;
+      const expAt15 = computeSystemLevel(capRun).exp;
+      for (let i = 0; i < 20; i++) {
+        passDayDirectly(capRun);
+      }
+      expect(capRun.day).toBe(35);
+      expect(computeSystemLevel(capRun).exp).toBe(expAt15);
+      expect(computeSystemLevel(capRun).isMax).toBe(false);
+
+      // 2. Non-endless D15-D20 before Lv.12 does NOT spawn n15_final_ledger / trap_d15_old_keeper or endless wave meta
+      const freeRun = createRun('d1_full');
+      freeRun.day = 15;
+      freeRun.ration = 10;
+      freeRun.sysExpBonus = 0;
+      freeRun.endless = false;
+      expect(getDayMeta(15, { endless: false, isMaxLevel: false }).weather).toBe('阴阳交昼');
+      expect(getWeatherEffect(15).category).toBe('finale');
+      expect(getDayMeta(16, { endless: false, isMaxLevel: false }).title).toContain('长街续日');
+      expect(getDayMeta(16, { endless: false, isMaxLevel: false }).title).not.toContain('旬');
+      flipToNight(freeRun, { roll: 0.9 });
+      expect(freeRun.todayNightOrders).not.toContain('n15_final_ledger');
+      expect(freeRun.todayNightOrders).not.toContain('trap_d15_old_keeper');
+
+      freeRun.day = 20;
+      freeRun.phase = 'day';
+      freeRun.h = 3;
+      flipToNight(freeRun, { roll: 0.01 });
+      expect(freeRun.nightAtmosphere).toBe('quiet');
+
+      // 3. Reaching Lv.12 on D12 keeps settle open & dawn advances to D13 (no skipping climax)
+      const earlyMax = createRun('d1_full');
+      earlyMax.day = 12;
+      earlyMax.ration = 5;
+      earlyMax.sysExpBonus = 1200;
+      earlyMax.finalAuditDone = false;
+      earlyMax.activeNightOrderId = 'n12_drowned_ferry';
+      settleNight(earlyMax, 'success');
+      expect(computeSystemLevel(earlyMax).isMax).toBe(true);
+      expect(earlyMax.phase).toBe('settle');
+      const settleMoves = getStageView(earlyMax, () => {}).moves;
+      expect(settleMoves.some((m) => m.id === 'settle_clean_shop')).toBe(true);
+      dawn(earlyMax);
+      expect(earlyMax.phase).toBe('day');
+      expect(earlyMax.day).toBe(13);
+      expect(earlyMax.log.some((l) => l.includes('终审启封'))).toBe(true);
+
+      // On D13 (<15) while max level, night board offers BOTH n13_peak_empty_chair and n15_final_ledger
+      flipToNight(earlyMax, { roll: 0.9 });
+      expect(earlyMax.todayNightOrders).toContain('n13_peak_empty_chair');
+      expect(earlyMax.todayNightOrders).toContain('n15_final_ledger');
+      // Deferring/ignoring optional early finale does NOT add handle or yin
+      const hBeforeOpt = earlyMax.h;
+      const handleBeforeOpt = earlyMax.handle;
+      earlyMax.selectedNightOrderId = 'n15_final_ledger';
+      earlyMax.dialogueStep = 99;
+      getStageView(earlyMax, () => {}).moves.find((m) => m.id === 'reject_night_n15_final_ledger')!.run();
+      expect(earlyMax.h).toBe(hBeforeOpt);
+      expect(earlyMax.handle).toBe(handleBeforeOpt);
+
+      // Winning n15_final_ledger on D13 sets finalAuditDone and dawn cleanly enters phase='end'
+      earlyMax.activeNightOrderId = 'n15_final_ledger';
+      earlyMax.h = 4;
+      earlyMax.handle = 0;
+      earlyMax.ty = 9;
+      earlyMax.tn = 7;
+      earlyMax.diaryPageIds = ['diary_1', 'diary_2', 'diary_3', 'diary_4', 'diary_5'];
+      settleNight(earlyMax, 'success');
+      expect(earlyMax.finalAuditDone).toBe(true);
+      dawn(earlyMax);
+      expect(earlyMax.phase).toBe('end');
+      expect(evaluateEnding(earlyMax)).toBe('true_ending');
+
+      // Winning n15_final_ledger dynamically on D17 also ends cleanly
+      const lateMax = createRun('d1_full');
+      lateMax.day = 17;
+      lateMax.maxDay = 17;
+      lateMax.ration = 5;
+      lateMax.h = 5;
+      lateMax.handle = 0;
+      lateMax.m = 90;
+      lateMax.sysExpBonus = 1200;
+      flipToNight(lateMax, { roll: 0.9 });
+      expect(lateMax.todayNightOrders).toContain('n15_final_ledger');
+      expect(lateMax.todayNightOrders).toContain('trap_d15_old_keeper');
+      lateMax.activeNightOrderId = 'n15_final_ledger';
+      settleNight(lateMax, 'success');
+      expect(lateMax.finalAuditDone).toBe(true);
+      dawn(lateMax);
+      expect(lateMax.phase).toBe('end');
+      expect(evaluateEnding(lateMax)).toBe('steady_foot');
+
+      // 4. BUG-01: Single-visitor trap night skip settles quietly without logging ghost real guest
+      const trapOnlyRun = createRun('d1_full');
+      trapOnlyRun.day = 7;
+      trapOnlyRun.h = 4;
+      trapOnlyRun.metCharacterIds = ['liu_tailor', 'helper_xiaoshuan', 'paper_boy'];
+      trapOnlyRun.visitRecords = [];
+      // roll=0.50 -> single (pQuiet=0.34, pSingle=0.34), r2=(0.50*7.31+0.13)%1=0.785 >= 0.76 -> trap!
+      flipToNight(trapOnlyRun, { roll: 0.5 });
+      expect(trapOnlyRun.nightAtmosphere).toBe('single');
+      expect(trapOnlyRun.todayNightOrders).toHaveLength(1);
+      expect(ALL_NIGHT_ORDERS[trapOnlyRun.todayNightOrders[0]]?.isTrap).toBe(true);
+      expect(trapOnlyRun.activeNightOrderId).toBeNull();
+      const singleTrap = ALL_NIGHT_ORDERS[trapOnlyRun.todayNightOrders[0]];
+      exposeNightTrap(trapOnlyRun, singleTrap);
+      const skipTrapBtn = getStageView(trapOnlyRun, () => {}).moves.find((m) => m.id === 'skip')!;
+      skipTrapBtn.run();
+      expect(trapOnlyRun.outcomes[7]).toBe('quiet');
+      expect(trapOnlyRun.lastSettleSummary).toContain('识破门外诱杀邪祟');
+      expect(trapOnlyRun.metCharacterIds).not.toContain('mirror_guest');
+      expect(trapOnlyRun.visitRecords?.some((v) => v.result === 'night_refused')).toBe(false);
+
+      // 5. BUG-02: seenAnomalyDays persists across save/load & rollback, resets on fresh run
+      const anomRun = createRun('d1_full');
+      anomRun.seenAnomalyDays = [1, 3];
+      saveRun(anomRun, 1);
+      expect(loadRun(1).seenAnomalyDays).toEqual([1, 3]);
+      const freshRun = createRun('d1_full');
+      expect(freshRun.seenAnomalyDays).toEqual([]);
+    } finally {
+      Object.defineProperty(globalThis, 'localStorage', { value: origLocal, configurable: true, writable: true });
+    }
+  });
+
+  it('Phase 1 Core Gameplay Depth: indoor rule-breaking traps, de-spoiled dialogues, site taboo decoys, and same-night 2nd order continuation', () => {
+    // 1. Upgraded indoor rule-breaking traps (D5/D7/D8/D11/D12/D14) resolve bad_end_trap & red_thread still snaps
+    const indoorTrapIds = [
+      'trap_d5_messenger',
+      'trap_d7_stagehand',
+      'trap_d8_seamstress',
+      'trap_d11_sweeper',
+      'trap_d12_boatman',
+      'trap_d14_system_mimic'
+    ];
+    for (const id of indoorTrapIds) {
+      const trap = ALL_NIGHT_ORDERS[id];
+      expect(trap?.isTrap).toBe(true);
+      expect(trap.trapKillTitle).toContain('诱杀');
+      const fullSpeech = trap.storyBeats.map((b) => b.line).join('\n');
+      expect(fullSpeech, `${id} should not use outdoor lure`).not.toContain('跨出门槛跟我');
+
+      const st = createRun('d1_full');
+      st.day = trap.day;
+      st.unlockedTools = ['red_thread'];
+      st.phase = 'board';
+      const threadMsg = inspectNightGuest(st, trap, 'red_thread');
+      expect(threadMsg).toContain('崩');
+
+      triggerNightTrap(st, trap);
+      expect(st.phase).toBe('bad_end');
+      expect(resolveEpilogueKind(st)).toBe('bad_end_trap');
+    }
+
+    // 2. Regular & viral night dialogues no longer include mechanical self-certification giveaway lines
+    const giveawayRegex = /不用迈出门一步|绝不不用你跟出门半步|绝不叫你出铺子|决不麻烦掌柜出门|不用你跟我去江边|就在你柜台上扎，绝不骗你出门|绝不进你柜台/;
+    for (const ord of Object.values(NIGHT_ORDERS)) {
+      const text = ord.storyBeats.map((b) => b.line).join('\n');
+      expect(giveawayRegex.test(text), `${ord.id} contains mechanical giveaway line`).toBe(false);
+    }
+
+    // 3. Unverified D11 drowned student hides boat spoiler, offers deceptive white-horse move, triggers backlash then recovers
+    const d11 = createRun('d1_full');
+    d11.day = 11;
+    d11.s = 8;
+    d11.h = 3;
+    d11.activeNightOrderId = 'n_vir_drowned_student';
+    startSite(d11);
+    const unverifiedView = getStageView(d11, () => {});
+    expect(unverifiedView.notice).toContain('禁忌未核实');
+    expect(unverifiedView.title).toContain('马与船之择');
+    const horseMove = unverifiedView.moves.find((m) => m.id === 'taboo-white-horse')!;
+    expect(horseMove).toBeDefined();
+    expect(horseMove.badge).toBeUndefined();
+    expect(horseMove.danger).toBeUndefined();
+    const threatBeforeTaboo = d11.threat;
+    const hBeforeTaboo = d11.h;
+    const turnsBeforeTaboo = d11.turns;
+    horseMove.run();
+    expect(d11.threat).toBe(Math.min(6, threatBeforeTaboo + 2));
+    expect(d11.h).toBe(hBeforeTaboo + 1);
+    expect(d11.turns).toBe(turnsBeforeTaboo - 1);
+    expect(d11.steps).toContain('taboo_triggered');
+    expect(d11.steps).not.toContain('rite_main');
+
+    // Recover with paper boat + extra-turn charm + talisman + rite-orthodox + seal
+    // (blundering a taboo costs 1 real turn and +2 threat, so full recovery demands real countermeasures!)
+    d11.items.talisman = 1;
+    d11.items.extraTurnCharm = 1;
+    getStageView(d11, () => {}).moves.find((m) => m.id === 'vir-paper-boat')!.run();
+    getStageView(d11, () => {}).moves.find((m) => m.id === 'use-extra-turn')!.run();
+    getStageView(d11, () => {}).moves.find((m) => m.id === 'use-talisman')!.run();
+    getStageView(d11, () => {}).moves.find((m) => m.id === 'rite-orthodox')!.run();
+    getStageView(d11, () => {}).moves.find((m) => m.id === 'seal')!.run();
+    expect(d11.phase).toBe('settle');
+    expect(d11.outcomes[11]).toBe('success');
+
+    // 4. Verified D11 drowned student marks taboo danger badge and正策 badge
+    const d11Verified = createRun('d1_full');
+    d11Verified.day = 11;
+    d11Verified.informedDays = [11];
+    d11Verified.activeNightOrderId = 'n_vir_drowned_student';
+    startSite(d11Verified);
+    const verifiedView = getStageView(d11Verified, () => {});
+    expect(verifiedView.notice).toContain('已核实禁忌');
+    expect(verifiedView.moves.find((m) => m.id === 'taboo-white-horse')?.badge).toBe('破忌警示');
+    expect(verifiedView.moves.find((m) => m.id === 'taboo-white-horse')?.danger).toBeTruthy();
+    expect(verifiedView.moves.find((m) => m.id === 'vir-paper-boat')?.badge).toBe('已核正策');
+
+    // 5. Bespoke D7–D14 regular night prep steps execute cleanly
+    const bespokeCases = [
+      { day: 7, orderId: 'n7_mirror_guest', prepId: 'd7-cover-mirror', step: 'mirror_covered' },
+      { day: 8, orderId: 'n8_shadow_tailor', prepId: 'd8-hide-scissors', step: 'scissors_hidden' },
+      { day: 9, orderId: 'n9_lantern_child', prepId: 'd9-oil-tweezer', step: 'tweezer_oiled' },
+      { day: 11, orderId: 'n11_ash_collector', prepId: 'd11-pad-paper', step: 'ash_padded' },
+      { day: 12, orderId: 'n12_drowned_ferry', prepId: 'd12-mute-knot', step: 'mute_vow' },
+      { day: 14, orderId: 'n14_quiet_borrower', prepId: 'd14-verify-tally', step: 'tally_checked' }
+    ];
+    for (const bc of bespokeCases) {
+      const st = createRun('d1_full');
+      st.day = bc.day;
+      st.activeNightOrderId = bc.orderId;
+      startSite(st);
+      const prep = getStageView(st, () => {}).moves.find((m) => m.id === bc.prepId);
+      expect(prep, `Missing bespoke prep ${bc.prepId} on ${bc.orderId}`).toBeDefined();
+      prep!.run();
+      expect(st.steps).toContain(bc.step);
+    }
+
+    // 6. Same-night 2nd order continuation: watched D4 refunds provisional penalty & caps at 2 orders
+    const multiD4 = createRun('d1_full');
+    multiD4.day = 4;
+    multiD4.h = 12;
+    multiD4.s = 10;
+    multiD4.handle = 0;
+    flipToNight(multiD4);
+    expect(multiD4.watchedTonight).toBe(true);
+    expect(multiD4.todayNightOrders).toContain('n_vir_surgeon');
+    expect(multiD4.todayNightOrders).toContain('n4_watched_door');
+
+    // Fulfill n_vir_surgeon first -> provisional watched penalty applied, continue_second_night_order offered
+    multiD4.activeNightOrderId = 'n_vir_surgeon';
+    startSite(multiD4);
+    settleNight(multiD4, 'success');
+    expect(multiD4.phase).toBe('settle');
+    expect(multiD4.handle).toBe(1);
+    expect(multiD4.watchedBreachProvisionalTonight).toBe(true);
+    expect(canContinueSecondNightOrder(multiD4)).toBe(true);
+
+    // Do settle chore once, then continue to Order #2 -> chore remains done, Order #1 card is stamped 已履约
+    getStageView(multiD4, () => {}).moves.find((m) => m.id === 'settle_tidy_free')!.run();
+    expect(multiD4.settleChoreDone).toBe(true);
+    const continueBtn = getStageView(multiD4, () => {}).moves.find((m) => m.id === 'continue_second_night_order')!;
+    expect(continueBtn).toBeDefined();
+    continueBtn.run();
+    expect(multiD4.phase).toBe('board');
+
+    // Order #2 gets +1 fatigue Threat in computeThreatBreakdown
+    const watchedDef = ALL_NIGHT_ORDERS.n4_watched_door;
+    const tb = computeThreatBreakdown(multiD4, watchedDef);
+    expect(tb.parts.some((p) => p.includes('连夜应门 +1'))).toBe(true);
+
+    // Complete watched door as Order #2 -> refunds provisional handle & H, caps at 2 orders, preserves settleChoreDone
+    multiD4.activeNightOrderId = 'n4_watched_door';
+    startSite(multiD4);
+    settleNight(multiD4, 'success');
+    expect(multiD4.phase).toBe('settle');
+    expect(multiD4.handle).toBe(0);
+    expect(multiD4.watchedBreachProvisionalTonight).toBe(false);
+    expect(multiD4.settleChoreDone).toBe(true);
+    expect(multiD4.completedNightOrderIdsTonight).toHaveLength(2);
+    expect(canContinueSecondNightOrder(multiD4)).toBe(false);
+    expect(continueSecondNightOrder(multiD4)).toBe(false);
+
+    // 7. Due cross-night pendingNightOrder deferred past Order #1 can be fulfilled as Order #2 without breach,
+    //    or gets penalized at dawn if skipped.
+    const dueRun = createRun('d1_full');
+    dueRun.day = 6;
+    dueRun.s = 10;
+    dueRun.h = 4;
+    dueRun.ration = 3;
+    dueRun.pendingNightOrders = [{ orderId: 'n4_cross_alley', acceptedDay: 5, deadlineDay: 6 }];
+    flipToNight(dueRun);
+    expect(dueRun.todayNightOrders).toContain('n6_peak_bride');
+    expect(dueRun.todayNightOrders).toContain('n4_cross_alley');
+    dueRun.activeNightOrderId = 'n6_peak_bride';
+    startSite(dueRun);
+    settleNight(dueRun, 'success');
+    expect(dueRun.pendingNightOrders).toHaveLength(1); // held for Order #2
+    expect(getStageView(dueRun, () => {}).moves.find((m) => m.id === 'dawn')?.danger).toContain('跨夜待办');
+    continueSecondNightOrder(dueRun);
+    dueRun.activeNightOrderId = 'n4_cross_alley';
+    startSite(dueRun);
+    settleNight(dueRun, 'success');
+    expect(dueRun.pendingNightOrders).toHaveLength(0);
+    expect(dueRun.handle).toBe(0);
+
+    // Skip Order #2 variant -> dawn enforces overdue breach penalty
+    const skipDueRun = createRun('d1_full');
+    skipDueRun.day = 6;
+    skipDueRun.s = 10;
+    skipDueRun.h = 4;
+    skipDueRun.ration = 3;
+    skipDueRun.handle = 0;
+    skipDueRun.pendingNightOrders = [{ orderId: 'n4_cross_alley', acceptedDay: 5, deadlineDay: 6 }];
+    flipToNight(skipDueRun);
+    skipDueRun.activeNightOrderId = 'n6_peak_bride';
+    startSite(skipDueRun);
+    settleNight(skipDueRun, 'success');
+    expect(skipDueRun.pendingNightOrders).toHaveLength(1);
+    dawn(skipDueRun);
+    expect(skipDueRun.pendingNightOrders).toHaveLength(0);
+    expect(skipDueRun.handle).toBe(1);
+  });
+
+  it('Phase 2 Balance, Assets & Bundle regressions: passive Yin floor, 9/9 unique ending AVIFs, scenario presets, and lazy prose parity', () => {
+    // 1. Recognition-resonance passive Yin floor tiers & 5-diary cap
+    const stLow = createRun('d1_full');
+    expect(computeRecognitionState(stLow).pct).toBeLessThan(45);
+    expect(computePassiveYinFloor(stLow)).toBe(0);
+
+    const stMid = createRun('d1_full');
+    stMid.day = 10; // 9 + 30 = 39
+    stMid.learnedSkills = ['craft_nimble', 'craft_trim', 'craft_master']; // +6 -> 45%
+    expect(computeRecognitionState(stMid).pct).toBeGreaterThanOrEqual(45);
+    expect(computePassiveYinFloor(stMid)).toBe(1);
+
+    const stHigh = createRun('d1_full');
+    stHigh.day = 15; // 9 + 45 = 54
+    stHigh.upgrades = ['copper_bell', 'jade_censer', 'cinnabar_inkstone', 'iron_bolt']; // +8
+    stHigh.unlockedTools = ['red_thread', 'bronze_mirror']; // +4
+    stHigh.learnedSkills = ['craft_nimble', 'craft_trim', 'craft_master', 'sight_omen', 'sight_eye']; // +10
+    stHigh.unlockedIntelIds = ['intel_three_lamps', 'intel_system_origin', 'intel_red_bride']; // +3
+    stHigh.outcomes = { 1: 'success', 2: 'success', 3: 'success' }; // +6 -> 85%
+    expect(computeRecognitionState(stHigh).pct).toBeGreaterThanOrEqual(82);
+    expect(computePassiveYinFloor(stHigh)).toBe(3);
+
+    // 5 diaries caps floor at 2
+    stHigh.diaryPageIds = ['diary_1', 'diary_2', 'diary_3', 'diary_4', 'diary_5'];
+    expect(computePassiveYinFloor(stHigh)).toBe(2);
+
+    // Dawn passive clamping stops at passiveFloor without increasing H if already below
+    stHigh.h = 4;
+    stHigh.ration = 3;
+    stHigh.endless = true;
+    dawn(stHigh);
+    expect(stHigh.h).toBe(2); // jade_censer (-2) + cinnabar_inkstone (-1) clamped at floor 2
+    expect(stHigh.log.some((l) => l.includes('阵眼底阴'))).toBe(true);
+
+    // Active settle cleaning can still reduce H all the way to 0
+    stHigh.h = 2;
+    stHigh.s = 5;
+    stHigh.phase = 'settle';
+    stHigh.settleChoreDone = false;
+    getStageView(stHigh, () => {}).moves.find((m) => m.id === 'settle_clean_shop')!.run();
+    expect(stHigh.h).toBe(0);
+
+    // 2. 9/9 unique ending AVIF artwork mappings (zero duplicates)
+    const endingEntries = Object.entries(ENDING_ART_SRC);
+    expect(endingEntries).toHaveLength(9);
+    const seenArt = new Set<string>();
+    for (const [kind, relPath] of endingEntries) {
+      expect(relPath, `${kind} should map to ./endings/*.avif`).toMatch(/^\.\/endings\/[a-z_]+\.avif$/);
+      expect(seenArt.has(relPath), `Duplicate ending art ${relPath}`).toBe(false);
+      seenArt.add(relPath);
+    }
+
+    // 3. Every preset in SCENARIOS instantiates cleanly
+    expect(SCENARIOS.length).toBeGreaterThanOrEqual(10);
+    for (const sc of SCENARIOS) {
+      const run = createRun(sc.id);
+      expect(run.day).toBeGreaterThanOrEqual(1);
+      expect(run.phase).toBe('day');
+    }
+
+    // 4. Lazy prose parity checks (58 characters, 9 intel docs, 5 diary pages)
+    expect(FULL_CHARACTER_LIST).toHaveLength(CHARACTER_LIST.length);
+    expect(FULL_TOWN_INTEL_DOCS).toHaveLength(TOWN_INTEL_DOCS.length);
+    for (const doc of FULL_TOWN_INTEL_DOCS) {
+      expect(doc.summary.length).toBeGreaterThan(4);
+      expect(doc.body.length).toBeGreaterThan(10);
+      expect(doc.tip.length).toBeGreaterThan(4);
+    }
+    expect(FULL_DIARY_PAGES).toHaveLength(DIARY_PAGES.length);
+    for (const page of FULL_DIARY_PAGES) {
+      expect(page.unlockHint.length).toBeGreaterThan(4);
+      expect(page.body.length).toBeGreaterThan(10);
+      expect(page.secretNote.length).toBeGreaterThan(4);
+    }
+  });
+
+  it('Global V1.0.0 end-to-end campaign simulation: D1 through Lv.12 finale, same-night double order, backup round-trip, and D16+ endless wave', () => {
+    const origLocal = globalThis.localStorage;
+    Object.defineProperty(globalThis, 'localStorage', {
+      value: createMemoryStorage(),
+      configurable: true,
+      writable: true
+    });
+    try {
+      const st = createRun('d1_full');
+      st.ration = 6;
+      st.s = 20;
+      st.m = 200;
+      st.pts = 300;
+      st.f = 10;
+
+      // D1: daytime crafting (standard) + street inquiry + D1 night delivery & trap expose
+      fulfillDayOrder(st, ORDER_BY_ID.d1_chen_white, 'standard');
+      st.informedDays.push(1);
+      flipToNight(st);
+      exposeNightTrap(st, ALL_NIGHT_ORDERS.trap_d1_niece);
+      st.activeNightOrderId = 'n1_alley_sendoff';
+      startSite(st);
+      getStageView(st, () => {}).moves.find((m) => m.id === 'place-horse')!.run();
+      getStageView(st, () => {}).moves.find((m) => m.id === 'deliver')!.run();
+      expect(st.outcomes[1]).toBe('success');
+      dawn(st);
+
+      // D5: fine crafting, indoor trap exposure, backup export/import round-trip
+      st.day = 5;
+      st.s = 20;
+      st.m = 200;
+      st.pts = 400;
+      st.sysExpBonus = 1200;
+      st.diaryPageIds = ['diary_1', 'diary_2', 'diary_3', 'diary_4', 'diary_5'];
+      st.upgrades = ['copper_bell', 'jade_censer', 'cinnabar_inkstone', 'iron_bolt'];
+      st.unlockedTools = ['red_thread', 'bronze_mirror'];
+      fulfillDayOrder(st, ORDER_BY_ID.d5_temple_prep, 'fine');
+      st.pendingNightOrders = [{ orderId: 'n4_cross_alley', acceptedDay: 4, deadlineDay: 5 }];
+      flipToNight(st);
+      const d5Trap = ALL_NIGHT_ORDERS.trap_d5_messenger;
+      expect(d5Trap.isTrap).toBe(true);
+      expect(inspectNightGuest(st, d5Trap, 'red_thread')).toContain('崩');
+      exposeNightTrap(st, d5Trap);
+
+      // Same-night double order: n5_old_account first, then deferred n4_cross_alley with +1 Threat
+      st.activeNightOrderId = 'n5_old_account';
+      startSite(st);
+      settleNight(st, 'success');
+      expect(canContinueSecondNightOrder(st)).toBe(true);
+      expect(continueSecondNightOrder(st)).toBe(true);
+      const tbSecond = computeThreatBreakdown(st, ALL_NIGHT_ORDERS.n4_cross_alley);
+      expect(tbSecond.parts.some((p) => p.includes('连夜应门 +1'))).toBe(true);
+      st.activeNightOrderId = 'n4_cross_alley';
+      startSite(st);
+      settleNight(st, 'success');
+      expect(st.pendingNightOrders).toHaveLength(0);
+      expect(st.completedNightOrderIdsTonight).toHaveLength(2);
+
+      // Backup export & import round-trip preserves V1.0.0 fields
+      const code = exportBackupCode(st);
+      const restored = importBackupCode(code, 2);
+      expect(restored.ok).toBe(true);
+      if (restored.ok) {
+        expect(restored.state.diaryPageIds).toHaveLength(5);
+        expect(restored.state.completedNightOrderIdsTonight).toHaveLength(2);
+      }
+
+      // Check bespoke D7/D8/D11/D12/D14 prep + indoor trap exposure + taboo backlash
+      for (const item of [
+        { day: 7, trap: 'trap_d7_stagehand', order: 'n7_mirror_guest', prep: 'd7-cover-mirror' },
+        { day: 8, trap: 'trap_d8_seamstress', order: 'n8_shadow_tailor', prep: 'd8-hide-scissors' },
+        { day: 11, trap: 'trap_d11_sweeper', order: 'n11_ash_collector', prep: 'd11-pad-paper' },
+        { day: 12, trap: 'trap_d12_boatman', order: 'n12_drowned_ferry', prep: 'd12-mute-knot' },
+        { day: 14, trap: 'trap_d14_system_mimic', order: 'n14_quiet_borrower', prep: 'd14-verify-tally' }
+      ]) {
+        const cur = createRun('d1_full');
+        cur.day = item.day;
+        cur.phase = 'board';
+        cur.s = 10;
+        cur.h = 4;
+        exposeNightTrap(cur, ALL_NIGHT_ORDERS[item.trap]);
+        cur.activeNightOrderId = item.order;
+        startSite(cur);
+        getStageView(cur, () => {}).moves.find((m) => m.id === item.prep)!.run();
+        const taboo = getStageView(cur, () => {}).moves.find((m) => m.id.startsWith('taboo-'));
+        expect(taboo).toBeDefined();
+        const threatBefore = cur.threat;
+        taboo!.run();
+        expect(cur.threat).toBe(Math.min(6, threatBefore + 2));
+      }
+
+      // Passive Yin floor clamp & ritual crafting down to 0
+      st.h = 5;
+      st.ration = 3;
+      const expectedFloor = computePassiveYinFloor(st);
+      expect(expectedFloor).toBe(1);
+      st.endless = false;
+      st.finalAuditDone = false;
+      dawn(st);
+      // After D5 -> D6 with jade_censer (-2) + cinnabar_inkstone (-1), h=5 clamps at floor=1
+      expect(st.h).toBe(expectedFloor === 1 ? 2 : expectedFloor);
+      st.h = 2;
+      dawn(st);
+      expect(st.h).toBe(expectedFloor);
+      fulfillDayOrder(st, ORDER_BY_ID.d1_chen_white, 'ritual');
+      expect(st.h).toBe(0);
+
+      // Lv.12 5-diary burn True Ending -> D16+ endless mode
+      st.ty = 10;
+      st.tn = 10;
+      st.handle = 0;
+      st.h = 2;
+      st.sysExpBonus = 2000;
+      expect(computeSystemLevel(st).isMax).toBe(true);
+      st.activeNightOrderId = 'n15_final_ledger';
+      startSite(st);
+      getStageView(st, () => {}).moves.find((m) => m.id === 'audit-ledger')!.run();
+      getStageView(st, () => {}).moves.find((m) => m.id === 'calm-flame')!.run();
+      getStageView(st, () => {}).moves.find((m) => m.id === 'burn-five-diaries')!.run();
+      getStageView(st, () => {}).moves.find((m) => m.id === 'deliver')!.run();
+      expect(st.finalAuditDone).toBe(true);
+      dawn(st);
+      expect(st.phase).toBe('end');
+      expect(evaluateEnding(st)).toBe('true_ending');
+
+      enterEndlessMode(st);
+      expect(st.endless).toBe(true);
+      expect(st.day).toBeGreaterThanOrEqual(16);
+      expect(st.phase).toBe('day');
+    } finally {
+      Object.defineProperty(globalThis, 'localStorage', {
+        value: origLocal,
+        configurable: true,
+        writable: true
+      });
     }
   });
 });

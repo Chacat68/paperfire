@@ -102,7 +102,7 @@ export function evaluateEnding(state: GameState): EndingId {
   if (
     state.h < 12 &&
     state.handle === 0 &&
-    (state.m >= 60 || nightSuccessCount >= 6 || (isFullCampaign && state.outcomes[15] === 'success'))
+    (state.m >= 60 || nightSuccessCount >= 6 || (isFullCampaign && (Boolean(state.finalAuditDone) || state.outcomes[15] === 'success')))
   ) {
     return 'steady_foot';
   }

@@ -338,10 +338,15 @@ export function flipToNight(state: GameState, options?: { roll?: number }): void
   state.rejectedNightOrderIds = [];
   state.inspectedNightOrderIds = {};
   state.nightToolUsesToday = 0;
+  state.completedNightOrderIdsTonight = [];
+  state.wuBreachProvisionalTonight = false;
+  state.watchedBreachProvisionalTonight = false;
+  state.uneasyCleanCountedTonight = false;
   state.tonightEvent = null;
   state.nightAtmosphere = undefined;
 
-  const scheduled = getScheduledNightOrder(state.day, state.h);
+  const schedOpts = { endless: Boolean(state.endless), isMaxLevel: computeSystemLevel(state).isMax };
+  const scheduled = getScheduledNightOrder(state.day, state.h, schedOpts);
   const hasUrgentPendingNight = (state.pendingNightOrders ?? []).some((p) => p.deadlineDay <= state.day);
 
   if (state.restTonight && state.h < 12 && !scheduled.peak && !hasUrgentPendingNight) {
@@ -364,12 +369,21 @@ export function flipToNight(state: GameState, options?: { roll?: number }): void
   state.nightAtmosphere = plan.atmosphere;
   state.tonightEvent = plan.event;
   state.todayNightOrders = plan.orders;
-  state.watchedTonight = plan.orders.some((id) => Boolean(getNightOrderById(id)?.watched));
-  const firstReal = plan.orders.find((id) => {
-    const o = getNightOrderById(id);
-    return Boolean(o && !o.isTrap);
+  state.watchedTonight = plan.orders.some((id) => {
+    if (!state.endless && state.day < 15 && id === 'n15_final_ledger') return false;
+    return Boolean(getNightOrderById(id)?.watched);
   });
-  state.activeNightOrderId = firstReal ?? scheduled.id;
+  const firstRegularReal = plan.orders.find((id) => {
+    const o = getNightOrderById(id);
+    return Boolean(o && !o.isTrap && id !== 'n15_final_ledger');
+  });
+  const firstReal =
+    firstRegularReal ??
+    plan.orders.find((id) => {
+      const o = getNightOrderById(id);
+      return Boolean(o && !o.isTrap);
+    });
+  state.activeNightOrderId = firstReal ?? null;
 
   if (plan.atmosphere === 'quiet') {
     if (plan.orders.length > 0) {
@@ -675,27 +689,37 @@ export function buildDayOrderMoves(state: GameState): ActionOption[] {
   const urgentDayDeadlines = activePendingList.filter((p) => p.deadlineDay <= state.day);
   const urgentNightDeadlines = (state.pendingNightOrders ?? []).filter((p) => p.deadlineDay <= state.day);
   const sysLv = computeSystemLevel(state);
-  const nightPreview = getScheduledNightOrder(state.day, state.h);
+  const nightPreview = getScheduledNightOrder(state.day, state.h, {
+    endless: Boolean(state.endless),
+    isMaxLevel: sysLv.isMax
+  });
   const nightDetail =
     urgentDayDeadlines.length > 0
       ? `警告：${urgentDayDeadlines.length} 笔待办今日到期`
-      : state.day === 2 && state.promiseWu
-        ? '今夜已约借面客'
-        : state.day === 3 && state.items.strip > 0
-          ? '已备窄纸带'
-          : state.restTonight && state.h < 12 && !nightPreview.peak
-            ? '闭门歇铺度夜'
-            : nightPreview.peak
-              ? '顶格夜 · 3 回合'
-              : '翻开夜账迎客';
+      : !state.endless && sysLv.isMax && !state.finalAuditDone
+        ? '阿契已满阶 · 入夜迎终审大账'
+        : state.day === 2 && state.promiseWu
+          ? '今夜已约借面客'
+          : state.day === 3 && state.items.strip > 0
+            ? '已备窄纸带'
+            : state.restTonight && state.h < 12 && !nightPreview.peak
+              ? '闭门歇铺度夜'
+              : nightPreview.peak
+                ? '顶格夜 · 3 回合'
+                : '翻开夜账迎客';
 
   if (!state.endless && sysLv.isMax) {
     moves.push({
       id: 'trigger_max_ending',
       title: '阿契满阶 · 启封终局',
-      detail: `已达满阶 Lv.${sysLv.level} 掌灯破界 · 合账定局`,
-      primary: true,
+      detail: state.finalAuditDone
+        ? `终审已结 · 合账定局`
+        : `已达满阶 Lv.${sysLv.level} · 跳过终审直接合账`,
+      primary: Boolean(state.finalAuditDone),
       presentation: 'control',
+      danger: state.finalAuditDone
+        ? undefined
+        : '入夜即可亲历「满阶终审 · 阴阳合账」（集齐五篇残页还可焚笺破契）。确定跳过终审夜，直接合账结算结局吗？',
       run: () => triggerMaxLevelEnding(state)
     });
   }
@@ -704,7 +728,7 @@ export function buildDayOrderMoves(state: GameState): ActionOption[] {
     id: 'night',
     title: '落锁入夜',
     detail: nightDetail,
-    primary: state.endless || !sysLv.isMax,
+    primary: state.endless || !sysLv.isMax || !state.finalAuditDone,
     presentation: 'control',
     danger:
       urgentDayDeadlines.length > 0
@@ -1356,7 +1380,10 @@ export function buildStreetMoves(state: GameState): ActionOption[] {
     }
   }
 
-  const nightOrder = getScheduledNightOrder(state.day, state.h);
+  const nightOrder = getScheduledNightOrder(state.day, state.h, {
+    endless: Boolean(state.endless),
+    isMaxLevel: computeSystemLevel(state).isMax
+  });
   const tailorEcho = findPendingStreetEcho(state, 'tailor');
   const sealedTongueCostF = hasEndlessEdict(state, 'sealed_tongue') ? 1 : 0;
   const liuStats: Array<{ label: string; value: string; tone?: 'cost' | 'gain' | 'pts' | 'warn' }> = [];

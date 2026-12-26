@@ -165,6 +165,7 @@ export function actionIdToShopFx(actionId: string): ShopActionFxKind | null {
   if (
     actionId === 'peak-trim-lamps' ||
     actionId === 'calm-flame' ||
+    actionId === 'd9-oil-tweezer' ||
     actionId === 'skill-ward-flame' ||
     actionId === 'use-strip' ||
     actionId === 'guard' ||
@@ -183,6 +184,9 @@ export function actionIdToShopFx(actionId: string): ShopActionFxKind | null {
     actionId === 'seat' ||
     actionId === 'improvise' ||
     actionId === 'place-horse' ||
+    actionId === 'd7-cover-mirror' ||
+    actionId === 'd8-hide-scissors' ||
+    actionId === 'd11-pad-paper' ||
     actionId === 'use-ward-doll' ||
     actionId === 'rite-orthodox' ||
     actionId === 'peak-veil-ward' ||
@@ -195,6 +199,8 @@ export function actionIdToShopFx(actionId: string): ShopActionFxKind | null {
   }
   if (
     actionId.startsWith('vir-') ||
+    actionId === 'd12-mute-knot' ||
+    actionId === 'd14-verify-tally' ||
     actionId === 'burn-five-diaries' ||
     actionId === 'skill-ward-decree' ||
     actionId === 'settle_wash_handle'

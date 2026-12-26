@@ -20,7 +20,9 @@ export default defineConfig({
             id.includes('/src/ui/endingMeta') ||
             id.includes('/src/ui/roster') ||
             id.includes('/src/ui/systemPanel') ||
-            id.includes('/src/ui/focusTrap')
+            id.includes('/src/ui/focusTrap') ||
+            id.includes('/src/data/characterDossiers') ||
+            id.includes('/src/data/codexProse')
           ) {
             return undefined;
           }

@@ -15,6 +15,7 @@ import type {
 } from '../data/types';
 import { isEndlessPeakDay, isEndlessViralDay } from './endless';
 import { note } from './state';
+import { computeSystemLevel } from './systemEngine';
 
 /** 计算活人委托的任务期限（天数）：1=当日内，2=2日内，3=3日内 */
 export function getDayOrderDueDays(
@@ -144,16 +145,20 @@ const ACTIVE_MIDNIGHT_EVENTS: QuietEventSpec[] = [
   }
 ];
 
-function isFixedMilestoneNight(state: GameState): boolean {
+function isFixedMilestoneNight(state: GameState, isMaxLevel: boolean): boolean {
   if (state.endless) {
     if (isEndlessPeakDay(state.day) || isEndlessViralDay(state.day)) return true;
     if (state.endlessEdicts?.includes('double_trap')) return true;
     return false;
   }
   const d = state.day;
-  // D16+ 自由持续游玩日：不再强制排满，每夜按概率随机决定静夜/独客/多客（逢旬末大煞夜仍保持高张力）
+  // 满阶 Lv.12 且尚未完成终审之夜（D15+）：强制开启终审里程碑夜
+  if (isMaxLevel && !state.finalAuditDone && d >= 15) {
+    return true;
+  }
+  // D16+ 未满阶自由守铺日：按自由常规夜概率抽取静夜/独客/多客
   if (d > 15) {
-    return isEndlessPeakDay(d);
+    return false;
   }
   if (d === 1 || d === 3 || d === 5 || d === 6 || d === 10 || d === 13 || d === 15) return true;
   if (d === 2 && state.promiseWu) return true;
@@ -202,18 +207,25 @@ export function rollTonightNightPlan(
   const pendingIds = (state.pendingNightOrders ?? [])
     .map((p) => p.orderId)
     .filter((id) => Boolean(getNightOrderById(id)));
+  const isMaxLevel = computeSystemLevel(state).isMax;
+  const schedOpts = { endless: Boolean(state.endless), isMaxLevel };
+  const needsEarlyFinalAudit =
+    !state.endless && state.maxDay > 5 && isMaxLevel && !state.finalAuditDone && state.day < 15;
 
   const mergePending = (list: string[]): string[] => {
     const out = [...pendingIds];
     for (const id of list) {
       if (!out.includes(id)) out.push(id);
     }
+    if (needsEarlyFinalAudit && !out.includes('n15_final_ledger')) {
+      out.push('n15_final_ledger');
+    }
     return out;
   };
 
   // 1. 主线关键大夜 / 无尽特殊夜
-  if (isFixedMilestoneNight(state)) {
-    const base = buildTonightNightOrders(state.day, state.h, state.endlessEdicts ?? []);
+  if (isFixedMilestoneNight(state, isMaxLevel)) {
+    const base = buildTonightNightOrders(state.day, state.h, state.endlessEdicts ?? [], schedOpts);
     return {
       atmosphere: 'scheduled',
       orders: mergePending(base),
@@ -245,8 +257,8 @@ export function rollTonightNightPlan(
 
   if (r < pQuiet + pSingle) {
     // 单客偶访：只来 1 位随机夜客（正单 / 惊喜异闻奇客 / 独行诱杀诡）
-    const scheduledMain = getScheduledNightOrder(state.day, state.h);
-    const trap = getScheduledTrapOrder(state.day);
+    const scheduledMain = getScheduledNightOrder(state.day, state.h, schedOpts);
+    const trap = getScheduledTrapOrder(state.day, schedOpts);
     const viralId = pickRandomViralCandidate(state, r3);
 
     let chosenId = scheduledMain.id;
@@ -277,7 +289,7 @@ export function rollTonightNightPlan(
   }
 
   // 多客叩门：真假并至（并有机会偶发惊喜异闻奇客 + 子夜微兆）
-  const base = buildTonightNightOrders(state.day, state.h, state.endlessEdicts ?? []);
+  const base = buildTonightNightOrders(state.day, state.h, state.endlessEdicts ?? [], schedOpts);
   const hasViralAlready = base.some((id) => Boolean(getNightOrderById(id)?.specialViral));
   if (!hasViralAlready && state.day >= 4 && r2 < 0.38) {
     const surpriseViral = pickRandomViralCandidate(state, r3);

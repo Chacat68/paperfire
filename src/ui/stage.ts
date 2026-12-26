@@ -57,6 +57,7 @@ function bindMoveHighlight(
 }
 
 function inferActionCardTag(move: ActionOption): string {
+  if (move.badge) return move.badge;
   if (move.skill) return move.title.startsWith('秘') ? '秘传技' : '绝技';
   if (move.danger) return '险策';
   if (move.id.startsWith('craft_ritual_')) return '匠心';
@@ -82,7 +83,7 @@ function inferActionCardTag(move: ActionOption): string {
 }
 
 function classifyDetailChipTone(text: string): 'cost' | 'gain' | 'pts' | 'warn' | '' {
-  if (/阴气[+＋]|把柄[+＋]|夜局面[+＋]|胆量[−\-]/.test(text)) return 'warn';
+  if (/阴气[+＋]|把柄[+＋]|夜局面[+＋]|局面[+＋]|破忌|切勿误触|胆量[−\-]/.test(text)) return 'warn';
   if (/功德|纸火|信任[+＋]|人情[+＋]/.test(text)) return 'pts';
   if (/现[+＋]|尾款[+＋]|局面[−\-]|阴气[−\-]|免耗|免料|免扣|零消耗|自带/.test(text)) return 'gain';
   if (/[−\-]\d|×\d|工时|纸料|料/.test(text)) return 'cost';
@@ -207,7 +208,7 @@ export function makeActionButton(
     }
   } else {
     const title = document.createElement('strong');
-    title.textContent = move.title;
+    title.textContent = move.badge ? `【${move.badge}】${move.title}` : move.title;
     const detailText = move.reason ? move.reason : move.detail;
     if (detailText) {
       const detail = document.createElement('small');

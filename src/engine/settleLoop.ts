@@ -1,8 +1,14 @@
-import { getScheduledNightOrder } from '../data/night';
+import { getNightOrderById, getScheduledNightOrder } from '../data/night';
 import { GAMEPLAY_UNLOCK_DAYS } from '../data/systemShop';
 import type { ActionOption, GameState } from '../data/types';
 import { getEndlessWave, isEndlessPeakDay } from './endless';
-import { dawn, retireEndlessRun } from './nightLoop';
+import {
+  canContinueSecondNightOrder,
+  continueSecondNightOrder,
+  dawn,
+  getRemainingSecondNightOrderIds,
+  retireEndlessRun
+} from './nightLoop';
 import { hasSkill, hasToken, markCharacterMet, note } from './state';
 import { computeSystemLevel, syncAndClaimDailyQuests } from './systemEngine';
 import { getWeatherEffect } from './weather';
@@ -10,7 +16,7 @@ import { getWeatherEffect } from './weather';
 export function buildSettleShopMoves(state: GameState): ActionOption[] {
   const sysLv = computeSystemLevel(state);
   const isShortEnd = !state.endless && state.maxDay <= 5 && state.day >= state.maxDay;
-  const isMaxLvEnd = !state.endless && sysLv.isMax;
+  const isMaxLvEnd = !state.endless && sysLv.isMax && Boolean(state.finalAuditDone);
   if (isShortEnd || isMaxLvEnd) {
     return [
       {
@@ -43,7 +49,45 @@ export function buildSettleShopMoves(state: GameState): ActionOption[] {
   const cleanYinDrop = 2 + (hasWardHeart ? 1 : 0) + (hasWardBadge ? 1 : 0) + weather.cleanShopBonusYin;
   const uneasyReady = state.uneasy && state.uneasyCleanDays >= 1;
 
+  const canSecondOrder = canContinueSecondNightOrder(state);
+  const remainingOrderIds = canSecondOrder ? getRemainingSecondNightOrderIds(state) : [];
+  const remainingTitles = remainingOrderIds
+    .map((id) => getNightOrderById(id)?.title ?? id)
+    .join(' / ');
+  const urgentPendingForSecond = (state.pendingNightOrders ?? []).filter(
+    (p) => p.deadlineDay <= state.day && remainingOrderIds.includes(p.orderId)
+  );
+  const secondOrderMove: ActionOption[] = canSecondOrder
+    ? [
+        {
+          id: 'continue_second_night_order',
+          title: '继续应门 · 连办第二单',
+          detail: urgentPendingForSecond.length > 0
+            ? `门外尚有到期跨夜待办「${remainingTitles}」· 次单初局 +1（免逾期）`
+            : `门外尚余「${remainingTitles}」· 连轴疲惫：次单初局 +1`,
+          primary: true,
+          presentation: 'card',
+          card: {
+            kind: 'night_order',
+            tag: '连夜应门',
+            client: remainingTitles || '门外尚余候客',
+            icon: 'lantern',
+            timeMeta: urgentPendingForSecond.length > 0 ? [{ text: '今夜截止', tone: 'warn' }] : [{ text: '初局+1', tone: 'warn' }],
+            stats: [
+              { label: '次单', value: '可续办', tone: 'gain' },
+              { label: '疲惫', value: '估局+1', tone: 'warn' }
+            ],
+            statusStamp: urgentPendingForSecond.length > 0 ? '防逾期' : undefined
+          },
+          run: () => {
+            continueSecondNightOrder(state);
+          }
+        }
+      ]
+    : [];
+
   const moves: ActionOption[] = [
+    ...secondOrderMove,
     {
       id: 'settle_clean_shop',
       title: hasWardHeart ? '扫灰焚香净铺 · 护心倍降' : '扫灰焚香净铺',
@@ -276,7 +320,10 @@ export function buildSettleShopMoves(state: GameState): ActionOption[] {
 
   // 高阴气或传闻时：预约明晚闭门歇铺
   const nextDayTarget = state.day + 1;
-  const nextNightPreview = getScheduledNightOrder(nextDayTarget, state.h);
+  const nextNightPreview = getScheduledNightOrder(nextDayTarget, state.h, {
+    endless: Boolean(state.endless),
+    isMaxLevel: sysLv.isMax
+  });
   if (!nextNightPreview.peak && (state.h >= 10 || (state.day === 4 && state.rumor))) {
     moves.push({
       id: 'settle_plan_rest',
@@ -321,8 +368,16 @@ export function buildSettleShopMoves(state: GameState): ActionOption[] {
   moves.push({
     id: 'dawn',
     title: canRetireEndless ? '续守下一旬 · 迎接天明' : '迎接明日天明',
-    detail: done ? '铺务已定 · 核验口粮迎明日' : '铺务可选 · 也可直接进入明日',
-    primary: true,
+    detail: urgentPendingForSecond.length > 0
+      ? `${urgentPendingForSecond.length} 笔到期夜单未办 · 直接天明将逾期`
+      : done
+        ? '铺务已定 · 核验口粮迎明日'
+        : '铺务可选 · 也可直接进入明日',
+    primary: !canSecondOrder || urgentPendingForSecond.length === 0,
+    danger:
+      urgentPendingForSecond.length > 0
+        ? `你尚有 ${urgentPendingForSecond.length} 笔今夜到期的跨夜待办未履约！若不先「连办第二单」而直接迎接天明，将视为逾期违约（每单阴气 +2、夜口碑 −1、把柄 +1）。确定天明？`
+        : undefined,
     presentation: 'control',
     run: () => dawn(state)
   });

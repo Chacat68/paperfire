@@ -1,7 +1,7 @@
 import { CN_NUM, toChineseVol } from '../data/almanac';
 import { getDayMeta } from '../data/night';
 import type { GameState } from '../data/types';
-import { OUTCOME_LABELS, buildLedgerNotes, isNightPhase } from '../engine';
+import { OUTCOME_LABELS, buildLedgerNotes, computeSystemLevel, isNightPhase } from '../engine';
 import { escapeHtml } from './html';
 
 export interface LedgerDialogController {
@@ -47,7 +47,8 @@ export function createLedgerDialogController(onFlipSound?: () => void): LedgerDi
     ledgerViewDay = Math.max(1, Math.min(maxPage, ledgerViewDay));
     const isToday = ledgerViewDay === state.day;
     const nighttime = isNightPhase(state.phase);
-    const meta = getDayMeta(ledgerViewDay);
+    const metaOpts = { endless: Boolean(state.endless), isMaxLevel: computeSystemLevel(state).isMax };
+    const meta = getDayMeta(ledgerViewDay, metaOpts);
     const outcome = state.outcomes[ledgerViewDay];
 
     // 顶部按钮与红点同步
@@ -67,7 +68,7 @@ export function createLedgerDialogController(onFlipSound?: () => void): LedgerDi
       tab.setAttribute('aria-selected', String(d === ledgerViewDay));
       tab.dataset.day = String(d);
       tab.textContent = d === state.day ? `${CN_NUM[d] ?? d} · 今` : `${CN_NUM[d] ?? d}`;
-      tab.title = `${toChineseVol(d)} · ${getDayMeta(d).title}`;
+      tab.title = `${toChineseVol(d)} · ${getDayMeta(d, metaOpts).title}`;
       bmEl.append(tab);
     }
 

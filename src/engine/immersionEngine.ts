@@ -23,8 +23,8 @@ export function resolveAqiPersonality(state: GameState): AqiPersonalityView {
     return {
       stage: 5,
       label: '契灵摊牌 · 终局对峙',
-      mascotWhisper: '「……好吧。十五夜钟响，看看是百年死契硬，还是你攒下那点人心硬。」',
-      panelBroadcast: '叮——五页绝笔已尽数启封。契约不可私毁，第十五夜子时，本灵将在竹凳前候着新掌柜。',
+      mascotWhisper: '「……好吧。满阶终审钟响，看看是百年死契硬，还是你攒下那点人心硬。」',
+      panelBroadcast: '叮——五页绝笔已尽数启封。契约不可私毁，契火满阶终审之夜，本灵将在竹凳前候着新掌柜。',
       eerieEyes: true
     };
   }
@@ -104,10 +104,11 @@ function hashString(input: string): number {
 export function buildPeepholeObservation(state: GameState): PeepholeObservation | null {
   if (state.phase !== 'board' || !state.selectedNightOrderId) return null;
   const id = state.selectedNightOrderId;
-  const selected = getNightOrderById(id) ?? getScheduledNightOrder(state.day, state.h);
+  const schedOpts = { endless: Boolean(state.endless), isMaxLevel: computeSystemLevel(state).isMax };
+  const selected = getNightOrderById(id) ?? getScheduledNightOrder(state.day, state.h, schedOpts);
   const isTrap = Boolean(selected.isTrap);
   const isPeak = Boolean(selected.peak);
-  const tonightMain = getScheduledNightOrder(state.day, state.h);
+  const tonightMain = getScheduledNightOrder(state.day, state.h, schedOpts);
   const isPeakNight = Boolean(tonightMain.peak);
 
   const scanned = (state.scannedTrapDays ?? []).includes(state.day);

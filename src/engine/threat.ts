@@ -12,6 +12,7 @@ export function computeThreatBreakdown(state: GameState, order: NightOrderDef): 
   const yinBonus = Math.min(2, Math.floor(state.h / 6));
   const proxyBonus = state.usedProxyToday ? 1 : 0;
   const strictBonus = state.difficulty === 'strict' && order.risk >= 2 ? 1 : 0;
+  const secondOrderBonus = (state.completedNightOrderIdsTonight?.length ?? 0) >= 1 ? 1 : 0;
   const edictOmenBonus = hasEndlessEdict(state, 'heavy_omen') ? 1 : 0;
   const endlessWaveBonus = state.endless && (state.endlessWave ?? getEndlessWave(state.day)) >= 3 ? 1 : 0;
   const handleBonus = (order.id === 'n5_old_account' || order.id === 'n15_final_ledger') && state.handle > 0 ? 1 : 0;
@@ -29,7 +30,7 @@ export function computeThreatBreakdown(state: GameState, order: NightOrderDef): 
       : 0;
   const genericReduction = Math.min(2, bellBonus + plaqueBonus + eyeBonus + truthBonus);
   const totalReduction = genericReduction + maskBonus + oarBonus;
-  const maxThreat = order.peak || state.endless ? 6 : 5;
+  const maxThreat = order.peak || state.endless || secondOrderBonus > 0 ? 6 : 5;
   const threat = Math.max(
     1,
     Math.min(
@@ -38,6 +39,7 @@ export function computeThreatBreakdown(state: GameState, order: NightOrderDef): 
         yinBonus +
         proxyBonus +
         strictBonus +
+        secondOrderBonus +
         edictOmenBonus +
         endlessWaveBonus +
         handleBonus -
@@ -49,6 +51,7 @@ export function computeThreatBreakdown(state: GameState, order: NightOrderDef): 
   if (yinBonus > 0) parts.push(`阴气 +${yinBonus}`);
   if (proxyBonus > 0) parts.push(`替代料 +${proxyBonus}`);
   if (strictBonus > 0) parts.push(`加严 +${strictBonus}`);
+  if (secondOrderBonus > 0) parts.push(`连夜应门 +${secondOrderBonus}`);
   if (edictOmenBonus > 0) parts.push(`重煞律令 +${edictOmenBonus}`);
   if (endlessWaveBonus > 0) parts.push(`深旬潮汐 +${endlessWaveBonus}`);
   if (handleBonus > 0) parts.push(`把柄 +${handleBonus}`);

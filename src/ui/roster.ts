@@ -1,4 +1,4 @@
-import { CHARACTER_LIST, CHARACTER_PROFILES } from '../data/characters';
+import { FULL_CHARACTER_LIST as CHARACTER_LIST, getFullCharacterProfile } from '../data/characterDossiers';
 import { getPortraitForCharacter } from '../data/portraits';
 import {
   ROSTER_UNLOCK_LEVELS,
@@ -386,8 +386,8 @@ export function createRosterController(onFlipSound?: () => void): RosterControll
       quoteEl.hidden = true;
       quoteEl.textContent = '';
     }
-    appearanceEl.textContent = profile.appearance;
-    bioEl.textContent = profile.bio;
+    appearanceEl.textContent = profile.appearance ?? '';
+    bioEl.textContent = profile.bio ?? '';
 
     if (profile.background) {
       backgroundWrapEl.hidden = false;
@@ -418,7 +418,7 @@ export function createRosterController(onFlipSound?: () => void): RosterControll
     const unlockedRule = sysLv >= ROSTER_UNLOCK_LEVELS.rule;
     ruleWrapEl?.classList.toggle('rd-sealed', !unlockedRule);
     ruleEl.textContent = unlockedRule
-      ? profile.ruleOrHabit
+      ? (profile.ruleOrHabit ?? '')
       : `需阿契升至 Lv.${ROSTER_UNLOCK_LEVELS.rule} 启封`;
   }
 
@@ -532,7 +532,7 @@ export function createRosterController(onFlipSound?: () => void): RosterControll
     }
     selectedId = id;
     setDrawerOpen(true);
-    const profile = CHARACTER_PROFILES[id];
+    const profile = getFullCharacterProfile(id);
     if (profile) renderDetail(profile);
     onFlipSound?.();
     if (detailEl) {
@@ -546,12 +546,12 @@ export function createRosterController(onFlipSound?: () => void): RosterControll
     sync(state: GameState, initialCharId?: string) {
       latestState = state;
       latestMeta = loadMetaArchive();
-      if (initialCharId && CHARACTER_PROFILES[initialCharId]) {
+      if (initialCharId && getFullCharacterProfile(initialCharId)) {
         selectedId = initialCharId;
         currentFilter = 'all';
         setDrawerOpen(true);
       } else {
-        const cur = CHARACTER_PROFILES[selectedId];
+        const cur = getFullCharacterProfile(selectedId);
         if (!cur || !isCharUnlocked(cur) || !isMet(cur)) {
           selectedId = (
             CHARACTER_LIST.find((c) => isCharUnlocked(c) && isMet(c)) ??
@@ -566,7 +566,7 @@ export function createRosterController(onFlipSound?: () => void): RosterControll
       latestState = state;
       latestMeta = loadMetaArchive();
       setView('archive');
-      if (CHARACTER_PROFILES[charId]) {
+      if (getFullCharacterProfile(charId)) {
         selectedId = charId;
         if (!filteredList().some((c) => c.id === charId)) {
           currentFilter = 'all';

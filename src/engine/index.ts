@@ -28,10 +28,14 @@ import {
   getEndlessWave
 } from './endless';
 import { evaluateEnding } from './meta';
-import { buildNightBoardMoves, enterEndlessMode, getNightInspectionFeedback } from './nightLoop';
+import {
+  buildNightBoardMoves,
+  enterEndlessMode,
+  getNightInspectionFeedback
+} from './nightLoop';
 import { getDayOrderDueDays, getNightOrderDueDays } from './nightRandom';
 import { buildSettleShopMoves } from './settleLoop';
-import { buildSiteMoves } from './siteLoop';
+import { buildSiteMoves, isNightTabooVerified } from './siteLoop';
 import { OUTCOME_LABELS, hasSkill } from './state';
 import { computeSystemLevel, rollbackToLastDay } from './systemEngine';
 import { getWeatherEffect } from './weather';
@@ -110,9 +114,15 @@ export {
   deferNightOrder,
   inspectNightGuest,
   getNightInspectionFeedback,
+  getRemainingSecondNightOrderIds,
+  canContinueSecondNightOrder,
+  continueSecondNightOrder,
+  closeNightBoard,
   MAX_NIGHT_TOOL_USES,
-  MAX_PENDING_NIGHT_ORDERS
+  MAX_PENDING_NIGHT_ORDERS,
+  MAX_NIGHT_ORDERS_PER_NIGHT
 } from './nightLoop';
+export { isNightTabooVerified } from './siteLoop';
 export {
   getDayOrderDueDays,
   getNightOrderDueDays,
@@ -159,6 +169,7 @@ export {
   isUpgradeUnlocked,
   isSkillLevelUnlocked,
   computeRecognitionState,
+  computePassiveYinFloor,
   getSystemProgressUnlocks,
   isIntelDocRevealed,
   isDiaryPageRevealed,
@@ -231,12 +242,32 @@ export function getStageView(
   if (state.phase === 'site') {
     const order =
       (state.activeNightOrderId && NIGHT_ORDERS[state.activeNightOrderId]) ||
-      getScheduledNightOrder(state.day, state.h);
+      getScheduledNightOrder(state.day, state.h, {
+        endless: Boolean(state.endless),
+        isMaxLevel: computeSystemLevel(state).isMax
+      });
+    const tabooVerified = isNightTabooVerified(state, order.id, state.day);
+    const tabooTriggered = state.steps.includes('taboo_triggered');
+    const isDrownedStudent = order.id === 'n_vir_drowned_student';
+    const revealDrownedTruth = tabooVerified || state.steps.includes('vir_tactic') || tabooTriggered;
+    const notice =
+      tabooVerified || order.id === 'n1_alley_sendoff' || tabooTriggered
+        ? `【已核实禁忌】${order.taboo}`
+        : '【禁忌未核实】请凭方才来客言行与《永安铁律》审慎择招（白昼问忌或破旧铜镜照影可显明忌讳并标记破忌险招）。';
     return {
-      title: order.siteTitle,
-      description: order.siteDesc,
-      notice: order.taboo,
-      steps: order.steps,
+      title: isDrownedStudent && !revealDrownedTruth ? '南旧桥夜雾 · 马与船之择' : order.siteTitle,
+      description:
+        isDrownedStudent && !revealDrownedTruth
+          ? '女学生红着眼急求一匹高头白纸马冲过南旧桥，帆布鞋边却不断渗出冰冷河泥……顺其所求扎马，还是逆言改扎纸船？'
+          : order.siteDesc,
+      notice,
+      steps:
+        isDrownedStudent && !revealDrownedTruth
+          ? [
+              { key: 'rite_main', label: '备妥归乡纸器' },
+              { key: 'done', label: '送女学生归乡' }
+            ]
+          : order.steps,
       moves: buildSiteMoves(state)
     };
   }
@@ -316,7 +347,10 @@ export function getStageView(
 
     const mainOrder =
       (state.activeNightOrderId && NIGHT_ORDERS[state.activeNightOrderId]) ||
-      getScheduledNightOrder(state.day, state.h);
+      getScheduledNightOrder(state.day, state.h, {
+        endless: Boolean(state.endless),
+        isMaxLevel: computeSystemLevel(state).isMax
+      });
     const isQuietEmpty = state.todayNightOrders.length === 0;
     const allHandled =
       state.todayNightOrders.length > 0 &&
@@ -347,17 +381,20 @@ export function getStageView(
   if (state.phase === 'settle') {
     const outcome = state.outcomes[state.day];
     const sysLv = computeSystemLevel(state);
+    const isMaxLvEnd = !state.endless && sysLv.isMax && Boolean(state.finalAuditDone);
     const isLast =
       !state.endless &&
-      ((state.maxDay <= 5 && state.day >= state.maxDay) || sysLv.isMax);
+      ((state.maxDay <= 5 && state.day >= state.maxDay) || isMaxLvEnd);
     const summaryPrefix = state.lastSettleSummary ? `${state.lastSettleSummary} ` : '';
     const rationWarn =
       !isLast && state.ration <= 0
         ? '【口粮告急】现余 0 份！请先点左上角纸火契灵 (S) 换粮，铺务整理可自愿选择。'
         : !isLast
-          ? state.settleChoreDone
-            ? `铺务整理已定，天亮将耗 1 份口粮（余 ${state.ration} 份）。点右侧迎接明日！`
-            : `${summaryPrefix}每日收尾：可自愿选 1 项铺务整理，也可直接点右侧「迎接明日天明」进入下一天。`
+          ? sysLv.isMax && !state.finalAuditDone
+            ? `${summaryPrefix}【阿契已满阶】天亮后可从容补齐残页，今夜落锁即可开启「满阶终审 · 阴阳合账」！`
+            : state.settleChoreDone
+              ? `铺务整理已定，天亮将耗 1 份口粮（余 ${state.ration} 份）。点右侧迎接明日！`
+              : `${summaryPrefix}每日收尾：可自愿选 1 项铺务整理，也可直接点右侧「迎接明日天明」进入下一天。`
           : sysLv.isMax
             ? `${summaryPrefix}纸火契灵已晋升满级 Lv.${sysLv.level}「掌灯破界」，合账启封你的专属结局！`
             : `${summaryPrefix}纸火大账已至收束，合账查看终局评级。`;
@@ -510,7 +547,10 @@ export function getStageView(
   }
 
   // 白天经营阶段（面向活人的需求：柜台接单 / 街巷走动；铺务整理归入每日收尾）
-  const nightOrder = getScheduledNightOrder(state.day, state.h);
+  const nightOrder = getScheduledNightOrder(state.day, state.h, {
+    endless: Boolean(state.endless),
+    isMaxLevel: computeSystemLevel(state).isMax
+  });
   const informedToday = state.informedDays.includes(state.day);
 
   if (state.dayTab === 'street') {
@@ -781,7 +821,10 @@ export function buildLedgerNotes(state: GameState): Array<[string, string]> {
     lines.push(['今夜奇遇', `${state.tonightEvent.title} · ${state.tonightEvent.detail}`]);
   }
   if (state.informedDays.includes(state.day)) {
-    const n = getScheduledNightOrder(state.day, state.h);
+    const n = getScheduledNightOrder(state.day, state.h, {
+      endless: Boolean(state.endless),
+      isMaxLevel: computeSystemLevel(state).isMax
+    });
     lines.push(['今夜忌', n.taboo]);
   }
   if (state.uneasy) {
@@ -802,10 +845,11 @@ export function buildLedgerNotes(state: GameState): Array<[string, string]> {
   }
   const startD = Math.max(1, state.day - 14);
   const endD = state.day;
+  const metaOpts = { endless: Boolean(state.endless), isMaxLevel: computeSystemLevel(state).isMax };
   for (let d = startD; d <= endD; d++) {
     const out = state.outcomes[d];
     if (out) {
-      lines.push([`D${d}`, `${getDayMeta(d).title} · ${OUTCOME_LABELS[out] ?? out}`]);
+      lines.push([`D${d}`, `${getDayMeta(d, metaOpts).title} · ${OUTCOME_LABELS[out] ?? out}`]);
     }
   }
   return lines;

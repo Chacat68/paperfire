@@ -27,13 +27,101 @@ import {
 } from './endless';
 import { syncMetaFromState } from './meta';
 import { getNightOrderDueDays } from './nightRandom';
-import { computeSystemLevel, snapshotDayStart, syncAndClaimDailyQuests } from './systemEngine';
+import {
+  computePassiveYinFloor,
+  computeRecognitionState,
+  computeSystemLevel,
+  snapshotDayStart,
+  syncAndClaimDailyQuests
+} from './systemEngine';
 import { computeInitialThreat, computeThreatBreakdown, type ThreatBreakdown } from './threat';
 import { getWeatherEffect } from './weather';
 
 export { computeInitialThreat, computeThreatBreakdown, type ThreatBreakdown };
 
 export const MAX_PENDING_NIGHT_ORDERS = 2;
+export const MAX_NIGHT_ORDERS_PER_NIGHT = 2;
+
+export function getRemainingSecondNightOrderIds(state: GameState): string[] {
+  const completed = state.completedNightOrderIdsTonight ?? [];
+  return (state.todayNightOrders ?? []).filter((id) => {
+    const order = getNightOrderById(id);
+    if (!order || order.isTrap) return false;
+    if (state.rejectedNightOrderIds.includes(id)) return false;
+    if (completed.includes(id)) return false;
+    if (id === 'n15_final_ledger' && state.finalAuditDone) return false;
+    return true;
+  });
+}
+
+export function canContinueSecondNightOrder(state: GameState): boolean {
+  if (state.phase !== 'settle') return false;
+  const completed = state.completedNightOrderIdsTonight ?? [];
+  if (completed.length !== 1 || completed.length >= MAX_NIGHT_ORDERS_PER_NIGHT) return false;
+  const isShortEnd = !state.endless && state.maxDay <= 5 && state.day >= state.maxDay;
+  const isMaxLvEnd = !state.endless && computeSystemLevel(state).isMax && Boolean(state.finalAuditDone);
+  if (isShortEnd || isMaxLvEnd) return false;
+  return getRemainingSecondNightOrderIds(state).length > 0;
+}
+
+export function continueSecondNightOrder(state: GameState): boolean {
+  if (!canContinueSecondNightOrder(state)) return false;
+  const remaining = getRemainingSecondNightOrderIds(state);
+  state.phase = 'board';
+  state.phaseRemainingSec = getPhaseDurationSec(
+    'board',
+    state.difficulty,
+    hasEndlessEdict(state, 'fog_clock')
+  );
+  state.selectedNightOrderId = null;
+  state.dialogueStep = 0;
+  state.activeNightOrderId = remaining[0] ?? null;
+  note(state, '【连夜应门】你拨亮柜台残烛再启门闩，准备连夜应承第二桩夜单（连轴疲惫：次单初始局面 +1）。');
+  return true;
+}
+
+export function closeNightBoard(state: GameState): void {
+  const completedCount = state.completedNightOrderIdsTonight?.length ?? 0;
+  if (completedCount >= 1) {
+    const overdueMsg = resolveOverduePendingNightOrders(state);
+    if (overdueMsg) {
+      state.lastSettleSummary = `${state.lastSettleSummary} ${overdueMsg}`.trim();
+    }
+    state.selectedNightOrderId = null;
+    state.dialogueStep = 0;
+    state.phase = 'settle';
+    state.phaseRemainingSec = 0;
+    note(state, '你重新落稳门闩收束夜账，不再续接第二单。');
+    syncAndClaimDailyQuests(state);
+    return;
+  }
+
+  const hasRealGuestTonight = state.todayNightOrders.some((id) => {
+    const o = getNightOrderById(id);
+    return Boolean(o && !o.isTrap);
+  });
+  const pendingNightList = state.pendingNightOrders ?? [];
+  const urgentPendingNights = pendingNightList.filter(
+    (p) => p.deadlineDay <= state.day && p.acceptedDay < state.day
+  );
+  const deferredAnyTonight = pendingNightList.some((p) => p.acceptedDay === state.day);
+  const mainOrder = hasRealGuestTonight ? getActiveNightOrder(state) : null;
+  const mainPromised = Boolean(
+    mainOrder &&
+      state.todayNightOrders.includes(mainOrder.id) &&
+      mainOrder.promisedKey === 'wu_d2' &&
+      state.promiseWu
+  );
+  const settleQuietOnSkip =
+    (!hasRealGuestTonight || deferredAnyTonight) &&
+    !mainPromised &&
+    !state.watchedTonight &&
+    urgentPendingNights.length === 0;
+  settleNight(
+    state,
+    mainPromised ? 'failed' : settleQuietOnSkip ? 'quiet' : 'refused'
+  );
+}
 
 function pickNightOrderIcon(order: NightOrderDef): CardIconKind {
   switch (order.guestArt) {
@@ -78,7 +166,10 @@ export function getActiveNightOrder(state: GameState): NightOrderDef {
   if (state.activeNightOrderId && NIGHT_ORDERS[state.activeNightOrderId]) {
     return NIGHT_ORDERS[state.activeNightOrderId];
   }
-  return getScheduledNightOrder(state.day, state.h);
+  return getScheduledNightOrder(state.day, state.h, {
+    endless: Boolean(state.endless),
+    isMaxLevel: computeSystemLevel(state).isMax
+  });
 }
 
 export function startSite(state: GameState): void {
@@ -116,7 +207,7 @@ export function deferNightOrder(state: GameState, order: NightOrderDef): boolean
   state.selectedNightOrderId = null;
   state.dialogueStep = 0;
 
-  // 若对方是诱杀诡，听见要改夜再办立刻急眼催你跨出门槛，破绽毕露！
+  // 若对方是诱杀诡，听见要改夜再办立刻急眼催你立刻照办，破绽毕露！
   if (order.isTrap) {
     if (!state.rejectedNightOrderIds.includes(order.id)) {
       state.rejectedNightOrderIds.push(order.id);
@@ -137,7 +228,7 @@ export function deferNightOrder(state: GameState, order: NightOrderDef): boolean
     }
     note(
       state,
-      `【缓兵识破】你提议记入夜账明晚再办，门外「${order.client}」却陡然变脸死催你今夜立刻跨出门槛——破绽毕露！你反手落闩将其挡在门外（功德 +3）。`
+      `【缓兵识破】你提议记入夜账明晚再办，门外「${order.client}」却陡然变脸死催你今夜立刻破例照办——破绽毕露！你反手落闩将其挡在门外（功德 +3）。`
     );
     syncAndClaimDailyQuests(state);
     return true;
@@ -170,16 +261,25 @@ export function deferNightOrder(state: GameState, order: NightOrderDef): boolean
 
 export function settleNight(state: GameState, result: NightOutcome): void {
   if (result === 'quiet') {
+    if ((state.completedNightOrderIdsTonight?.length ?? 0) >= 1) {
+      closeNightBoard(state);
+      return;
+    }
     state.outcomes[state.day] = 'quiet';
     const deferredTonightCount = (state.pendingNightOrders ?? []).filter(
       (p) => p.acceptedDay === state.day
     ).length;
+    const exposedTrapTonight = (state.visitRecords ?? []).some(
+      (r) => r.day === state.day && r.result === 'trap_exposed'
+    );
     const baseQuiet =
       deferredTonightCount > 0
         ? `今夜已将 ${deferredTonightCount} 笔夜单记入跨日夜账改夜履约，铺门安稳落闩至五更。`
-        : state.tonightEvent
-          ? `今夜无诡叩门（${state.tonightEvent.title}），门楣双红灯安稳长明至五更。`
-          : '今夜门外风平雾静，无诡叩门，双红灯安稳长明至五更。';
+        : exposedTrapTonight
+          ? '今夜已识破门外诱杀邪祟并严落门闩，双红灯安稳长明至五更。'
+          : state.tonightEvent
+            ? `今夜无诡叩门（${state.tonightEvent.title}），门楣双红灯安稳长明至五更。`
+            : '今夜门外风平雾静，无诡叩门，双红灯安稳长明至五更。';
     const overdueMsg = resolveOverduePendingNightOrders(state);
     state.lastSettleSummary = `${baseQuiet}${overdueMsg}`;
     note(state, state.lastSettleSummary);
@@ -195,13 +295,30 @@ export function settleNight(state: GameState, result: NightOutcome): void {
   const order = getActiveNightOrder(state);
   const profile = getCharacterForNightOrder(order);
   markCharacterMet(state, profile.id);
-  state.outcomes[state.day] = result;
+  state.completedNightOrderIdsTonight ??= [];
+  const isFulfilledAttempt =
+    result === 'success' || result === 'pressed' || result === 'failed' || result === 'fled';
+  const hadPriorOrderTonight = state.completedNightOrderIdsTonight.length >= 1;
+  const prevOutcomeTonight = state.outcomes[state.day];
+  if (isFulfilledAttempt && !state.completedNightOrderIdsTonight.includes(order.id)) {
+    state.completedNightOrderIdsTonight.push(order.id);
+  }
+  if (!hadPriorOrderTonight) {
+    state.outcomes[state.day] = result;
+  } else if (result === 'failed' || result === 'fled') {
+    state.outcomes[state.day] = result;
+  } else if (result === 'success' && prevOutcomeTonight !== 'failed' && prevOutcomeTonight !== 'fled') {
+    state.outcomes[state.day] = 'success';
+  }
   state.nightOrderHistory ??= {};
   state.nightOrderHistory[state.day] = order.id;
   const deposit = order.promisedKey === 'wu_d2' && state.promiseWu ? state.deposit : 0;
 
-  if (result === 'success' || result === 'pressed' || result === 'failed' || result === 'fled') {
+  if (isFulfilledAttempt) {
     state.pendingNightOrders = (state.pendingNightOrders ?? []).filter((p) => p.orderId !== order.id);
+  }
+  if (!state.endless && order.id === 'n15_final_ledger' && (result === 'success' || result === 'pressed')) {
+    state.finalAuditDone = true;
   }
 
   if (result === 'success') {
@@ -229,8 +346,9 @@ export function settleNight(state: GameState, result: NightOutcome): void {
       state.endlessScore = (state.endlessScore ?? 0) + scoreGain;
     }
 
-    if (state.uneasy && !order.peak) {
+    if (state.uneasy && !order.peak && !state.uneasyCleanCountedTonight) {
       state.uneasyCleanDays += 1;
+      state.uneasyCleanCountedTonight = true;
     }
 
     const bonusHints: string[] = [];
@@ -395,35 +513,84 @@ export function settleNight(state: GameState, result: NightOutcome): void {
     note(state, state.lastSettleSummary);
   }
 
-  // 若今夜转接了其他夜单（例如异闻奇客）而爽约了白天吴支书承诺单或绕开了被盯大单，仍须承担相应后果
-  const skippedWuPromise =
-    state.day === 2 && state.promiseWu && order.id !== 'n2_wu_plain' && result !== 'rested';
-  const skippedWatchedDoor =
-    state.watchedTonight && !order.watched && result !== 'rested';
-  if (skippedWuPromise) {
+  // 若今夜转接了其他夜单而暂未处理吴支书承诺单或被盯大单，先记临时余波；若同夜连办第二单补完则撤销罚项
+  const completedIdsTonight = state.completedNightOrderIdsTonight ?? [];
+  const wuAnsweredTonight = completedIdsTonight.includes('n2_wu_plain');
+  const watchedAnsweredTonight = completedIdsTonight.some((id) =>
+    Boolean(getNightOrderById(id)?.watched)
+  );
+  if (
+    order.id === 'n2_wu_plain' &&
+    (result === 'success' || result === 'pressed') &&
+    state.wuBreachProvisionalTonight
+  ) {
+    state.audit = false;
+    state.wuBreachProvisionalTonight = false;
+    const redeemWuMsg = '（同夜连办补完了借面客之约，次日镇里抽查警报已撤销！）';
+    state.lastSettleSummary = `${state.lastSettleSummary} ${redeemWuMsg}`.trim();
+    note(state, '【连夜补约】今夜第二单已补完借面客之约，次日抽查解除。');
+  } else if (
+    state.day === 2 &&
+    state.promiseWu &&
+    !wuAnsweredTonight &&
+    result !== 'rested' &&
+    !state.wuBreachProvisionalTonight
+  ) {
     state.audit = true;
-    const breachMsg = '（未按约招待吴支书牵线的借面客，次日仍将引来镇里抽查。）';
+    state.wuBreachProvisionalTonight = true;
+    const breachMsg = '（未按约招待吴支书牵线的借面客，次日将引来镇里抽查；可在收尾连办第二单补约撤销。）';
     state.lastSettleSummary = `${state.lastSettleSummary} ${breachMsg}`.trim();
-    note(state, '【失约余波】今夜未履约借面客之约，次日将引来镇里抽查。');
-  }
-  if (skippedWatchedDoor) {
-    state.h += 1;
-    state.handle += 1;
-    const watchMsg = '（门外原本窥视铺门的被盯大单未封敕，阴气 +1 且账上多留 1 笔把柄。）';
-    state.lastSettleSummary = `${state.lastSettleSummary} ${watchMsg}`.trim();
-    note(state, '【窥视余波】绕开被盯大单未应门封敕，阴气 +1、把柄 +1。');
+    note(state, '【失约余波】今夜未履约借面客之约，次日将引来镇里抽查（若同夜连办第二单补完可撤销）。');
   }
 
-  const overdueNightMsg = resolveOverduePendingNightOrders(state);
-  if (overdueNightMsg) {
-    state.lastSettleSummary = `${state.lastSettleSummary} ${overdueNightMsg}`.trim();
+  if (
+    order.watched &&
+    (result === 'success' || result === 'pressed') &&
+    state.watchedBreachProvisionalTonight
+  ) {
+    state.h = Math.max(0, state.h - 1);
+    state.handle = Math.max(0, state.handle - 1);
+    state.watchedBreachProvisionalTonight = false;
+    const redeemWatchMsg = '（同夜连办封敕了被盯大单，先前暂记的阴气 +1 与把柄 +1 已撤销！）';
+    state.lastSettleSummary = `${state.lastSettleSummary} ${redeemWatchMsg}`.trim();
+    note(state, '【连夜封敕】第二单已镇住被盯大单，临时阴气 +1 与把柄 +1 已抹销。');
+  } else if (
+    state.watchedTonight &&
+    !watchedAnsweredTonight &&
+    result !== 'rested' &&
+    !state.watchedBreachProvisionalTonight
+  ) {
+    state.h += 1;
+    state.handle += 1;
+    state.watchedBreachProvisionalTonight = true;
+    const watchMsg = '（门外原本窥视铺门的被盯大单未封敕，阴气 +1 且账上多留 1 笔把柄；可在收尾连办第二单补救。）';
+    state.lastSettleSummary = `${state.lastSettleSummary} ${watchMsg}`.trim();
+    note(state, '【窥视余波】绕开被盯大单未应门封敕，阴气 +1、把柄 +1（同夜连办补完可撤销）。');
+  }
+
+  const remainingForSecond = getRemainingSecondNightOrderIds(state);
+  const canDeferOverdueForSecond =
+    completedIdsTonight.length === 1 &&
+    remainingForSecond.length > 0 &&
+    (state.pendingNightOrders ?? []).some(
+      (p) => p.deadlineDay <= state.day && remainingForSecond.includes(p.orderId)
+    );
+  if (!canDeferOverdueForSecond) {
+    const overdueNightMsg = resolveOverduePendingNightOrders(state);
+    if (overdueNightMsg) {
+      state.lastSettleSummary = `${state.lastSettleSummary} ${overdueNightMsg}`.trim();
+    }
+  } else {
+    state.lastSettleSummary = `${state.lastSettleSummary} （尚有今夜到期的跨夜待办候在门外，可在收尾选择「连办第二单」避免逾期。）`.trim();
   }
 
   state.phase = 'settle';
   state.phaseRemainingSec = 0;
-  state.settleChoreDone = false;
-  state.settleChosenId = null;
-  state.settleReaction = null;
+  if (!hadPriorOrderTonight) {
+    state.settleChoreDone = false;
+    state.settleChosenId = null;
+    state.settleReaction = null;
+  }
   syncAndClaimDailyQuests(state);
 }
 
@@ -551,10 +718,54 @@ export function rejectRealNightOrder(
     );
   }
 
+  const wasOptionalEarlyFinale = !state.endless && state.day < 15 && order.id === 'n15_final_ledger';
+  if (wasOptionalEarlyFinale) {
+    if (!state.rejectedNightOrderIds.includes(order.id)) {
+      state.rejectedNightOrderIds.push(order.id);
+    }
+    note(
+      state,
+      '你暂缓开启「满阶终审 · 阴阳合账」，仍可先应门今夜常规/顶格来客，待准备周全再启终局。'
+    );
+    return;
+  }
+
+  const completedTonight = state.completedNightOrderIdsTonight ?? [];
   const hasOtherUnrejected = state.todayNightOrders.some(
-    (id) => id !== order.id && !state.rejectedNightOrderIds.includes(id)
+    (id) => id !== order.id && !state.rejectedNightOrderIds.includes(id) && !completedTonight.includes(id)
   );
   if (!hasOtherUnrejected) {
+    if (completedTonight.length >= 1) {
+      if (!state.rejectedNightOrderIds.includes(order.id)) {
+        state.rejectedNightOrderIds.push(order.id);
+      }
+      if (!wasPending && (promised || order.watched)) {
+        recordVisit(state, {
+          day: state.day,
+          period: 'night',
+          characterId: getCharacterForNightOrder(order).id,
+          guestName: getCharacterForNightOrder(order).name,
+          orderId: order.id,
+          orderTitle: order.title,
+          kind: 'eerie',
+          result: 'night_refused',
+          cashDelta: 0,
+          ptsDelta: 0,
+          note: order.watched ? '拒接剩余被盯大单 · 留把柄' : '拒接剩余承诺单'
+        });
+        if (promised && !state.wuBreachProvisionalTonight) {
+          state.audit = true;
+          state.wuBreachProvisionalTonight = true;
+        }
+        if (order.watched && !state.watchedBreachProvisionalTonight) {
+          state.h += 1;
+          state.handle += 1;
+          state.watchedBreachProvisionalTonight = true;
+        }
+      }
+      closeNightBoard(state);
+      return;
+    }
     state.activeNightOrderId = order.id;
     const deferredAnyTonight = (state.pendingNightOrders ?? []).some((p) => p.acceptedDay === state.day);
     if (deferredAnyTonight && !promised && !order.watched && !wasPending) {
@@ -615,6 +826,10 @@ function resetDailyTransientState(
   state.watchedTonight = false;
   state.activeNightOrderId = null;
   state.skillUsesTonight = [];
+  state.completedNightOrderIdsTonight = [];
+  state.wuBreachProvisionalTonight = false;
+  state.watchedBreachProvisionalTonight = false;
+  state.uneasyCleanCountedTonight = false;
   state.dailyQuests = buildDailyQuests(state.day);
 }
 
@@ -629,6 +844,7 @@ export function enterEndlessMode(state: GameState): void {
   state.endlessWave = wave;
   state.endlessEdicts = edicts;
   state.endlessScore = state.endlessScore ?? 0;
+  state.finalAuditDone = false;
   state.metaRecordedEnd = false;
   state.day = nextDay;
   state.maxDay = Math.max(state.maxDay, nextDay);
@@ -661,6 +877,7 @@ export function triggerMaxLevelEnding(state: GameState): boolean {
   if (state.endless) return false;
   const lv = computeSystemLevel(state);
   if (!lv.isMax) return false;
+  state.finalAuditDone = true;
   state.phase = 'end';
   state.phaseRemainingSec = 0;
   state.selectedOrderId = null;
@@ -685,39 +902,53 @@ export function dawn(state: GameState): void {
     return;
   }
 
-  // 2. 开放式自由经营局：阿契系统达到满级 Lv.12 即达成胜利条件并触发对应事件结局
-  if (!state.endless && computeSystemLevel(state).isMax) {
+  // 2. 开放式自由经营局：阿契系统达到满级 Lv.12 且已完成终审总清算后触发对应事件结局
+  if (!state.endless && computeSystemLevel(state).isMax && state.finalAuditDone) {
     triggerMaxLevelEnding(state);
     return;
   }
 
+  // 若收尾阶段跳过连办第二单且仍有今夜到期跨夜待办，天明前按逾期结算
+  const overdueAtDawn = resolveOverduePendingNightOrders(state);
+  if (overdueAtDawn) {
+    note(state, `【天明清算】${overdueAtDawn}`);
+  }
+
+  // 阵眼底阴：承认度越高，晨间器物/信物被动降阴越难压至 0（主动净铺/匠心/敬香不受限）
+  const passiveFloor = computePassiveYinFloor(state);
+  let passiveFloorClamped = false;
+  const applyPassiveYinDrop = (amount: number): boolean => {
+    if (amount <= 0) return false;
+    if (state.h <= passiveFloor) {
+      if (state.h > 0 && passiveFloor > 0) passiveFloorClamped = true;
+      return false;
+    }
+    const rawNext = state.h - amount;
+    if (rawNext < passiveFloor && passiveFloor > 0) {
+      passiveFloorClamped = true;
+    }
+    state.h = Math.max(passiveFloor, rawNext);
+    return true;
+  };
+
   // 沉香三足大炉被动：天亮自动净铺降阴
   if (state.upgrades.includes('jade_censer')) {
-    state.h = Math.max(0, state.h - 2);
+    applyPassiveYinDrop(2);
   }
 
   // 朱砂压契砚被动：天亮自动镇压阴气 −1
   if (state.upgrades.includes('cinnabar_inkstone')) {
-    state.h = Math.max(0, state.h - 1);
+    applyPassiveYinDrop(1);
   }
 
   // 庙会游神令（D10 顶格信物）被动：每日天明自动镇压阴气 −1
-  const templeCharmTriggered = hasToken(state, 'temple_bell_charm') && state.h > 0;
-  if (templeCharmTriggered) {
-    state.h = Math.max(0, state.h - 1);
-  }
+  const templeCharmTriggered = hasToken(state, 'temple_bell_charm') && applyPassiveYinDrop(1);
 
   // 断弦红丝谱（血红衣学姐信物）被动：高阴气时晨前琴音自动涤荡阴气 −1
-  const elegyTriggered = hasToken(state, 'elegy_score') && state.h >= 8;
-  if (elegyTriggered) {
-    state.h = Math.max(0, state.h - 1);
-  }
+  const elegyTriggered = hasToken(state, 'elegy_score') && state.h >= 8 && applyPassiveYinDrop(1);
 
   // 南桥乌篷船桨（溺死女学生信物）被动：晨雾拂净柜台，每日天亮阴气 −1
-  const oarTriggered = hasToken(state, 'bridge_lantern_oar') && state.h > 0;
-  if (oarTriggered) {
-    state.h = Math.max(0, state.h - 1);
-  }
+  const oarTriggered = hasToken(state, 'bridge_lantern_oar') && applyPassiveYinDrop(1);
 
   // 无尽律令「纸贵潮湿」：每日天明受潮阴气额外 +1
   const dampPaperHit = hasEndlessEdict(state, 'damp_paper');
@@ -794,7 +1025,10 @@ export function dawn(state: GameState): void {
       state.informedDays.push(state.day);
     }
     if (state.day === 5) state.d6Previewed = true;
-    const tonightPreview = getScheduledNightOrder(state.day, state.h);
+    const tonightPreview = getScheduledNightOrder(state.day, state.h, {
+      endless: Boolean(state.endless),
+      isMaxLevel: computeSystemLevel(state).isMax
+    });
     note(state, `【望气知忌】晨雾映出今夜禁忌：「${tonightPreview.taboo}」，已自动核实入账。`);
   }
 
@@ -843,17 +1077,26 @@ export function dawn(state: GameState): void {
     }
   } else if (state.day === 15) {
     state.h = Math.max(0, state.h - 3);
+    const maxNow = computeSystemLevel(state).isMax;
     note(
       state,
-      '【旧门情义 · 王老三】卯时推门，对门香火店罕见未挂招牌。门槛外静静搁着三支最贵的正统安神香，压着半张粗纸条：「红灯别灭，灭了老街都得陪葬。——三」（阴气 −3）'
+      maxNow
+        ? '【旧门情义 · 王老三】卯时推门，对门香火店罕见未挂招牌。门槛外静静搁着三支最贵的正统安神香，压着半张粗纸条：「红灯别灭，灭了老街都得陪葬。——三」（阴气 −3）'
+        : `【旧门情义 · 王老三】卯时推门，对门香火店罕见未挂招牌。门槛外静静搁着三支最贵的正统安神香，压着半张粗纸条：「红灯别灭，灭了老街都得陪葬。——三」（阴气 −3）。当前阿契为 Lv.${computeSystemLevel(state).level}/12，修满契火即可开启终审总清算！`
     );
-  } else if (!state.endless && state.day === 16) {
+  } else if (!state.endless && state.day === 16 && !computeSystemLevel(state).isMax) {
     note(
       state,
-      `【长街续日 · 自由守铺】十五日风波已过，老铺红灯长明。此后你可按自己的节奏继续营业或静度时日，直至阿契晋升满阶 Lv.12「掌灯破界」启封终局！`
+      `【长街续日 · 自由守铺】十五日风波已过，老铺红灯长明。当前阿契 Lv.${computeSystemLevel(state).level}/12，可继续接单或凝火修满契火，满阶当晚即可开启终审总清算！`
     );
   } else {
     note(state, `第 ${state.day} 日天亮开铺，迎接活人订单。${state.ration === 0 ? '（注意：生存口粮已耗尽，请尽快用功德兑换！）' : ''}`);
+  }
+  if (!state.endless && computeSystemLevel(state).isMax && !state.finalAuditDone) {
+    note(
+      state,
+      '【阿契满阶 · 终审启封】阿契已晋升满阶 Lv.12「掌灯破界」！今夜落锁即可应门开启「满阶终审 · 阴阳合账」，亦可趁白昼半价补齐残页或随时直接合账。'
+    );
   }
 
   if (templeCharmTriggered) {
@@ -864,6 +1107,12 @@ export function dawn(state: GameState): void {
   }
   if (oarTriggered) {
     note(state, '【南桥乌篷船桨】门外江雾尽散，铺台涤去一缕寒湿（阴气 −1）。');
+  }
+  if (passiveFloorClamped && passiveFloor > 0) {
+    note(
+      state,
+      `【阵眼底阴】阿契承认度已达 ${computeRecognitionState(state).pct}%，梁木契纹与阴脉共鸣——器物与信物晨间自镇至多压至底阴 ${passiveFloor}（白昼匠心、城隍敬香或收尾净铺仍可涤至 0）。`
+    );
   }
   if (state.incenseRivalGrudge) {
     state.incenseRivalGrudge = false;
@@ -942,13 +1191,17 @@ export function buildNightBoardMoves(state: GameState): ActionOption[] {
     !state.todayNightOrders ||
     (state.todayNightOrders.length === 0 && state.nightAtmosphere !== 'quiet')
   ) {
-    state.todayNightOrders = buildTonightNightOrders(state.day, state.h);
+    state.todayNightOrders = buildTonightNightOrders(state.day, state.h, state.endlessEdicts ?? [], {
+      endless: Boolean(state.endless),
+      isMaxLevel: computeSystemLevel(state).isMax
+    });
   }
 
   // 选中了某张夜单：角色现身讲述经过，听完再决定接单、识破拒接，或先听另一位来客
+  const completedTonight = state.completedNightOrderIdsTonight ?? [];
   if (state.selectedNightOrderId) {
     const order = getNightOrderById(state.selectedNightOrderId);
-    if (!order || state.rejectedNightOrderIds.includes(order.id)) {
+    if (!order || state.rejectedNightOrderIds.includes(order.id) || completedTonight.includes(order.id)) {
       state.selectedNightOrderId = null;
       state.dialogueStep = 0;
     } else {
@@ -1000,16 +1253,26 @@ export function buildNightBoardMoves(state: GameState): ActionOption[] {
         return Boolean(candidate?.isTrap && state.rejectedNightOrderIds.includes(id));
       });
       const hasOtherUnrejectedReal = state.todayNightOrders.some((id) => {
-        if (id === order.id || state.rejectedNightOrderIds.includes(id)) return false;
+        if (id === order.id || state.rejectedNightOrderIds.includes(id) || completedTonight.includes(id)) return false;
         const candidate = getNightOrderById(id);
         return Boolean(candidate && !candidate.isTrap);
       });
-      const willBreachWuPromise = !order.isTrap && state.day === 2 && state.promiseWu && order.id !== 'n2_wu_plain';
-      const willSkipWatched = !order.isTrap && state.watchedTonight && !order.watched;
+      const wuAlreadyAnswered = completedTonight.includes('n2_wu_plain');
+      const watchedAlreadyAnswered = completedTonight.some((id) =>
+        Boolean(getNightOrderById(id)?.watched)
+      );
+      const willBreachWuPromise =
+        !order.isTrap && state.day === 2 && state.promiseWu && order.id !== 'n2_wu_plain' && !wuAlreadyAnswered;
+      const willSkipWatched =
+        !order.isTrap && state.watchedTonight && !order.watched && !watchedAlreadyAnswered;
       const acceptDanger = willBreachWuPromise
-        ? '白天已收吴支书订金约好借面客。今夜转接此单将视为对借面客失约，次日引来镇里抽查。确定转接？'
+        ? completedTonight.length === 0
+          ? '白天已收吴支书订金约好借面客。先接此单将暂记对借面客失约（次日引来抽查），收尾时仍可连办第二单补约撤销。确定转接？'
+          : '白天已收吴支书订金约好借面客。今夜最后这一单若不接借面客，次日将引来镇里抽查。确定转接？'
         : willSkipWatched
-          ? '今夜铺门已被盯上。转接此单而不应门封敕，会在结账时额外阴气 +1 并留下一笔把柄。确定转接？'
+          ? completedTonight.length === 0
+            ? '今夜铺门已被盯上。先接此单而不封敕，结账将暂记阴气 +1 与把柄 +1（收尾连办第二单补救可撤销）。确定转接？'
+            : '今夜铺门已被盯上。今夜不封敕此大单将保留阴气 +1 与把柄 +1。确定转接？'
           : undefined;
       const inspectedThis = (state.inspectedNightOrderIds?.[order.id]?.length ?? 0) > 0;
       const trapRevealed =
@@ -1174,6 +1437,7 @@ export function buildNightBoardMoves(state: GameState): ActionOption[] {
     const deferredTonight = Boolean(pendingRec && pendingRec.acceptedDay === state.day);
     const carriedPending = Boolean(pendingRec && pendingRec.acceptedDay < state.day);
     const rejected = state.rejectedNightOrderIds.includes(order.id);
+    const doneTonight = completedTonight.includes(order.id);
     const heard = carriedPending || state.listenedOrderIds.includes(order.id);
     const promised = !order.isTrap && order.promisedKey === 'wu_d2' && state.promiseWu;
     const isPeakCard = order.turns === 3;
@@ -1203,14 +1467,16 @@ export function buildNightBoardMoves(state: GameState): ActionOption[] {
       id: `pick_night_${order.id}`,
       title: order.title,
       detail: `${order.client} · 现+${order.pay} · 功德+${order.ptsReward}`,
-      primary: !rejected && (!heard || Boolean(carriedPending && pendingRec!.deadlineDay <= state.day)),
-      reason: deferredTonight
-        ? `已挂账 · 最迟第${pendingRec!.deadlineDay}夜`
-        : rejected
-          ? order.isTrap
-            ? '已识破驱离'
-            : '已婉拒离去'
-          : '',
+      primary: !rejected && !doneTonight && (!heard || Boolean(carriedPending && pendingRec!.deadlineDay <= state.day)),
+      reason: doneTonight
+        ? '今夜已履约结清'
+        : deferredTonight
+          ? `已挂账 · 最迟第${pendingRec!.deadlineDay}夜`
+          : rejected
+            ? order.isTrap
+              ? '已识破驱离'
+              : '已婉拒离去'
+            : '',
       presentation: 'card',
       card: {
         kind: 'night_order',
@@ -1222,17 +1488,19 @@ export function buildNightBoardMoves(state: GameState): ActionOption[] {
           { label: '现金', value: `+${order.pay}`, tone: 'gain' },
           { label: '功德', value: `+${order.ptsReward}`, tone: 'pts' }
         ],
-        statusStamp: deferredTonight
-          ? '已挂账'
-          : rejected
-            ? order.isTrap
-              ? '已破'
-              : '已婉拒'
-            : carriedPending && pendingRec!.deadlineDay <= state.day
-              ? '今夜截止'
-              : heard
-                ? '已听'
-                : undefined
+        statusStamp: doneTonight
+          ? '已履约'
+          : deferredTonight
+            ? '已挂账'
+            : rejected
+              ? order.isTrap
+                ? '已破'
+                : '已婉拒'
+              : carriedPending && pendingRec!.deadlineDay <= state.day
+                ? '今夜截止'
+                : heard
+                  ? '已听'
+                  : undefined
       },
       run: () => {
         state.selectedNightOrderId = order.id;
@@ -1288,48 +1556,60 @@ export function buildNightBoardMoves(state: GameState): ActionOption[] {
     return moves;
   }
 
-  const mainOrder = getActiveNightOrder(state);
-  const mainPromised =
-    state.todayNightOrders.includes(mainOrder.id) &&
-    mainOrder.promisedKey === 'wu_d2' &&
-    state.promiseWu;
+  const hasRealGuestTonight = state.todayNightOrders.some((id) => {
+    const o = getNightOrderById(id);
+    return Boolean(o && !o.isTrap);
+  });
+  const mainOrder = hasRealGuestTonight ? getActiveNightOrder(state) : null;
+  const mainPromised = Boolean(
+    mainOrder &&
+      state.todayNightOrders.includes(mainOrder.id) &&
+      mainOrder.promisedKey === 'wu_d2' &&
+      state.promiseWu
+  );
   const hasUnresolvedWatched = state.watchedTonight;
   const allHandled =
     state.todayNightOrders.length > 0 &&
-    state.todayNightOrders.every((id) => state.rejectedNightOrderIds.includes(id));
+    state.todayNightOrders.every((id) => state.rejectedNightOrderIds.includes(id) || completedTonight.includes(id));
   const settleQuietOnSkip =
-    deferredAnyTonight && !mainPromised && !hasUnresolvedWatched && urgentPendingNights.length === 0;
+    completedTonight.length === 0 &&
+    (!hasRealGuestTonight || deferredAnyTonight) &&
+    !mainPromised &&
+    !hasUnresolvedWatched &&
+    urgentPendingNights.length === 0;
 
   moves.push({
     id: 'skip',
-    title: settleQuietOnSkip ? '落闩歇夜' : '落闩收摊',
+    title: completedTonight.length >= 1 ? '结束续办 · 返回收尾' : settleQuietOnSkip ? '落闩歇夜' : '落闩收摊',
     detail:
-      urgentPendingNights.length > 0
-        ? `${urgentPendingNights.length} 笔跨夜待办今夜到期`
-        : mainPromised
-          ? '放弃承诺 · 次日抽查'
-          : hasUnresolvedWatched
-            ? '硬拒大单 · 阴气+1'
-            : settleQuietOnSkip
-              ? '已挂账改夜办 · 安稳歇夜'
-              : allHandled
-                ? '来客均已打发 · 收摊结账'
-                : '今夜不接单',
+      completedTonight.length >= 1
+        ? urgentPendingNights.length > 0
+          ? `${urgentPendingNights.length} 笔跨夜待办今夜到期`
+          : '不再接第二单 · 返回收尾铺务'
+        : urgentPendingNights.length > 0
+          ? `${urgentPendingNights.length} 笔跨夜待办今夜到期`
+          : mainPromised
+            ? '放弃承诺 · 次日抽查'
+            : hasUnresolvedWatched
+              ? '硬拒大单 · 阴气+1'
+              : settleQuietOnSkip
+                ? !hasRealGuestTonight
+                  ? '门外无正客 · 安稳歇夜'
+                  : '已挂账改夜办 · 安稳歇夜'
+                : allHandled
+                  ? '来客均已打发 · 收摊结账'
+                  : '今夜不接单',
     primary: allHandled || settleQuietOnSkip,
     presentation: 'control',
     danger:
       urgentPendingNights.length > 0
         ? `你尚有 ${urgentPendingNights.length} 笔跨夜待办今夜到期！现在收摊将视为逾期违约（每单阴气 +2、夜口碑 −1、把柄 +1）。确定收摊？`
-        : mainPromised
+        : completedTonight.length === 0 && mainPromised
           ? '今夜有白天已收订金的借面客单，直接闭门会记为失败并引来抽查。'
-          : hasUnresolvedWatched
+          : completedTonight.length === 0 && hasUnresolvedWatched
             ? '今夜包含被盯/必核诡异单，直接闭门会让阴气 +1 并留下一笔把柄。'
             : undefined,
-    run: () =>
-      settleNight(
-        state,
-        mainPromised ? 'failed' : settleQuietOnSkip ? 'quiet' : 'refused'
-      )
+    run: () => closeNightBoard(state)
   });
 
   return moves;

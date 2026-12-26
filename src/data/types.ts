@@ -175,16 +175,8 @@ export type GuestVariant = DayGuestArt | EerieGuestArt | 'wu_night';
 
 export type CharacterCamp = 'resident' | 'living' | 'eerie' | 'trap';
 
-export interface CharacterProfile {
-  id: string;
-  name: string;
-  title: string;
-  camp: CharacterCamp;
-  art: DayGuestArt | EerieGuestArt;
-  sealChar: string;
-  firstDay: number;
+export interface CharacterDossier {
   appearance: string;
-  traits: string[];
   /** Signature line or verbal tic shown as epigraph in roster dossier */
   quote?: string;
   bio: string;
@@ -193,11 +185,30 @@ export interface CharacterProfile {
   /** Street gossip or former-owner ledger margin note */
   rumor?: string;
   ruleOrHabit: string;
+}
+
+export interface CharacterProfile {
+  id: string;
+  name: string;
+  title: string;
+  camp: CharacterCamp;
+  art: DayGuestArt | EerieGuestArt;
+  sealChar: string;
+  firstDay: number;
+  appearance?: string;
+  traits: string[];
+  quote?: string;
+  bio?: string;
+  background?: string;
+  rumor?: string;
+  ruleOrHabit?: string;
   /** Non-spoiling short identity shown inside live speech bubble */
   bubbleIdentity: string;
   /** Non-spoiling visual/behavioral clues shown inside live speech bubble */
   bubbleTraits: string[];
 }
+
+export type FullCharacterProfile = CharacterProfile & CharacterDossier;
 
 export interface DialogueBeat {
   speaker: string;
@@ -399,6 +410,12 @@ export interface VisitRecord {
   note: string;
 }
 
+export interface TownIntelProse {
+  summary: string;
+  body: string;
+  tip: string;
+}
+
 export interface TownIntelDoc {
   id: string;
   code: string;
@@ -407,9 +424,17 @@ export interface TownIntelDoc {
   costPts: number;
   minDay: number;
   minLevel: SystemLevelId;
-  summary: string;
+  summary?: string;
+  body?: string;
+  tip?: string;
+}
+
+export type FullTownIntelDoc = TownIntelDoc & TownIntelProse;
+
+export interface DiaryPageProse {
+  unlockHint: string;
   body: string;
-  tip: string;
+  secretNote: string;
 }
 
 export interface DiaryPageDef {
@@ -421,10 +446,12 @@ export interface DiaryPageDef {
   minDay: number;
   minLevel: SystemLevelId;
   prereqId?: string;
-  unlockHint: string;
-  body: string;
-  secretNote: string;
+  unlockHint?: string;
+  body?: string;
+  secretNote?: string;
 }
+
+export type FullDiaryPageDef = DiaryPageDef & DiaryPageProse;
 
 export interface ShopRuleDef {
   id: string;
@@ -573,6 +600,15 @@ export interface GameState {
   streetVisitedToday?: string[];
   bookstoreVisitsTotal?: number;
   triggeredEchoIds?: string[];
+  finalAuditDone?: boolean;
+  seenAnomalyDays?: number[];
+  /** 今夜已进入现场并结算的真实夜单 ID 列表（最多 2 单） */
+  completedNightOrderIdsTonight?: string[];
+  /** 第一单绕开吴支书承诺或被盯大单时挂起的临时罚项（第二单补完则撤销） */
+  wuBreachProvisionalTonight?: boolean;
+  watchedBreachProvisionalTonight?: boolean;
+  /** 防止同夜连办两单重复叠加 uneasyCleanDays */
+  uneasyCleanCountedTonight?: boolean;
   log: string[];
   message: string;
 }

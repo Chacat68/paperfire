@@ -2,8 +2,15 @@ import type { ActionOption, GameState } from '../data/types';
 import { getActiveNightOrder, settleNight } from './nightLoop';
 import { hasSkill, hasToken, note } from './state';
 
+export function isNightTabooVerified(state: GameState, orderId: string, day = state.day): boolean {
+  if (state.informedDays.includes(day)) return true;
+  const tools = state.inspectedNightOrderIds?.[orderId] ?? [];
+  return tools.includes('bronze_mirror');
+}
+
 export function buildSiteMoves(state: GameState): ActionOption[] {
   const order = getActiveNightOrder(state);
+  const tabooVerified = isNightTabooVerified(state, order.id, state.day);
   const has = (step: string) => state.steps.includes(step);
   const boltBonus = state.upgrades.includes('iron_bolt') ? 1 : 0;
   const hasCraftMaster = hasSkill(state, 'craft_master');
@@ -48,6 +55,47 @@ export function buildSiteMoves(state: GameState): ActionOption[] {
     }
   });
 
+  const tabooAction = (
+    id: string,
+    title: string,
+    unverifiedDetail: string,
+    guardStep: string | string[],
+    backlashText: string
+  ): ActionOption => {
+    const guards = Array.isArray(guardStep) ? guardStep : [guardStep];
+    const resolved = guards.some((g) => has(g));
+    const yinHit = order.peak ? (hasWardHeart ? 1 : 2) : 1;
+    const reason = resolved
+      ? '正仪已定，勿生枝节'
+      : has('taboo_triggered')
+        ? '已触破忌反噬'
+        : '';
+    return {
+      id,
+      title,
+      detail: tabooVerified
+        ? `【已核忌 · 切勿误触】违背禁忌（局面 +2 · 阴气 +${yinHit}）`
+        : unverifiedDetail,
+      badge: tabooVerified ? '破忌警示' : undefined,
+      danger: tabooVerified
+        ? `你已核实今夜禁忌：「${order.taboo}」。此举将直接破忌招致反噬（局面 +2、阴气 +${yinHit} 且白耗 1 回合），仍要强行尝试？`
+        : undefined,
+      reason,
+      run: () => {
+        if (!state.steps.includes('taboo_triggered')) {
+          state.steps.push('taboo_triggered');
+        }
+        state.threat = Math.min(6, state.threat + 2);
+        state.h += yinHit;
+        note(state, `${backlashText}（耗 1 回合 · 局面 +2 · 阴气 +${yinHit}）`);
+        state.turns -= 1;
+        if (state.turns <= 0) {
+          settleNight(state, 'failed');
+        }
+      }
+    };
+  };
+
   const finishReason = (reqStep: string, missingMsg: string, allowBolt = false) => {
     if (!has(reqStep)) return missingMsg;
     const threshold = allowBolt ? boltBonus : 0;
@@ -67,6 +115,13 @@ export function buildSiteMoves(state: GameState): ActionOption[] {
         '局面 −1 · 不问姓氏',
         () => recordStep('place_horse', '你没多问，把白纸马朝巷口摆正了。', 1),
         has('place_horse') ? '纸马已摆正' : ''
+      ),
+      tabooAction(
+        'taboo-ask-surname',
+        '顺口搭话 · 问清来客生前姓氏',
+        '零消耗 · 问明姓氏记清来账',
+        'place_horse',
+        '【破忌反噬 · 问姓招风】你刚问出「不知贵姓」，门外无名客阴风骤卷，纸马嘶然倾歪，红灯猛地矮了一寸！'
       ),
       siteAction(
         'deliver',
@@ -91,6 +146,13 @@ export function buildSiteMoves(state: GameState): ActionOption[] {
         '局面 −1',
         () => recordStep('identified', '借面客伸出僵白手指，点了点桌上的替身纸牌。', 1),
         has('identified') ? '已指认' : !has('quiet') ? '先扣灭录音手机' : ''
+      ),
+      tabooAction(
+        'taboo-keep-recording',
+        '留个心眼 · 暗留手机录音存证',
+        '零消耗 · 偷偷留存证据防赖账',
+        'identified',
+        '【破忌反噬 · 红点刺鸣】手机屏幕红点闪烁录下一声刺耳杂音，借面客面具上的朱砂缝陡然裂开，阴风扑灭了半边灯影！'
       ),
       siteAction(
         'deliver',
@@ -153,6 +215,13 @@ export function buildSiteMoves(state: GameState): ActionOption[] {
         },
         seatReason()
       ),
+      tabooAction(
+        'taboo-open-lamp',
+        '推闸拉亮第三盏灯看清纸人',
+        '零消耗 · 开灯照亮看清动静',
+        'seated',
+        '【破忌反噬 · 三灯骤亮】第三盏灯滋啦亮起惨白冷光，红袍纸人猛地前倾半步，阴煞压得满屋窗纸震颤！'
+      ),
       siteAction(
         'seal',
         '封门交差',
@@ -179,6 +248,13 @@ export function buildSiteMoves(state: GameState): ActionOption[] {
         () => recordStep('escort', '你盯着门槛绝不回头，湿透的黑伞被轻轻接走了。', 1),
         has('escort') ? '已送出门' : !has('incense') ? '先点定神香' : ''
       ),
+      tabooAction(
+        'taboo-look-back',
+        '送伞时探头回望黑伞底下',
+        '零消耗 · 确认是否接稳了黑伞',
+        'escort',
+        '【破忌反噬 · 伞底冷眸】你刚偏头回望半寸，伞檐下赫然垂下一双毫无眼白的惨白瞳孔，湿黑雨水顿时漫过门槛！'
+      ),
       siteAction(
         'seal',
         '落闩交差',
@@ -203,6 +279,13 @@ export function buildSiteMoves(state: GameState): ActionOption[] {
             ? '缺纸料'
             : ''
       ),
+      tabooAction(
+        'taboo-answer-name',
+        '隔门沉声应答反问来者何人',
+        '零消耗 · 先问清楚门口来历',
+        'ward_door',
+        '【破忌反噬 · 开口应名】话音刚落，门缝外那只惨白眼睛猛然瞪大，模仿你的嗓音咯咯复读了一遍，门闩咔嚓松动！'
+      ),
       siteAction(
         'seal',
         '落闩驱离',
@@ -217,13 +300,13 @@ export function buildSiteMoves(state: GameState): ActionOption[] {
     moves = [
       siteAction(
         'audit-ledger',
-        isFinale ? '呈交十五日阴阳总账' : '摊开五日夜账对簿',
+        isFinale ? '呈交阴阳总账' : '摊开五日夜账对簿',
         '局面 −2 · 如实核对',
         () =>
           recordStep(
             'audit_ledger',
             isFinale
-              ? '你把十五日活人与诡异两本账一齐摊开，纸马童微微颔首。'
+              ? '你把活人与诡异两本总账一齐摊开，纸马童微微颔首。'
               : '你把五天来的阴阳两页摊在灯下，阴差点头认账。',
             2
           ),
@@ -241,6 +324,13 @@ export function buildSiteMoves(state: GameState): ActionOption[] {
           : !has('audit_ledger')
             ? '先摊账对簿'
             : ''
+      ),
+      tabooAction(
+        'taboo-conceal-handle',
+        '涂抹遮掩账上未清暗债求免责',
+        '零消耗 · 瞒下一笔旧账少添麻烦',
+        'calm_flame',
+        '【破忌反噬 · 阴簿渗血】遮掩处刚落墨便腾起焦黑冷烟，阴差镜片泛出猩红微光，账页上凭空重重压下三道黑指印！'
       ),
       ...(hasAllDiaries
         ? [
@@ -321,6 +411,13 @@ export function buildSiteMoves(state: GameState): ActionOption[] {
         },
         has('rite_main') ? '已完成「垂目敬香献轿」' : ''
       ),
+      tabooAction(
+        'taboo-peek-veil',
+        '趁献轿抬眼窥看红盖头之下',
+        '零消耗 · 辨明新娘面容是否对账',
+        'rite_main',
+        '【破忌反噬 · 盖头凝煞】目光刚扫到盖头金穗底下，无声唢呐骤然刺破耳膜，双红灯火猛地暴缩成一点猩红！'
+      ),
       siteAction(
         'seal',
         '合卺送轿出门',
@@ -373,6 +470,13 @@ export function buildSiteMoves(state: GameState): ActionOption[] {
         },
         has('rite_main') ? '已完成「亮灯献三牲纸扎」' : ''
       ),
+      tabooAction(
+        'taboo-snuff-lamp',
+        '暂压门楣红灯省火避神威',
+        '零消耗 · 避开游神正面注视',
+        'rite_main',
+        '【破忌反噬 · 阴市夺灯】红灯刚暗半寸，门外百戏锣鼓轰然压顶，漫天纸钱狠狠扑撞木门！'
+      ),
       siteAction(
         'seal',
         '礼送游神过街',
@@ -414,6 +518,13 @@ export function buildSiteMoves(state: GameState): ActionOption[] {
         },
         has('rite_main') ? '已完成「献三折纸戏偶」' : ''
       ),
+      tabooAction(
+        'taboo-count-shadows',
+        '回头默数屋里太师椅共坐几人',
+        '零消耗 · 清点人数核实是否混进外客',
+        'rite_main',
+        '【破忌反噬 · 空座添名】你刚数到第三个影迹，身后那把空太师椅「嘎吱」狠狠一沉，仿佛多出了一位正盯着你后颈的看客！'
+      ),
       siteAction(
         'seal',
         '鸣锣散戏送客',
@@ -422,10 +533,285 @@ export function buildSiteMoves(state: GameState): ActionOption[] {
         finishReason('rite_main', '先完成「献三折纸戏偶」', true)
       )
     ];
+  } else if (order.id === 'n7_mirror_guest') {
+    moves = [
+      siteAction(
+        'd7-cover-mirror',
+        '净白宣纸覆镜 · 遮断重影',
+        '零消耗 · 局面 −1（后续正统点睛额外阴气 −1）',
+        () => recordStep('mirror_covered', '你垂手铺上一张净白宣纸覆严铜镜，慢半拍的诡异倒影瞬间被遮断。', 1),
+        has('mirror_covered') ? '铜镜已覆严' : ''
+      ),
+      siteAction(
+        'rite-orthodox',
+        '背镜悬笔 · 单点右瞳交纸偶',
+        has('mirror_covered')
+          ? `${ritePaperCost ? '纸料 −1 · ' : '鬼斧免料 · '}局面 −2 · 覆镜加成阴气 −1`
+          : `${ritePaperCost ? '纸料 −1 · ' : '鬼斧免料 · '}局面 −2`,
+        () => {
+          state.s -= ritePaperCost;
+          if (has('mirror_covered')) state.h = Math.max(0, state.h - 1);
+          recordStep('rite_main', '你背身避开镜面反光，稳手只点右瞳不点左瞳，将纸偶隔台交妥。', 2);
+        },
+        has('rite_main') ? '已完成「白纸遮镜交偶」' : state.s < ritePaperCost ? '缺纸料' : ''
+      ),
+      siteAction(
+        'rite-improvise',
+        '偏头急扎素替偶（歪办）',
+        hasWardHeart ? '局面 −1 · 纸火护心免增阴气' : '局面 −1 · 阴气 +1（缺料兜底）',
+        () => {
+          if (!hasWardHeart) state.h += 1;
+          recordStep('rite_main', '你侧头匆忙糊出替身偶递出，铜镜边缘发出细微嗡鸣。', 1);
+        },
+        has('rite_main') ? '已完成「白纸遮镜交偶」' : ''
+      ),
+      tabooAction(
+        'taboo-gaze-mirror',
+        '凑近古铜镜核对镜中自身瞳影',
+        '零消耗 · 照镜细看是否画歪',
+        'rite_main',
+        '【破忌反噬 · 镜影滞拍】你目光刚落上铜镜，镜中的自己眨眼慢了半拍，惨白镜雾骤然扑出柜台！'
+      ),
+      siteAction(
+        'seal',
+        '收布送客收摊',
+        boltBonus ? '玄铁门闩 · 局面≤1可封门交付' : '完成交付',
+        () => recordStep('done', '铜镜照影诡收起独瞳纸偶，抱着覆纸古镜悄然退入雾夜。', boltBonus),
+        finishReason('rite_main', '先完成「白纸遮镜交偶」', true)
+      )
+    ];
+  } else if (order.id === 'n8_shadow_tailor') {
+    moves = [
+      siteAction(
+        'd8-hide-scissors',
+        '收老铁剪入屉落扣 · 镇住颤鸣',
+        '零消耗 · 局面 −1',
+        () => recordStep('scissors_hidden', '你利落将柜台老铁剪收进木屉扣紧铜环，刀锋摩擦的寒声立时平息。', 1),
+        has('scissors_hidden') ? '老铁剪已收妥' : ''
+      ),
+      siteAction(
+        'rite-orthodox',
+        '木轴绕线 · 隔台递浸朱砂红线',
+        `${ritePaperCost ? '纸料 −1 · ' : '鬼斧免料 · '}局面 −2`,
+        () => {
+          state.s -= ritePaperCost;
+          recordStep('rite_main', '你将浸朱砂的韧红线整齐绕在木轴上，双手隔台平递出去，未露半分锋刃。', 2);
+        },
+        has('rite_main') ? '已完成「收剪递朱砂线」' : state.s < ritePaperCost ? '缺纸料' : ''
+      ),
+      siteAction(
+        'rite-improvise',
+        '扯散线头应急顶数（歪办）',
+        hasWardHeart ? '局面 −1 · 纸火护心免增阴气' : '局面 −1 · 阴气 +1（缺料兜底）',
+        () => {
+          if (!hasWardHeart) state.h += 1;
+          recordStep('rite_main', '你仓促扯出一把散红线递出，屋里剪纸咔嚓声隐约响了一阵。', 1);
+        },
+        has('rite_main') ? '已完成「收剪递朱砂线」' : ''
+      ),
+      tabooAction(
+        'taboo-pass-scissors',
+        '顺手把老铁剪刀刃递向柜外助裁',
+        '零消耗 · 借剪省事让对方自裁',
+        'rite_main',
+        '【破忌反噬 · 刃向阴客】剪刃刚朝柜外一指，苍白纸手骤然反扣剪环，「咔嚓」空剪在空气中震起一阵阴风！'
+      ),
+      siteAction(
+        'seal',
+        '缝毕送行',
+        boltBonus ? '玄铁门闩 · 局面≤1可封门交付' : '完成交付',
+        () => recordStep('done', '断线裁缝诡拢好红线补稳肩缝，微微颔首退入细雨雾中。', boltBonus),
+        finishReason('rite_main', '先完成「收剪递朱砂线」', true)
+      )
+    ];
+  } else if (order.id === 'n9_lantern_child') {
+    moves = [
+      siteAction(
+        'd9-oil-tweezer',
+        '竹纸镊浸净油 · 护稳青白火豆',
+        '零消耗 · 局面 −1',
+        () => recordStep('tweezer_oiled', '你以竹纸镊蘸足净油备在一旁，青白小灯里的火豆顿时安定下来。', 1),
+        has('tweezer_oiled') ? '净油镊已备妥' : ''
+      ),
+      siteAction(
+        'rite-orthodox',
+        '纸镊夹芯过火 · 换妥新灯芯',
+        `${ritePaperCost ? '纸料 −1 · ' : '鬼斧免料 · '}局面 −2`,
+        () => {
+          state.s -= ritePaperCost;
+          recordStep('rite_main', '你用纸镊轻夹旧火接引新芯，火苗不灭反亮，验灯无一丝差池。', 2);
+        },
+        has('rite_main') ? '已完成「镊夹换新灯芯」' : state.s < ritePaperCost ? '缺纸料' : ''
+      ),
+      siteAction(
+        'rite-improvise',
+        '徒手急塞干灯芯（歪办）',
+        hasWardHeart ? '局面 −1 · 纸火护心免增阴气' : '局面 −1 · 阴气 +1（缺料兜底）',
+        () => {
+          if (!hasWardHeart) state.h += 1;
+          recordStep('rite_main', '你急手塞进新芯，火苗猛地晃了两下才勉强接住。', 1);
+        },
+        has('rite_main') ? '已完成「镊夹换新灯芯」' : ''
+      ),
+      tabooAction(
+        'taboo-blow-wick',
+        '图省事一口气吹熄旧灯芯再换',
+        '零消耗 · 吹灭火苗换芯更利索',
+        'rite_main',
+        '【破忌反噬 · 吹熄引路火】旧火骤灭成一缕青烟，提灯童漆黑眼珠瞬间失去光亮，门槛寒意暴涨！'
+      ),
+      siteAction(
+        'seal',
+        '验灯画押',
+        boltBonus ? '玄铁门闩 · 局面≤1可封门交付' : '完成交付',
+        () => recordStep('done', '无影提灯童满意提灯，在门楣外轻画一记朱砂验讫符便消失不见。', boltBonus),
+        finishReason('rite_main', '先完成「镊夹换新灯芯」', true)
+      )
+    ];
+  } else if (order.id === 'n11_ash_collector') {
+    moves = [
+      siteAction(
+        'd11-pad-paper',
+        '铺净纸垫稳冷陶钵 · 抚平躁灰',
+        '零消耗 · 局面 −1 · 阴气 −1',
+        () => {
+          state.h = Math.max(0, state.h - 1);
+          recordStep('ash_padded', '净纸铺满台面兜住浮灰，冷陶钵的低沉嗡鸣渐渐歇止。', 1);
+        },
+        has('ash_padded') ? '净纸已铺稳' : ''
+      ),
+      siteAction(
+        'rite-orthodox',
+        '竹铲平分三日旧香底灰入钵',
+        `${ritePaperCost ? '纸料 −1 · ' : '鬼斧免料 · '}局面 −2`,
+        () => {
+          state.s -= ritePaperCost;
+          recordStep('rite_main', '你稳手将沉淀三日的旧香底灰平分半钵，粒粒未曾撒出台外。', 2);
+        },
+        has('rite_main') ? '已完成「净纸平分旧香灰」' : state.s < ritePaperCost ? '缺纸料' : ''
+      ),
+      siteAction(
+        'rite-improvise',
+        '抓把浮灰凑满半钵（歪办）',
+        hasWardHeart ? '局面 −1 · 纸火护心免增阴气' : '局面 −1 · 阴气 +1（缺料兜底）',
+        () => {
+          if (!hasWardHeart) state.h += 1;
+          recordStep('rite_main', '你胡乱抓起浮灰塞进陶钵，几缕冷灰飘荡在屋梁上迟迟不落。', 1);
+        },
+        has('rite_main') ? '已完成「净纸平分旧香灰」' : ''
+      ),
+      tabooAction(
+        'taboo-spill-ash',
+        '抖手将钵边余灰扫出柜台门槛外',
+        '零消耗 · 顺手扫出门外省得积灰',
+        'rite_main',
+        '【破忌反噬 · 散灰招阴】香灰甫一越过柜台落出门外，庙会残烬瞬间顺灰引风倒灌进铺！'
+      ),
+      siteAction(
+        'seal',
+        '盖钵送离',
+        boltBonus ? '玄铁门闩 · 局面≤1可封门交付' : '完成交付',
+        () => recordStep('done', '收灰炉头诡合上钵盖，留下一股难得清净的陈香余味。', boltBonus),
+        finishReason('rite_main', '先完成「净纸平分旧香灰」', true)
+      )
+    ];
+  } else if (order.id === 'n12_drowned_ferry') {
+    moves = [
+      siteAction(
+        'd12-mute-knot',
+        '扣指守默 · 压住满屋寒江潮腥',
+        '零消耗 · 局面 −2',
+        () => recordStep('mute_vow', '你抿唇不接水深半字，双手稳稳结出镇水手印，江腥味顿时退去几分。', 2),
+        has('mute_vow') ? '已守默定势' : ''
+      ),
+      siteAction(
+        'rite-orthodox',
+        '缄口不言 · 隔台稳交载魂纸船',
+        `${ritePaperCost ? '纸料 −1 · ' : '鬼斧免料 · '}局面 −2`,
+        () => {
+          state.s -= ritePaperCost;
+          recordStep('rite_main', '你全程守口如瓶，将糊密船底的载魂纸船稳稳递过柜台。', 2);
+        },
+        has('rite_main') ? '已完成「缄口交付渡河纸船」' : state.s < ritePaperCost ? '缺纸料' : ''
+      ),
+      siteAction(
+        'rite-improvise',
+        '低头急推素纸舟（歪办）',
+        hasWardHeart ? '局面 −1 · 纸火护心免增阴气' : '局面 −1 · 阴气 +1（缺料兜底）',
+        () => {
+          if (!hasWardHeart) state.h += 1;
+          recordStep('rite_main', '你急忙糊出一叶素纸舟推出，湿冷江雾缠在门框久久不散。', 1);
+        },
+        has('rite_main') ? '已完成「缄口交付渡河纸船」' : ''
+      ),
+      tabooAction(
+        'taboo-answer-depth',
+        '顺着话茬开口答估江心水深',
+        '零消耗 · 应一声搭话缓和气氛',
+        'rite_main',
+        '【破忌反噬 · 答渊招潮】你刚吐出「估摸几丈」，门外湿衣诡喉间滚出闷笑，一股冰冷江水瞬间浸湿门槛！'
+      ),
+      siteAction(
+        'seal',
+        '送客离铺',
+        boltBonus ? '玄铁门闩 · 局面≤1可封门交付' : '完成交付',
+        () => recordStep('done', '渡口湿衣诡抱船退入浓雾，只留下那枚锈迹古铜钱压在台角。', boltBonus),
+        finishReason('rite_main', '先完成「缄口交付渡河纸船」', true)
+      )
+    ];
+  } else if (order.id === 'n14_quiet_borrower') {
+    moves = [
+      siteAction(
+        'd14-verify-tally',
+        '核清旧借竹筹 · 拂净纸上寒霜',
+        '零消耗 · 局面 −1 · 阴气 −1',
+        () => {
+          state.h = Math.max(0, state.h - 1);
+          recordStep('tally_checked', '你逐一核对旧借竹筹，指尖拂去旧纸活上的薄霜，铺里灯焰愈发澄明。', 1);
+        },
+        has('tally_checked') ? '竹筹已核清' : ''
+      ),
+      siteAction(
+        'rite-orthodox',
+        '双手如礼收回旧纸活归架平账',
+        `${ritePaperCost ? '纸料 −1 · ' : '鬼斧免料 · '}局面 −2`,
+        () => {
+          state.s -= ritePaperCost;
+          recordStep('rite_main', '你双手接过归还的旧纸活与铜扣，规规矩矩归架平账。', 2);
+        },
+        has('rite_main') ? '已完成「如礼收回旧纸活」' : state.s < ritePaperCost ? '缺纸料' : ''
+      ),
+      siteAction(
+        'rite-improvise',
+        '草草拢回旧物入筐（歪办）',
+        hasWardHeart ? '局面 −1 · 纸火护心免增阴气' : '局面 −1 · 阴气 +1（缺料兜底）',
+        () => {
+          if (!hasWardHeart) state.h += 1;
+          recordStep('rite_main', '你随手把退回的纸活塞进筐底，总觉账页上还缠着一丝余寒。', 1);
+        },
+        has('rite_main') ? '已完成「如礼收回旧纸活」' : ''
+      ),
+      tabooAction(
+        'taboo-refuse-return',
+        '嫌旧纸活沾阴推回门外拒收',
+        '零消耗 · 撇清旧物少沾晦气',
+        'rite_main',
+        '【破忌反噬 · 拒还生隙】你刚把旧物推出柜外，纸马童般的轮廓骤然沉脸，门外结起一层惨白霜雾！'
+      ),
+      siteAction(
+        'seal',
+        '合账送别还物客',
+        boltBonus ? '玄铁门闩 · 局面≤1可封门交付' : '完成交付',
+        () => recordStep('done', '还物客深深一揖化作轻烟，柜台灯火安稳如初。', boltBonus),
+        finishReason('rite_main', '先完成「如礼收回旧纸活」', true)
+      )
+    ];
   } else {
-    // D7–D14 常规诡异履约 + 7 位「异闻奇客」专属破局招式（正统/歪办分流）
+    // 7 位「异闻奇客」专属破局招式 + 破忌陷阱招式（正统/歪办分流）
     const mainStep = order.steps[0];
     const doneStep = order.steps[order.steps.length - 1];
+    const isDrownedStudent = order.id === 'n_vir_drowned_student';
+    const revealDrownedTruth = tabooVerified || has('vir_tactic') || has('taboo_triggered');
     const viralSpecialMove: ActionOption | null = (() => {
       if (order.id === 'n_vir_courier') {
         return siteAction(
@@ -499,57 +885,133 @@ export function buildSiteMoves(state: GameState): ActionOption[] {
           has('vir_tactic') ? '已无视腹语定局' : ''
         );
       }
-      if (order.id === 'n_vir_drowned_student') {
-        return siteAction(
-          'vir-paper-boat',
-          '奇策 · 改扎乌篷纸船贴镇水符',
-          '零消耗 · 局面 −2 · 阴气 −1 · 额外 +6 功德（看破溺亡水厄，以船代马送归）',
-          () => {
-            state.h = Math.max(0, state.h - 1);
-            state.pts += 6;
-            recordStep(
-              'vir_tactic',
-              '你搁下白纸马，亲手糊出一叶乌篷纸船贴上镇水符轻声道：「姑娘，桥下水冷，马过不去，坐船回家吧。」女学生愣了一瞬，湿冷怨气骤然化作暖雾，低声致谢（局面 −2，阴气 −1，功德 +6）！',
-              2
-            );
-          },
-          has('vir_tactic') ? '乌篷纸船已备妥' : ''
+      if (isDrownedStudent) {
+        return {
+          ...siteAction(
+            'vir-paper-boat',
+            revealDrownedTruth ? '奇策 · 改扎乌篷纸船贴镇水符' : '逆言改骨 · 改扎乌篷纸船贴镇水符',
+            revealDrownedTruth
+              ? '零消耗 · 局面 −2 · 阴气 −1 · 额外 +6 功德（看破溺亡水厄，以船代马送归）'
+              : '零消耗 · 按水厄骨另扎乌篷纸船交渡',
+            () => {
+              state.h = Math.max(0, state.h - 1);
+              state.pts += 6;
+              recordStep(
+                'vir_tactic',
+                '你搁下白纸马，亲手糊出一叶乌篷纸船贴上镇水符轻声道：「姑娘，桥下水冷，马过不去，坐船回家吧。」女学生愣了一瞬，湿冷怨气骤然化作暖雾，低声致谢（局面 −2，阴气 −1，功德 +6）！',
+                2
+              );
+            },
+            has('vir_tactic') ? '乌篷纸船已备妥' : ''
+          ),
+          badge: tabooVerified ? '已核正策' : undefined
+        };
+      }
+      return null;
+    })();
+    const viralTabooMove: ActionOption | null = (() => {
+      if (order.id === 'n_vir_courier') {
+        return tabooAction(
+          'taboo-peek-box',
+          '勾中差评并掀开#444餐箱缝隙窥看',
+          '零消耗 · 核查箱内货物后再决定评分',
+          ['rite_main', 'vir_tactic'],
+          '【破忌反噬 · 箱缝渗寒】箱盖刚掀开半寸，刺骨铁锈腥风猛然冲脸，头盔后那双惨白瞳孔死死锁住了你的手腕！'
+        );
+      }
+      if (order.id === 'n_vir_surgeon') {
+        return tabooAction(
+          'taboo-swallow-pill',
+          '接过试吃白药吞下并伸腕把脉',
+          '零消耗 · 顺从验身换取诡医好感',
+          ['rite_main', 'vir_tactic'],
+          '【破忌反噬 · 白药寒肺】白药片入喉冰凉如碎玻璃，笑面诡医眼底精光一闪，手术刀「嗡」地转快三倍！'
+        );
+      }
+      if (order.id === 'n_vir_senior') {
+        return tabooAction(
+          'taboo-interrupt-violin',
+          '出声催促打断琴声并低头数脚印',
+          '零消耗 · 趁早打断尽快交货收摊',
+          ['rite_main', 'vir_tactic'],
+          '【破忌反噬 · 琴弦骤断】你刚开口催促，琴弦「崩」然断响震裂窗纸，学姐垂发下的冷眸骤然抬起！'
+        );
+      }
+      if (order.id === 'n_vir_zodiac_goat') {
+        return tabooAction(
+          'taboo-lift-goat-mask',
+          '探手去揭双角白羊面具看真容',
+          '零消耗 · 确认裁判底细再押牌',
+          ['rite_main', 'vir_tactic'],
+          '【破忌反噬 · 羊面震慑】指尖离羊面尚余半寸，黄铜怀表「咔哒」倒走三格，猩红牌威顿时暴涨！'
+        );
+      }
+      if (order.id === 'n_vir_jester') {
+        return tabooAction(
+          'taboo-swap-truename',
+          '轻信赌咒在纸替身额头写下本名',
+          '零消耗 · 落名立约换红中客守信',
+          ['rite_main', 'vir_tactic'],
+          '【破忌反噬 · 墨名入骰】笔尖刚落下，三颗白骨骰骤然停在血红一点上，疯笑声震得平安烛差点熄灭！'
+        );
+      }
+      if (order.id === 'n_vir_puppets') {
+        return tabooAction(
+          'taboo-reply-puppet',
+          '低头直接回答怀中小红木偶的搭话',
+          '零消耗 · 哄稳木偶免得它吵闹',
+          ['rite_main', 'vir_tactic'],
+          '【破忌反噬 · 偶颈逆拧】你刚回半个字，小红木偶嘴角咧到耳根咯咯狂笑，绷紧的朱砂细丝差点勒断木架！'
+        );
+      }
+      if (isDrownedStudent) {
+        return tabooAction(
+          'taboo-white-horse',
+          '顺其所求 · 现扎高头白纸马',
+          '零消耗 · 依女学生口头诉求扎白马送过桥',
+          ['rite_main', 'vir_tactic'],
+          '【破忌反噬 · 纸马坍水】高头白纸马刚递近门槛便被刺骨河寒浸成一滩烂纸浆！女学生脸色骤然青白，门外江雾倒灌：「马过不去……南旧桥下好冷啊！」'
         );
       }
       return null;
     })();
+    const orthoLabel = isDrownedStudent && !revealDrownedTruth ? '备妥归乡镇水纸器' : mainStep.label;
+    const orthoTitle = isDrownedStudent && !revealDrownedTruth ? '正统封符 · 备妥归乡镇水纸器' : `正统仪轨 · ${mainStep.label}`;
+    const improviseTitle = isDrownedStudent && !revealDrownedTruth ? '应急歪办 · 急糊渡桥替纸器' : `应急歪办 · ${mainStep.label}`;
+    const sealTitle = isDrownedStudent && !revealDrownedTruth ? '送女学生归乡' : doneStep.label;
     moves = [
       ...(viralSpecialMove ? [viralSpecialMove] : []),
       siteAction(
         'rite-orthodox',
-        `正统仪轨 · ${mainStep.label}`,
+        orthoTitle,
         `${ritePaperCost ? '纸料 −1 · ' : '鬼斧免料 · '}局面 −${order.peak ? 3 : 2}`,
         () => {
           state.s -= ritePaperCost;
           recordStep('rite_main', `你严守「${order.taboo}」，以正统仪轨办妥「${mainStep.label}」。`, order.peak ? 3 : 2);
         },
         has('rite_main')
-          ? `已完成「${mainStep.label}」`
+          ? `已完成「${orthoLabel}」`
           : state.s < ritePaperCost
             ? '缺纸料'
             : ''
       ),
       siteAction(
         'rite-improvise',
-        `应急歪办 · ${mainStep.label}`,
+        improviseTitle,
         hasWardHeart ? '局面 −1 · 纸火护心免增阴气' : '局面 −1 · 阴气 +1（缺料兜底）',
         () => {
           if (!hasWardHeart) state.h += 1;
           recordStep('rite_main', `勉强以歪办糊弄完「${mainStep.label}」，屋里阴气沉了一截。`, 1);
         },
-        has('rite_main') ? `已完成「${mainStep.label}」` : ''
+        has('rite_main') ? `已完成「${orthoLabel}」` : ''
       ),
+      ...(viralTabooMove ? [viralTabooMove] : []),
       siteAction(
         'seal',
-        doneStep.label,
+        sealTitle,
         boltBonus ? '玄铁门闩 · 局面≤1可封门交付' : '完成交付',
         () => recordStep('done', `${order.client}收妥纸活，悄无声息退入夜色。`, boltBonus),
-        finishReason('rite_main', `先完成「${mainStep.label}」`, true)
+        finishReason('rite_main', `先完成「${orthoLabel}」`, true)
       )
     ];
   }

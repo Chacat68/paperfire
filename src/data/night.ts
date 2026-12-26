@@ -51,7 +51,7 @@ export const DAY_META: Record<
     yiDay: '宜 清账·备符',
     yiNight: '忌 欠愿·赴荒祠',
     dayLine: '明晚起将迎来首次顶格诡异夜，先理顺前五日旧账。',
-    nightLine: '阴差摊开生死簿，门外竟也有邻铺小伙急喊你去荒祠抬轿。'
+    nightLine: '阴差摊开生死簿，门外却另有邻铺小伙掏出崭新阳钞催你点亮替身双瞳。'
   },
   6: {
     title: '无轿纸新娘',
@@ -67,7 +67,7 @@ export const DAY_META: Record<
     yiDay: '宜 补戏冠·养神',
     yiNight: '忌 直视铜镜',
     dayLine: '昨夜余波未散，戏班送来要修补的纸扎凤冠。',
-    nightLine: '怀抱铜镜的诡影叩响木门，门外还有自称戏班掌镜管事的怪客。'
+    nightLine: '怀抱铜镜的诡影叩响木门，另有自称戏班掌镜管事的怪客要你在柜台对镜点瞳。'
   },
   8: {
     title: '断线裁缝诡',
@@ -75,7 +75,7 @@ export const DAY_META: Record<
     yiDay: '宜 扎纸楼·进料',
     yiNight: '忌 递剪刀',
     dayLine: '镇西迁坟大单上门，白天抓紧攒现钱与功德。',
-    nightLine: '苍白纸手叩响柜台，门外另有一位抱大铁剪的「柳记学徒」急催出门。'
+    nightLine: '苍白纸手叩响柜台，门外另有一位自称「柳记学徒」的怪客求在白纸上写你真名借剪。'
   },
   9: {
     title: '庙会前夜',
@@ -99,7 +99,7 @@ export const DAY_META: Record<
     yiDay: '宜 扫灰·洗把柄',
     yiNight: '忌 散香灰·错扎纸马',
     dayLine: '庙会散场，南旧桥畔飘起湿冷江雾，宜休整补粮。',
-    nightLine: '收灰炉头诡捧钵上门，门外还有位裙摆滴水的女学生红着眼讨要纸马。'
+    nightLine: '收灰炉头诡捧钵上门，更有提冷泥灰筐的老翁想哄你拔掉香炉，还有女学生红眼讨马。'
   },
   12: {
     title: '渡口湿衣客',
@@ -107,7 +107,7 @@ export const DAY_META: Record<
     yiDay: '宜 扎纸船·囤粮',
     yiNight: '忌 问水深',
     dayLine: '江雾压镇，老船工来买压浪纸船，神色有些发虚。',
-    nightLine: '江腥味灌入铺门，一个隔台讨纸船，另一个却冒充船工之子连问水深。'
+    nightLine: '江腥味灌入铺门，一个隔台讨载魂纸船，另一个竟拍下干爽阳钞要你用火骨扎纸马并答水深。'
   },
   13: {
     title: '空椅听戏诡',
@@ -123,7 +123,7 @@ export const DAY_META: Record<
     yiDay: '宜 清账·备终审',
     yiNight: '忌 拒收旧物',
     dayLine: '终局前最后一日缓冲，抓紧补齐口粮、洗清把柄并核对前任日记残页。',
-    nightLine: '还物客静立门外，竟还有假冒系统使者声称能带你连夜逃出小镇。'
+    nightLine: '还物客静立门外，竟还有假冒系统使者捧着红契逼你在柜台血押真名。'
   },
   15: {
     title: '十五日终审',
@@ -162,7 +162,7 @@ export const NIGHT_ORDERS: Record<string, NightOrderDef> = {
       {
         speaker: '纸马童',
         cue: '它把折成三角的黄纸夜单轻轻推上柜台边，伸出纸指朝屋里靠墙的白纸马一指。',
-        line: '「正经夜单绝不劳掌柜迈出铺门半步。你只在双红灯界碑里头，把白纸马朝巷口摆正向，压稳穿堂阴风送出去便算两清。」'
+        line: '「它只肯认柜台灯影里递来的正经纸活。把白纸马朝巷口摆正向，压稳穿堂阴风送出去便算两清。」'
       },
       {
         speaker: '纸马童',
@@ -205,7 +205,7 @@ export const NIGHT_ORDERS: Record<string, NightOrderDef> = {
       {
         speaker: '借面夜客',
         cue: '它低头瞟了一眼柜台上微微发烫的旧手机，嗓音像两张干纸互相摩擦。',
-        line: '「你不用迈出门一步。就在屋里灯下把发响的录音物件扣死，让我隔着柜台指认清楚纸牌，再递过门槛就算两清。」'
+        line: '「按旧规先把发响的录音物件扣死，再等我隔着柜台指认清楚替身纸牌，按数交割便算两清。」'
       },
       {
         speaker: '借面夜客',
@@ -298,7 +298,7 @@ export const NIGHT_ORDERS: Record<string, NightOrderDef> = {
       {
         speaker: '黑伞诡客',
         cue: '门缝下渗进两寸冰冷黑水，却乖乖止步在柜台脚边。',
-        line: '「你只管站在屋里点香，再背过身把旧伞轻推出门槛外，落上门闩便算完事，绝不用你跟出门半步。」'
+        line: '「只需先点起三支定神香截住水煞，再背过身把旧伞轻推出门槛外，落稳门闩便算完事。」'
       },
       {
         speaker: '黑伞诡客',
@@ -384,7 +384,7 @@ export const NIGHT_ORDERS: Record<string, NightOrderDef> = {
       {
         speaker: '旧账阴差',
         cue: '他推了推泛白光的眼镜，语气公事公办、不带一丝感情。',
-        line: '「无需出铺，就在这双红灯与平安烛下摊开你前五日的阴阳两账，如实核清盈亏与把柄，再稳住灯火落朱砂印结清。」'
+        line: '「摊开你前五日的阴阳两账，如实核清盈亏与把柄，再稳住灯火落朱砂印结清，不掺半分虚数。」'
       },
       {
         speaker: '旧账阴差',
@@ -393,7 +393,7 @@ export const NIGHT_ORDERS: Record<string, NightOrderDef> = {
       }
     ],
     intelHintUnverified: '系统预告｜明晚迎首次顶格诡异「无轿纸新娘」，今晚须先过阴差对簿关。',
-    intelHintVerified: '已核实｜阴差只在柜台灯下核账；门外喊你去荒祠抬轿的邻铺伙计绝非活人！',
+    intelHintVerified: '已核实｜阴差只在柜台核清旧账；递连号阳间新钞、催你给自身替身纸偶点双瞳的「邻铺小伙」必是夺舍陷阱！',
     steps: [
       { key: 'audit_ledger', label: '摊账对簿' },
       { key: 'calm_flame', label: '定住灯火' },
@@ -435,7 +435,7 @@ export const NIGHT_ORDERS: Record<string, NightOrderDef> = {
       {
         speaker: '无轿纸新娘',
         cue: '门楣双红灯与柜台烛焰齐齐矮了半寸，系统弹出【3 回合顶格高压】警报。',
-        line: '「你不必离铺送亲。只须低眉垂目，在柜台前敬上喜香压煞、献出合卺纸轿再送过门槛，三回合内立见分晓。」'
+        line: '「吉时压头，须低眉垂目敬上喜香压煞，再献出素纸花轿隔台合卺，三回合内立见分晓。」'
       },
       {
         speaker: '无轿纸新娘',
@@ -482,7 +482,7 @@ export const NIGHT_ORDERS: Record<string, NightOrderDef> = {
       {
         speaker: '铜镜照影诡',
         cue: '它把铜镜轻轻朝下压了压，没有踏入柜台内侧。',
-        line: '「规矩简单：先拿一张白纸遮住我怀里的镜面，再在柜台上交偶收摊，决不麻烦掌柜出门。」'
+        line: '「先拿一张净白宣纸遮住我怀里的镜面，背镜下笔只点右瞳，再把纸偶递过台面便算两清。」'
       },
       {
         speaker: '铜镜照影诡',
@@ -491,7 +491,7 @@ export const NIGHT_ORDERS: Record<string, NightOrderDef> = {
       }
     ],
     intelHintUnverified: '系统预报｜戏班后台的铜镜诡影今夜会寻上门来。',
-    intelHintVerified: '已核实｜铜镜诡只在柜台遮镜交偶；自称戏班管事诱你去空戏楼照镜对影的绝对是诱杀！',
+    intelHintVerified: '已核实｜铜镜诡要求先用白纸遮镜再单点右瞳；那个让你对镜细看自己并照着点左瞳的「后台管事」必是夺舍诡！',
     steps: [
       { key: 'rite_main', label: '白纸遮镜交偶' },
       { key: 'done', label: '送客收摊' }
@@ -532,7 +532,7 @@ export const NIGHT_ORDERS: Record<string, NightOrderDef> = {
       }
     ],
     intelHintUnverified: '系统预报｜今夜有断线诡登门借线，小心柜台上的铁剪。',
-    intelHintVerified: '已核实｜断线诡在柜台收剪递线即可；柳裁缝绝不准小徒弟夜里碰阴裁铁剪，凡抱生锈大剪诱你出暗巷量身的必是诱杀！',
+    intelHintVerified: '已核实｜断线诡只求先收剪再递红线；柳裁缝严禁学徒夜碰阴裁，凡哄你写下真名生辰并递出刀刃剪影的必是诱杀！',
     steps: [
       { key: 'rite_main', label: '收剪递朱砂线' },
       { key: 'done', label: '缝毕送行' }
@@ -564,7 +564,7 @@ export const NIGHT_ORDERS: Record<string, NightOrderDef> = {
       {
         speaker: '无影提灯童',
         cue: '它踮起脚把小灯笼隔空递到柜台上方，灯芯微弱跳动。',
-        line: '「你就在屋里拿纸镊替我夹换一根浸过净油的新灯芯，验明画押便好，绝不叫你出铺子。」'
+        line: '「请拿竹纸镊浸净油，稳手夹换一根新灯芯，验明画押便好。」'
       },
       {
         speaker: '无影提灯童',
@@ -608,7 +608,7 @@ export const NIGHT_ORDERS: Record<string, NightOrderDef> = {
       {
         speaker: '百戏游神',
         cue: '系统警报拉响：【庙会顶格 3 回合高压】，门外纸钱如雪飘落却绝不越门一步。',
-        line: '「守铺之人不可离阈。就在柜台亮稳前两盏红灯、焚香献礼，三回合内礼送仪仗过街。」'
+        line: '「守铺之人坐镇灯下，亮稳前两盏红灯、焚香献礼，三回合内礼送仪仗过街。」'
       },
       {
         speaker: '百戏游神',
@@ -664,7 +664,7 @@ export const NIGHT_ORDERS: Record<string, NightOrderDef> = {
       }
     ],
     intelHintUnverified: '系统预报｜庙会散场后的收灰诡较温和，是回血攒粮的好机会。',
-    intelHintVerified: '已核实｜收灰诡只在柜台平分香灰；叫你捧香炉去镇外乱葬岗倒灰的扫灰老翁是致命陷阱！',
+    intelHintVerified: '已核实｜收灰诡只用净纸平分三日旧底灰；那个哄你拔掉三炷香、用湿坟泥封死香炉的「扫灰老翁」必是致命陷阱！',
     steps: [
       { key: 'rite_main', label: '净纸平分旧香灰' },
       { key: 'done', label: '盖钵送离' }
@@ -696,7 +696,7 @@ export const NIGHT_ORDERS: Record<string, NightOrderDef> = {
       {
         speaker: '渡口湿衣诡',
         cue: '见你不接水深的话茬，它喉咙里滚出一声沉闷湿笑，却老实站在门外没再靠近。',
-        line: '「不用你跟我去江边。就在铺里把纸船扎稳、隔着柜台递给我，我自个儿带回渡口去。」'
+        line: '「给我把载魂纸船扎稳，船底糊密别漏气，隔着柜台递过铜钱便算两清。」'
       },
       {
         speaker: '渡口湿衣诡',
@@ -705,7 +705,7 @@ export const NIGHT_ORDERS: Record<string, NightOrderDef> = {
       }
     ],
     intelHintUnverified: '系统预告｜明晚 D13 为最后一次顶格夜「空椅听戏诡」，今晚记得备齐保命符与口粮。',
-    intelHintVerified: '已核实｜真渡口诡只讨船在铺内交货；冒充船工儿子连问水深、拉你下码头试水的必是水诡诱杀！',
+    intelHintVerified: '已核实｜真渡口诡只讨载魂纸船；拍干爽阳钞、催答水深并用柳木火骨扎纸马的「船工之子」必是违律水诡诱杀！',
     steps: [
       { key: 'rite_main', label: '缄口交付渡河纸船' },
       { key: 'done', label: '送客离铺' }
@@ -739,7 +739,7 @@ export const NIGHT_ORDERS: Record<string, NightOrderDef> = {
       {
         speaker: '空椅听戏诡',
         cue: '系统亮起猩红倒计时：【3 回合顶格高压】，凄婉戏腔贴着门梁绕梁不散。',
-        line: '「就在屋里灯前摆齐三折纸戏偶、鸣锣散戏，切莫踏出铺门一步，更绝不可清点屋里坐着几个人影。」'
+        line: '「堂会开锣须备生旦净丑三折纸戏偶，摆齐灯前鸣锣散戏，绝不可清点屋里坐着几个人影。」'
       },
       {
         speaker: '空椅听戏诡',
@@ -795,7 +795,7 @@ export const NIGHT_ORDERS: Record<string, NightOrderDef> = {
       }
     ],
     intelHintUnverified: '系统提示｜明晚即为 D15 终审夜，今晚是最后的调整与囤粮窗口。',
-    intelHintVerified: '已核实｜还物客是来平账的；那个自称「系统接引使」骗你走出镇口白雾的绝对是伪装诱杀！',
+    intelHintVerified: '已核实｜还物客只来归还旧纸活；自称「系统接引使」捧着褪色黄表纸逼你血押真名八字、撕毁总账的必是伪装诱杀！',
     steps: [
       { key: 'rite_main', label: '如礼收回旧纸活' },
       { key: 'done', label: '落锁备终审' }
@@ -806,12 +806,12 @@ export const NIGHT_ORDERS: Record<string, NightOrderDef> = {
     id: 'n15_final_ledger',
     day: 15,
     client: '系统终审 · 纸马童与大账阴差',
-    title: '十五日总清算 · 阴阳合账',
+    title: '满阶总清算 · 阴阳合账',
     boardTitle: '并立灯下的纸马童与大账阴差',
-    boardDesc: '第十五夜钟声敲响。纸马童与旧账阴差并立灯下，初始经营系统弹出最终考核：核清十五日因果，定你去留！',
+    boardDesc: '契火臻至满阶，终审钟声敲响。纸马童与旧账阴差并立灯下，初始经营系统弹出最终考核：核清阴阳因果，定你去留！',
     siteTitle: '终审合账',
-    siteDesc: '摊开十五日阴阳总账、稳燃双红灯与平安烛，压零局面后落朱砂总印通关！',
-    siteIntro: '系统面板泛起朱砂微光：「十五日试用期满。请向本镇活人与诡异交出最终答卷。」',
+    siteDesc: '摊开阴阳总账、稳燃双红灯与平安烛，压零局面后落朱砂总印通关！',
+    siteIntro: '系统面板泛起朱砂微光：「纸火契满。请向本镇活人与诡异交出最终答卷。」',
     taboo: '不可逃避账上未了的因果与把柄。',
     pay: 180,
     ptsReward: 80,
@@ -822,24 +822,24 @@ export const NIGHT_ORDERS: Record<string, NightOrderDef> = {
     storyBeats: [
       {
         speaker: '大账阴差',
-        cue: '第十五夜更鼓敲响，纸马童与大账阴差并立柜台之前，系统金红篆文在半空缓缓展开。',
-        line: '「穿越者，十五日纸火铺试用期已满。活人阳账、诡异阴账，今夜须在此间灯下一并总清算。」'
+        cue: '满阶终审之夜更鼓敲响，纸马童与大账阴差并立柜台之前，系统金红篆文在半空缓缓展开。',
+        line: '「穿越者，永安纸火契已臻满阶。活人阳账、诡异阴账，今夜须在此间灯下一并总清算。」'
       },
       {
         speaker: '纸马童',
         cue: '纸马童轻声开口，首次露出一丝极淡的笑意。',
-        line: '「守住双红灯与平安烛，摊开十五日总账压平局面、落下朱砂总印——莫被门外最后一道假捷径骗出去功亏一篑。」'
+        line: '「守住双红灯与平安烛，摊开阴阳总账压平局面、落下朱砂总印——莫被门外最后一道假捷径骗出去功亏一篑。」'
       },
       {
         speaker: '大账阴差',
         cue: '朱砂大印悬于账本上方，只待你亲手开局。',
-        line: '「终审躲不得，亦无需惧。掌柜，呈交你这十五天的生死答卷吧！」'
+        line: '「终审躲不得，亦无需惧。掌柜，呈交你这一程的生死答卷吧！」'
       }
     ],
     intelHintUnverified: '【终局提示】集齐前几日信物、压低阴气并清掉把柄，即可迈向完美真结局！',
     intelHintVerified: '已核实｜真正的终审只在铺内灯下合账；那个自称「上任老掌柜」哄你烧掉总账钻暗道逃跑的，是终局最后一道诱杀诡！',
     steps: [
-      { key: 'audit_ledger', label: '呈交十五日总账' },
+      { key: 'audit_ledger', label: '呈交阴阳总账' },
       { key: 'calm_flame', label: '稳燃双灯与平安烛' },
       { key: 'done', label: '落印通关' }
     ],
@@ -858,7 +858,23 @@ export function getNightOrderById(id: string | null | undefined): NightOrderDef 
   return ALL_NIGHT_ORDERS[id];
 }
 
-export function getDayMeta(day: number): {
+export interface DayScheduleOptions {
+  endless?: boolean;
+  isMaxLevel?: boolean;
+}
+
+const FREE_PLAY_WEATHERS = ['浓雾封街', '细雨寒剪', '阴风低气压', '霜雾还旧', '寒江涨潮'] as const;
+const FREE_PLAY_NIGHT_ROTATION = [
+  'n14_quiet_borrower',
+  'n7_mirror_guest',
+  'n8_shadow_tailor',
+  'n9_lantern_child',
+  'n11_ash_collector',
+  'n12_drowned_ferry',
+  'n4_cross_alley'
+] as const;
+
+function getFreePlayDayMeta(day: number, isMaxLevel: boolean): {
   title: string;
   weather: string;
   yiDay: string;
@@ -866,13 +882,69 @@ export function getDayMeta(day: number): {
   dayLine: string;
   nightLine: string;
 } {
+  if (day === 15 && !isMaxLevel) {
+    return {
+      title: '十五日界 · 契火待满',
+      weather: '阴阳交昼',
+      yiDay: '宜 立口碑·修满契火',
+      yiNight: '忌 懈怠失守·轻信出门',
+      dayLine: '守铺满十五天，全镇街坊联名来订镇口大纸幡；阿契契火尚未满阶，可继续从容经营攒历练。',
+      nightLine: '老街夜雾如常，契火未满十二阶前暂不开启总清算，听清门外来意稳步攒功德。'
+    };
+  }
+  if (day > 15 && isMaxLevel) {
+    return {
+      title: '满阶终审 · 阴阳合账',
+      weather: '阴阳交昼',
+      yiDay: '宜 合阳账·备终审',
+      yiNight: '【终局】永安镇魂总清算',
+      dayLine: '阿契契火已臻十二满阶，全镇香火汇聚，今夜落锁即可迎来最终大账总清算。',
+      nightLine: '终审钟响，纸马童与阴差并立灯下，门外却响起自称「上任老掌柜」的蛊惑低语。'
+    };
+  }
+  const weather = FREE_PLAY_WEATHERS[(day - 16) % FREE_PLAY_WEATHERS.length];
+  return {
+    title: '长街续日 · 自由守铺',
+    weather,
+    yiDay: '宜 轮换接单·修满契火',
+    yiNight: '忌 失守禁忌·盲目开门',
+    dayLine: `长街续日第 ${day} 天，契火尚未满阶。可趁白昼从容接单、搜集残页，或凝火助阿契晋升满阶。`,
+    nightLine: '夜雾压檐，门外叩门声如常响起，听清来意再定接拒。'
+  };
+}
+
+export function getDayMeta(day: number, opts?: DayScheduleOptions): {
+  title: string;
+  weather: string;
+  yiDay: string;
+  yiNight: string;
+  dayLine: string;
+  nightLine: string;
+} {
+  if (opts && !opts.endless) {
+    if (day >= 15) {
+      return getFreePlayDayMeta(day, Boolean(opts.isMaxLevel));
+    }
+    return DAY_META[day] ?? DAY_META[1];
+  }
   if (day <= 15) {
     return DAY_META[day] ?? DAY_META[1];
   }
   return getEndlessDayMeta(day);
 }
 
-export function getScheduledNightOrder(day: number, h: number): NightOrderDef {
+export function getScheduledNightOrder(
+  day: number,
+  h: number,
+  opts?: DayScheduleOptions
+): NightOrderDef {
+  if (opts && !opts.endless && day >= 15) {
+    if (opts.isMaxLevel) {
+      return NIGHT_ORDERS.n15_final_ledger;
+    }
+    const id = FREE_PLAY_NIGHT_ROTATION[(day - 15) % FREE_PLAY_NIGHT_ROTATION.length];
+    return NIGHT_ORDERS[id] ?? NIGHT_ORDERS.n14_quiet_borrower;
+  }
   if (day > 15) {
     const id = getEndlessRegularNightOrderId(day);
     return NIGHT_ORDERS[id] ?? NIGHT_ORDERS.n15_final_ledger;
@@ -902,11 +974,17 @@ export function getScheduledNightOrder(day: number, h: number): NightOrderDef {
 export function buildTonightNightOrders(
   day: number,
   h: number,
-  edicts: EndlessEdictId[] = []
+  edicts: EndlessEdictId[] = [],
+  opts?: DayScheduleOptions
 ): string[] {
-  const realOrder = getScheduledNightOrder(day, h);
+  const realOrder = getScheduledNightOrder(day, h, opts);
   const trapDay = day > 15 ? ((day - 1) % 15) + 1 : day;
-  const trapOrder = getScheduledTrapOrder(trapDay);
+  const trapOrder = getScheduledTrapOrder(day, opts);
+
+  if (opts && !opts.endless && day >= 15) {
+    const trapFirst = day % 2 === 0;
+    return trapFirst ? [trapOrder.id, realOrder.id] : [realOrder.id, trapOrder.id];
+  }
 
   if (day > 15) {
     const viralId = getEndlessViralNightOrderId(day);

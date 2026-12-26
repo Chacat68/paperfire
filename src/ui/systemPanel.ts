@@ -1,13 +1,16 @@
 import { CHARACTER_LIST, CHARACTER_PROFILES } from '../data/characters';
-import { DIARY_REDACTIONS, TOKEN_ECHOES } from '../data/immersion';
+import {
+  DIARY_REDACTIONS,
+  FULL_DIARY_PAGES as DIARY_PAGES,
+  FULL_TOWN_INTEL_DOCS as TOWN_INTEL_DOCS,
+  TOKEN_ECHOES
+} from '../data/codexProse';
 import { getDayMeta, getNightOrderById, getScheduledNightOrder, getScheduledTrapOrder } from '../data/night';
 import {
   CODEX_MILESTONES,
-  DIARY_PAGES,
   SKILL_BRANCHES,
   SYSTEM_SKILLS,
   SYSTEM_UNLOCK_LEVELS,
-  TOWN_INTEL_DOCS,
   isCharacterLevelUnlocked,
   type CodexMilestoneDef
 } from '../data/systemShop';
@@ -126,7 +129,9 @@ const INTEL_CHAPTERS: IntelChapterDef[] = [
   }
 ];
 
-export function createSystemPanelController(): SystemPanelController {
+export function createSystemPanelController(
+  onTokenEchoSound?: (sound: 'paper' | 'stamp' | 'reward' | 'creak' | 'knock' | 'omen') => void
+): SystemPanelController {
   let visitorFilter: VisitorFilterKind = 'all';
   type IntelSubTabId = 'tonight' | 'chapters' | 'relics';
   let activeIntelTab: IntelSubTabId = 'tonight';
@@ -247,7 +252,13 @@ export function createSystemPanelController(): SystemPanelController {
         }
         const echoBtn = target.closest<HTMLButtonElement>('[data-token-echo]');
         if (echoBtn?.dataset.tokenEcho) {
-          activeEchoTokenId = activeEchoTokenId === echoBtn.dataset.tokenEcho ? null : echoBtn.dataset.tokenEcho;
+          const tokenId = echoBtn.dataset.tokenEcho;
+          const opening = activeEchoTokenId !== tokenId;
+          activeEchoTokenId = opening ? tokenId : null;
+          if (opening) {
+            const echoData = TOKEN_ECHOES[tokenId];
+            if (echoData) onTokenEchoSound?.(echoData.sound);
+          }
           if (lastIntelState) renderIntelTab(lastIntelState, lastFreshLevels);
         }
       };
@@ -273,11 +284,12 @@ export function createSystemPanelController(): SystemPanelController {
     const forecastedTomorrow = (state.forecastDays ?? []).includes(nextDay);
     const unlockedDocIds = state.unlockedIntelIds ?? [];
     const unlockedDiaryIds = state.diaryPageIds ?? [];
-    const todayOrder = getScheduledNightOrder(state.day, state.h);
-    const todayTrap = getScheduledTrapOrder(state.day);
+    const schedOpts = { endless: Boolean(state.endless), isMaxLevel: diag.systemLevel.isMax };
+    const todayOrder = getScheduledNightOrder(state.day, state.h, schedOpts);
+    const todayTrap = getScheduledTrapOrder(state.day, schedOpts);
     const hasNextDay = state.endless || state.maxDay > 5 || nextDay <= state.maxDay;
-    const tomorrowOrder = hasNextDay ? getScheduledNightOrder(nextDay, state.h) : null;
-    const tomorrowMeta = hasNextDay ? getDayMeta(nextDay) : null;
+    const tomorrowOrder = hasNextDay ? getScheduledNightOrder(nextDay, state.h, schedOpts) : null;
+    const tomorrowMeta = hasNextDay ? getDayMeta(nextDay, schedOpts) : null;
     const scanCost = getIntelScanCost(state);
     const forecastCost = getIntelForecastCost(state);
     const hasEcho = hasSkill(state, 'sight_echo');
@@ -630,11 +642,11 @@ export function createSystemPanelController(): SystemPanelController {
           Boolean(state.outcomes[d]) ||
           exposedTrapDays.has(d);
         if (!known) continue;
-        const meta = getDayMeta(d);
+        const meta = getDayMeta(d, schedOpts);
         const recorded = getNightOrderById(state.nightOrderHistory?.[d]);
-        const order = recorded && !recorded.isTrap ? recorded : getScheduledNightOrder(d, state.h);
+        const order = recorded && !recorded.isTrap ? recorded : getScheduledNightOrder(d, state.h, schedOpts);
         const trapDay = d > 15 ? ((d - 1) % 15) + 1 : d;
-        const trap = getScheduledTrapOrder(trapDay);
+        const trap = getScheduledTrapOrder(trapDay, schedOpts);
         const hasTrapClue = (state.scannedTrapDays ?? []).includes(d) || exposedTrapDays.has(d);
         chapterDaysHtml.push(`<article class="ch-day-card">
           <div class="ch-day-head">

@@ -5,8 +5,8 @@ export type EpilogueKind = EndingId | 'endless_retired' | 'bad_end_trap' | 'bad_
 
 export const ENDING_ART_SRC: Record<EpilogueKind, string> = {
   true_ending: './endings/true_ending.avif',
-  street_patron: './endings/endless_retired.avif',
-  folklore_warden: './endings/true_ending.avif',
+  street_patron: './endings/street_patron.avif',
+  folklore_warden: './endings/folklore_warden.avif',
   steady_foot: './endings/steady_foot.avif',
   barely_open: './endings/barely_open.avif',
   debt_left: './endings/debt_left.avif',

@@ -57,7 +57,7 @@ const SKILL_BY_ID: Record<string, SkillDef> = Object.fromEntries(SYSTEM_SKILLS.m
 
 /** 计算阿契当前等级与历练进度（Lv.1 初契学徒 → Lv.12 掌灯破界） */
 export function computeSystemLevel(state: GameState): SystemLevelState {
-  const dayExp = Math.max(0, state.day - 1) * 18;
+  const dayExp = Math.min(14, Math.max(0, state.day - 1)) * 18;
   let livingDone = 0;
   let trapsExposed = 0;
   for (const r of state.visitRecords ?? []) {
@@ -318,7 +318,10 @@ export function learnSystemSkill(state: GameState, skillId: SkillId): boolean {
       state.informedDays.push(state.day);
     }
     if (state.day === 5) state.d6Previewed = true;
-    const tonight = getScheduledNightOrder(state.day, state.h);
+    const tonight = getScheduledNightOrder(state.day, state.h, {
+      endless: Boolean(state.endless),
+      isMaxLevel: computeSystemLevel(state).isMax
+    });
     immediateNote = ` 已即刻洞察今夜禁忌：「${tonight.taboo}」`;
   }
 
@@ -368,7 +371,10 @@ export function scanTonightTrapIntel(state: GameState): boolean {
     activeTraps.length > 0
       ? activeTraps.map((t) => `${t.client}：${t.trapClueHint ?? t.intelHintVerified}`).join(' ｜ ')
       : (() => {
-          const trap = getScheduledTrapOrder(state.day);
+          const trap = getScheduledTrapOrder(state.day, {
+            endless: Boolean(state.endless),
+            isMaxLevel: computeSystemLevel(state).isMax
+          });
           return trap.trapClueHint ?? trap.intelHintVerified;
         })();
   note(
@@ -392,8 +398,9 @@ export function forecastTomorrowIntel(state: GameState): boolean {
 
   state.pts -= cost;
   state.forecastDays.push(nextDay);
-  const nextNight = getScheduledNightOrder(nextDay, state.h);
-  const nextMeta = getDayMeta(nextDay);
+  const nextOpts = { endless: Boolean(state.endless), isMaxLevel: computeSystemLevel(state).isMax };
+  const nextNight = getScheduledNightOrder(nextDay, state.h, nextOpts);
+  const nextMeta = getDayMeta(nextDay, nextOpts);
   note(
     state,
     `【天机预演】消耗 ${cost} 功德${hasSkill(state, 'sight_omen') ? '（望气知忌半价）' : ''}，提前探明第 ${nextDay} 日「${nextMeta?.title ?? ''}」来客：${nextNight.client}（${nextNight.peak ? '3回合顶格高压 · ' : ''}忌：${nextNight.taboo}）。`
@@ -502,6 +509,20 @@ export function computeRecognitionState(state: GameState): RecognitionState {
   };
 }
 
+/**
+ * 阵眼底阴：阿契承认度越高，老铺梁木契纹与阴脉共鸣越深，
+ * 晨间器物/信物的被动降阴至多将阴气压至该下限（集齐五篇日记可将上限压回 2）。
+ * 主动净铺、白昼匠心、城隍堂敬香与破译残页仍可将阴气涤至 0。
+ */
+export function computePassiveYinFloor(state: GameState): number {
+  const { pct } = computeRecognitionState(state);
+  let floor = pct >= 82 ? 3 : pct >= 65 ? 2 : pct >= 45 ? 1 : 0;
+  if ((state.diaryPageIds?.length ?? 0) >= DIARY_PAGES.length) {
+    floor = Math.min(floor, 2);
+  }
+  return floor;
+}
+
 /** Decrypts one of the 5 Former Owner Diary Pages using system pts (lowers H by 1). */
 export function decryptDiaryPage(state: GameState, pageId: string): boolean {
   if (state.phase === 'site' || state.phase === 'end' || state.phase === 'bad_end') return false;
@@ -587,9 +608,12 @@ export interface SystemDiagnostics {
 }
 
 export function getSystemDiagnostics(state: GameState): SystemDiagnostics {
-  const order = getScheduledNightOrder(state.day, state.h);
-  const { threat: estimatedThreat0, parts } = computeThreatBreakdown(state, order);
   const systemLevel = computeSystemLevel(state);
+  const order = getScheduledNightOrder(state.day, state.h, {
+    endless: Boolean(state.endless),
+    isMaxLevel: systemLevel.isMax
+  });
+  const { threat: estimatedThreat0, parts } = computeThreatBreakdown(state, order);
   const recognition = computeRecognitionState(state);
   const diaryCount = state.diaryPageIds?.length ?? 0;
 

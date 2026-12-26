@@ -298,7 +298,10 @@ export function createHudController(): HudController {
         .join('') ?? '';
     const activeOrder =
       (state.activeNightOrderId && NIGHT_ORDERS[state.activeNightOrderId]) ||
-      getScheduledNightOrder(state.day, state.h);
+      getScheduledNightOrder(state.day, state.h, {
+        endless: Boolean(state.endless),
+        isMaxLevel: computeSystemLevel(state).isMax
+      });
     const maxTurns = Math.max(activeOrder.turns, state.turns);
     const remainingSteps = screen.steps
       ? screen.steps.filter(({ key }) => !state.steps.includes(key)).length
@@ -411,7 +414,10 @@ export function createHudController(): HudController {
     render(state: GameState, screen: StageView) {
       const nighttime = isNightPhase(state.phase);
       const inSite = state.phase === 'site';
-      const meta = getDayMeta(state.day);
+      const meta = getDayMeta(state.day, {
+        endless: Boolean(state.endless),
+        isMaxLevel: computeSystemLevel(state).isMax
+      });
       const isPeakDay = state.day === 6 || state.day === 10 || state.day === 13 || isEndlessPeakDay(state.day);
 
       document.body.classList.toggle('night', nighttime);

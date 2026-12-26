@@ -175,6 +175,7 @@ export function createComic2DScene(
         ['guard', '请阿杰守平安烛'],
         ['peak-trim-lamps', '挑亮平安烛火'],
         ['calm-flame', '定住平安烛火'],
+        ['d9-oil-tweezer', '净油备纸镊'],
         ['skill-ward-flame', '借平安烛定神']
       ]
     },
@@ -206,6 +207,10 @@ export function createComic2DScene(
         ['peak-veil-ward', '挂红帐隔目'],
         ['vir-refuse-pill', '拒吞白药'],
         ['vir-cut-echo', '换朱砂提线'],
+        ['vir-paper-boat', '改扎乌篷船'],
+        ['d7-cover-mirror', '宣纸覆铜镜'],
+        ['d8-hide-scissors', '收铁剪入屉'],
+        ['d11-pad-paper', '净纸垫陶钵'],
         ['rite-orthodox', '正统仪轨'],
         ['use-ward-doll', '护身替纸人'],
         ['use-talisman', '安神纸符'],
@@ -269,6 +274,8 @@ export function createComic2DScene(
         ['vir-rule-bet', '拆穿谎牌'],
         ['vir-counter-bluff', '反将一军'],
         ['vir-listen-elegy', '静听终曲'],
+        ['d12-mute-knot', '扣指守默'],
+        ['d14-verify-tally', '核清旧竹筹'],
         ['go', '赴约']
       ]
     },
@@ -1338,7 +1345,10 @@ const RESIDENT_CHAR_IDS = new Set(['liu_tailor', 'helper_xiaoshuan', 'paper_boy'
     if (state.day === 4 && state.watchedTonight) return null;
     const order =
       (state.activeNightOrderId && NIGHT_ORDERS[state.activeNightOrderId]) ||
-      getScheduledNightOrder(state.day, state.h);
+      getScheduledNightOrder(state.day, state.h, {
+        endless: Boolean(state.endless),
+        isMaxLevel: computeSystemLevel(state).isMax
+      });
     return order.guestArt;
   }
 
@@ -1358,7 +1368,10 @@ const RESIDENT_CHAR_IDS = new Set(['liu_tailor', 'helper_xiaoshuan', 'paper_boy'
     if (state.phase === 'settle') return null;
     const order =
       (state.activeNightOrderId && NIGHT_ORDERS[state.activeNightOrderId]) ||
-      getScheduledNightOrder(state.day, state.h);
+      getScheduledNightOrder(state.day, state.h, {
+        endless: Boolean(state.endless),
+        isMaxLevel: computeSystemLevel(state).isMax
+      });
     return order ? getCharacterForNightOrder(order).id : null;
   }
 
@@ -1861,7 +1874,11 @@ const RESIDENT_CHAR_IDS = new Set(['liu_tailor', 'helper_xiaoshuan', 'paper_boy'
           let activeCharId: string | null = dialogue.characterId ?? null;
           if (!activeCharId && nightNow && state.selectedNightOrderId) {
             const activeNight =
-              getNightOrderById(state.selectedNightOrderId) ?? getScheduledNightOrder(state.day, state.h);
+              getNightOrderById(state.selectedNightOrderId) ??
+              getScheduledNightOrder(state.day, state.h, {
+                endless: Boolean(state.endless),
+                isMaxLevel: computeSystemLevel(state).isMax
+              });
             activeCharId = getCharacterForNightOrder(activeNight).id;
           } else if (!activeCharId && !nightNow && state.phase === 'day' && state.dayTab === 'orders' && state.selectedOrderId) {
             const dayOrder = ORDER_BY_ID[state.selectedOrderId];

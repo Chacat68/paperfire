@@ -1,5 +1,6 @@
 import { CN_NUM, getAlmanacDailyNote } from '../data/almanac';
 import { getNightOrderById, getScheduledNightOrder } from '../data/night';
+import { SCENARIOS } from '../data/scenarios';
 import {
   INSPECTION_TOOLS,
   SHOP_UPGRADES,
@@ -20,6 +21,7 @@ import type {
 } from '../data/types';
 import {
   OUTCOME_LABELS,
+  computePassiveYinFloor,
   computeRecognitionState,
   computeSystemLevel,
   exportBackupCode,
@@ -105,6 +107,7 @@ export interface SystemDialogHooks {
   onClearSaveSlot?: (slot: SaveSlotId) => void;
   onImportBackup?: (code: string) => { ok: boolean; message: string };
   onTearSound?: () => void;
+  onTokenEchoSound?: (sound: 'paper' | 'stamp' | 'reward' | 'creak' | 'knock' | 'omen') => void;
 }
 
 export function createDialogsController(
@@ -129,7 +132,7 @@ export function createDialogsController(
     if (!systemPanelPromise) {
       systemPanelPromise = import('./systemPanel')
         .then(({ createSystemPanelController }) => {
-          systemPanelCtrl = createSystemPanelController();
+          systemPanelCtrl = createSystemPanelController(systemHooks.onTokenEchoSound);
           return systemPanelCtrl;
         })
         .catch((err) => {
@@ -430,13 +433,46 @@ export function createDialogsController(
     // 2.5 直入无尽守铺按钮解锁态（通关任意结局后解锁）
     const endlessBtn = document.getElementById('start-endless-run') as HTMLButtonElement | null;
     const endlessHint = document.getElementById('start-endless-hint');
+    const meta = loadMetaArchive();
+    const postClearUnlocked =
+      meta.endingsUnlocked.length > 0 || meta.runsCompleted > 0 || meta.bestEndlessDay > 0;
     if (endlessBtn && endlessHint) {
-      const meta = loadMetaArchive();
-      const unlocked = meta.endingsUnlocked.length > 0 || meta.runsCompleted > 0 || meta.bestEndlessDay > 0;
-      endlessBtn.disabled = !unlocked;
-      endlessHint.textContent = unlocked
+      endlessBtn.disabled = !postClearUnlocked;
+      endlessHint.textContent = postClearUnlocked
         ? `最高 D${Math.max(15, meta.bestEndlessDay)} · 满备入场`
         : '通关任意结局解锁';
+    }
+
+    // 2.6 章节演练选段（复用 SCENARIOS，通关任意结局后解锁）
+    const scenarioSelect = document.getElementById('scenario-practice-select') as HTMLSelectElement | null;
+    const scenarioDesc = document.getElementById('scenario-practice-desc');
+    const scenarioBtn = document.getElementById('start-scenario-btn') as HTMLButtonElement | null;
+    const scenarioPill = document.getElementById('scenario-unlock-pill');
+    const practiceList = SCENARIOS.filter((s) => s.id !== 'd1_full');
+    if (scenarioSelect) {
+      const prevVal = scenarioSelect.value;
+      if (scenarioSelect.options.length === 0) {
+        scenarioSelect.replaceChildren(
+          ...practiceList.map((s) => {
+            const opt = document.createElement('option');
+            opt.value = s.id;
+            opt.textContent = s.title;
+            return opt;
+          })
+        );
+      }
+      if (prevVal && practiceList.some((s) => s.id === prevVal)) {
+        scenarioSelect.value = prevVal;
+      }
+      scenarioSelect.disabled = !postClearUnlocked;
+      const curDef = practiceList.find((s) => s.id === scenarioSelect.value) ?? practiceList[0];
+      if (scenarioDesc && curDef) {
+        scenarioDesc.textContent = curDef.detail;
+      }
+    }
+    if (scenarioBtn) scenarioBtn.disabled = !postClearUnlocked;
+    if (scenarioPill) {
+      scenarioPill.textContent = postClearUnlocked ? `已解锁 · ${practiceList.length} 段` : '通关任意结局解锁';
     }
 
     // 3. 三槽位存档横向精简列表
@@ -550,6 +586,25 @@ export function createDialogsController(
       systemHooks.onStartEndlessRun?.({ difficulty, inheritedTokenId });
     };
     byId('consequence').textContent = `确定以【${difficulty === 'strict' ? '加严无尽（铁人禁回溯）' : '常规无尽'}】直接从第 16 日开启无尽守铺吗？当前存档槽进度将被覆盖。`;
+    safeShowModal(confirmDialog);
+  });
+
+  document.getElementById('scenario-practice-select')?.addEventListener('change', (ev) => {
+    const sel = ev.currentTarget as HTMLSelectElement;
+    const desc = document.getElementById('scenario-practice-desc');
+    const def = SCENARIOS.find((s) => s.id === sel.value);
+    if (desc && def) desc.textContent = def.detail;
+  });
+
+  document.getElementById('start-scenario-btn')?.addEventListener('click', () => {
+    const sel = document.getElementById('scenario-practice-select') as HTMLSelectElement | null;
+    const def = SCENARIOS.find((s) => s.id === sel?.value && s.id !== 'd1_full');
+    if (!def) return;
+    pendingConfirm = () => {
+      settingsDialog.close();
+      systemHooks.onStartScenario?.(def.id);
+    };
+    byId('consequence').textContent = `确定载入章节演练【${def.title}】吗？当前存档槽进度将被覆盖（跨周目图鉴总卷会保留）。`;
     safeShowModal(confirmDialog);
   });
 
@@ -1104,7 +1159,10 @@ export function createDialogsController(
       pendingDawnClose = onClose ?? null;
       const prevNight =
         getNightOrderById(state.nightOrderHistory?.[survivedDay]) ??
-        getScheduledNightOrder(survivedDay, state.h);
+        getScheduledNightOrder(survivedDay, state.h, {
+          endless: Boolean(state.endless),
+          isMaxLevel: computeSystemLevel(state).isMax
+        });
       const almanac = getAlmanacDailyNote(state.day);
       const starved = state.starveStreak > 0;
       const survivedPeak = Boolean(prevNight.peak && prevOutcome === 'success');
@@ -1118,6 +1176,7 @@ export function createDialogsController(
 
       const quoteByOutcome: Record<string, string> = {
         success: '门外诡影随晨雾散尽，门楣「纸」「火」双红灯与平安烛安稳燃至五更。阿契已核销昨夜阴账，又从诡异小镇手里抢回一天性命。',
+        quiet: '昨夜门外风平雾静，邪祟未敢轻犯界碑。双红灯与平安烛静静燃到鸡鸣破晓，又安稳度过一宿。',
         rested: '昨夜早早落闩熄灯，铺门紧闭未沾半点阴风。鸡鸣声起时门缝透进微光，你在静寂中安然熬到了天明。',
         refused: '你死守门闩未让诡异得逞，虽少挣一笔夜赏，但总算平平安安把这条命留到了天亮。',
         pressed: '昨夜借人情强行压住了局面，账上虽添一笔暗债，好歹又把白昼盼了回来。',
@@ -1146,6 +1205,12 @@ export function createDialogsController(
       const dawnPassives: string[] = [];
       if (state.upgrades.includes('jade_censer')) dawnPassives.push('沉香炉：阴气−2');
       if (state.upgrades.includes('cinnabar_inkstone')) dawnPassives.push('朱砂压契砚：阴气−1');
+      if (dawnPassives.length > 0) {
+        const yinFloor = computePassiveYinFloor(state);
+        if (yinFloor > 0 && state.h <= yinFloor) {
+          dawnPassives.push(`阵眼底阴 ${yinFloor}`);
+        }
+      }
       const censerBonus = dawnPassives.length > 0 ? `（${dawnPassives.join(' · ')}）` : '';
 
       const items: Array<[string, string, boolean?]> = [

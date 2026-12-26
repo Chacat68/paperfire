@@ -1,5 +1,6 @@
 import type { GameState } from '../data/types';
 import { getScheduledNightOrder } from '../data/night';
+import { computeSystemLevel } from '../engine/systemEngine';
 import { getWeatherEffect } from '../engine/weather';
 
 export type AmbientMode =
@@ -52,7 +53,12 @@ export function resolveAmbientScene(state: GameState, hidden = false): AmbientSc
   }
 
   const focusNightId =
-    state.activeNightOrderId ?? state.selectedNightOrderId ?? getScheduledNightOrder(state.day, state.h).id;
+    state.activeNightOrderId ??
+    state.selectedNightOrderId ??
+    getScheduledNightOrder(state.day, state.h, {
+      endless: Boolean(state.endless),
+      isMaxLevel: computeSystemLevel(state).isMax
+    }).id;
 
   // D6 / D10 / D13 顶格夜及无尽大煞夜专属中式民俗氛围音景
   if (state.phase === 'site' || state.phase === 'board') {

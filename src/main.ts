@@ -8,7 +8,9 @@ import {
   buyInspectionTool,
   buyShopUpgrade,
   clearSavedRun,
+  closeNightBoard,
   computeRecognitionState,
+  computeSystemLevel,
   createRun,
   decryptDiaryPage,
   decryptTownIntel,
@@ -274,6 +276,7 @@ const titleScreen = createTitleScreenController({
     startFreshRun({ difficulty }, true);
   },
   onEndless: () => {
+    hideBodyAnomalyBanner();
     clearSavedRun();
     state = createRun('d16_endless');
     state.introSeen = true;
@@ -376,6 +379,7 @@ function syncClockHud() {
 
 function startFreshRun(options: CreateRunOptions = {}, playPrologue = true) {
   titleScreen.close();
+  hideBodyAnomalyBanner();
   clearSavedRun();
   state = createRun('d1_full', options);
   if (!playPrologue) {
@@ -512,32 +516,46 @@ const dialogs = createDialogsController(
     },
     onStartEndlessRun: (options) => {
       titleScreen.close();
+      hideBodyAnomalyBanner();
       clearSavedRun();
       state = createRun('d16_endless', options);
       state.introSeen = true;
       hud.resetDeltas();
       dialogs.markLogSeen(state.log.length);
       sfx.stamp();
+      syncAmbientAudio();
       render();
+      syncClockHud();
+      syncGuideRibbon();
       byId('stage').scrollTop = 0;
     },
     onStartScenario: (scenarioId) => {
       titleScreen.close();
+      hideBodyAnomalyBanner();
       state = createRun(scenarioId);
+      state.introSeen = scenarioId !== 'd1_full';
+      saveRun(state);
       hud.resetDeltas();
       dialogs.markLogSeen(state.log.length);
       sfx.stamp();
+      syncAmbientAudio();
       render();
+      syncClockHud();
+      syncGuideRibbon();
       byId('stage').scrollTop = 0;
     },
     onSwitchSaveSlot: (slot) => {
       titleScreen.close();
+      hideBodyAnomalyBanner();
       setActiveSaveSlot(slot);
       state = loadRun(slot);
       hud.resetDeltas();
       dialogs.markLogSeen(state.log.length);
       sfx.paper();
+      syncAmbientAudio();
       render();
+      syncClockHud();
+      syncGuideRibbon();
       byId('stage').scrollTop = 0;
     },
     onSaveToSlot: (slot) => {
@@ -559,6 +577,7 @@ const dialogs = createDialogsController(
         return { ok: false, message: res.error };
       }
       titleScreen.close();
+      hideBodyAnomalyBanner();
       state = res.state;
       hud.resetDeltas();
       dialogs.markLogSeen(state.log.length);
@@ -567,7 +586,15 @@ const dialogs = createDialogsController(
       byId('stage').scrollTop = 0;
       return { ok: true, message: '备份码已成功恢复！' };
     },
-    onTearSound: () => sfx.paperTear()
+    onTearSound: () => sfx.paperTear(),
+    onTokenEchoSound: (sound) => {
+      if (sound === 'paper') sfx.paper();
+      else if (sound === 'stamp') sfx.stamp();
+      else if (sound === 'reward') sfx.reward();
+      else if (sound === 'creak') sfx.creak();
+      else if (sound === 'knock') sfx.knock();
+      else if (sound === 'omen') sfx.omen();
+    }
   }
 );
 
@@ -577,9 +604,13 @@ const dialogs = createDialogsController(
   const anomalyCloseEl = document.getElementById('ba-close') as HTMLButtonElement | null;
   const craftToastEl = document.getElementById('craft-ritual-toast') as HTMLElement | null;
   const stageFxLayerEl = document.getElementById('stage-fx-layer') as HTMLElement | null;
-  const seenAnomalyDays = new Set<number>();
   let anomalyTimer = 0;
   let craftTimers: number[] = [];
+
+  function hideBodyAnomalyBanner() {
+    window.clearTimeout(anomalyTimer);
+    if (anomalyBannerEl) anomalyBannerEl.hidden = true;
+  }
 
   function triggerStageFx(kind: 'seal' | 'banish' | 'omen', sealChar = '镇') {
     if (!stageFxLayerEl || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -619,10 +650,11 @@ const dialogs = createDialogsController(
     if (!anomalyBannerEl || !anomalyTagEl || !anomalyTextEl) return;
     if (titleScreen.isOpen() || prologue.isOpen() || epilogue.isOpen() || endingScreen.isActive()) return;
     if (state.phase === 'site' || state.phase === 'end' || state.phase === 'bad_end') return;
-    if (seenAnomalyDays.has(state.day)) return;
+    state.seenAnomalyDays ??= [];
+    if (state.seenAnomalyDays.includes(state.day)) return;
     const beat = getBodyAnomalyForDay(state.day);
     if (!beat) return;
-    seenAnomalyDays.add(state.day);
+    state.seenAnomalyDays.push(state.day);
     anomalyTagEl.textContent = `纸身异感 · ${beat.title}`;
     anomalyTextEl.textContent = beat.whisper;
     anomalyBannerEl.hidden = false;
@@ -784,7 +816,10 @@ function runMove(move: ActionOption) {
   } else if (prevPhase === 'day' && state.phase === 'board') {
     sfx.lock();
     sceneCtrl?.triggerShopActionFx('door_ward');
-    const nextNight = getScheduledNightOrder(state.day, state.h);
+    const nextNight = getScheduledNightOrder(state.day, state.h, {
+      endless: Boolean(state.endless),
+      isMaxLevel: computeSystemLevel(state).isMax
+    });
     const atm = state.nightAtmosphere;
     hud.showTransition(
       atm === 'quiet' ? '静' : nextNight.peak ? '顶' : '夜',
@@ -804,11 +839,29 @@ function runMove(move: ActionOption) {
           ? '系统警报：请先听清来意，谨防骗你出门的诱杀诡'
           : '灯火低一寸，听清经过再决定接单、挂账或拒接'
     );
+  } else if (prevPhase === 'settle' && state.phase === 'board') {
+    sfx.lock();
+    sceneCtrl?.triggerShopActionFx('door_ward');
+    hud.showTransition(
+      '续',
+      '重拨门闩 · 连夜应门',
+      '门外尚余候客 · 次单初局 +1',
+      '听清来意再定接单、挂账或落闩收尾'
+    );
+  } else if (prevPhase === 'site' && state.phase === 'site' && state.threat > prevThreat) {
+    sfx.omen();
+    sfx.threatThump(true);
+    triggerStageFx('omen', '忌');
+    sceneCtrl?.triggerShopActionFx('omen_chill');
+    sceneCtrl?.triggerScreenShake('heavy');
   } else if (prevPhase === 'board' && state.phase === 'site') {
     sfx.omen();
     sfx.threatThump(true);
     sceneCtrl?.triggerScreenShake('light');
-    const meta = getDayMeta(state.day);
+    const meta = getDayMeta(state.day, {
+      endless: Boolean(state.endless),
+      isMaxLevel: computeSystemLevel(state).isMax
+    });
     hud.showTransition('局', '夜深履约 · 守住禁忌', meta.title, '守住禁忌，局面归零方可领赏');
   } else if (prevPhase !== 'settle' && state.phase === 'settle') {
     if (
@@ -1043,16 +1096,11 @@ function tickPhaseClock() {
     );
     render();
   } else if (state.phase === 'board') {
-    if (state.todayNightOrders.length === 0) {
-      settleNight(state, 'quiet');
+    const prevOutcomeCount = state.completedNightOrderIdsTonight?.length ?? 0;
+    closeNightBoard(state);
+    if (prevOutcomeCount >= 1 || state.outcomes[state.day] === 'quiet') {
       sfx.reward();
     } else {
-      const mainOrder = getScheduledNightOrder(state.day, state.h);
-      const promised =
-        state.todayNightOrders.includes(mainOrder.id) &&
-        mainOrder.promisedKey === 'wu_d2' &&
-        state.promiseWu;
-      settleNight(state, promised ? 'failed' : 'refused');
       sfx.omen();
     }
     render();
