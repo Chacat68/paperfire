@@ -88,8 +88,8 @@ body.in-site[data-threat="high"] .atmosphere{
 .almanac-plaque{
   pointer-events:auto;
   display:grid;
-  grid-template-columns:44px minmax(0,1fr);
-  width:min(344px,calc(100vw - 260px));
+  grid-template-columns:42px minmax(0,1fr);
+  width:min(308px,calc(100vw - 260px));
   height:auto;
   overflow:hidden;
   position:relative}
@@ -105,7 +105,7 @@ body.in-site[data-threat="high"] .atmosphere{
 .almanac-plaque::after{bottom:3px;right:3px;border-bottom:1px solid var(--line-bright);border-right:1px solid var(--line-bright)}
 
 .seal-rail{
-  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
   padding:6px 4px}
 .night .seal-rail{
   background:linear-gradient(180deg,rgba(128,166,184,.14),rgba(8,12,16,.38))}
@@ -114,10 +114,35 @@ body.in-site[data-threat="high"] .atmosphere{
 .brand-sub{
   font:700 .6rem var(--serif);letter-spacing:.18em;color:#e6cfb0;padding-left:.18em;line-height:1}
 .day-counter{
-  margin-top:0;padding:1px 4px;
+  margin-top:0;padding:1px 5px;
   font:700 .58rem var(--mono);color:var(--accent-bright);
   background:rgba(10,8,7,.55);border:1px solid var(--soft-line);
-  letter-spacing:.03em;line-height:1.1}
+  letter-spacing:.03em;line-height:1.1;cursor:pointer;
+  transition:border-color .15s,background-color .15s,color .15s}
+.day-counter:hover,.day-counter:focus-visible{
+  border-color:var(--accent-bright);background:rgba(156,42,30,.42);color:#fff6e2;outline:none}
+
+.hud-status-flags{
+  pointer-events:auto;
+  display:flex;flex-wrap:wrap;justify-content:flex-end;gap:5px;
+  max-width:360px}
+.hud-status-flags[hidden]{display:none}
+.hud-flag{
+  padding:2px 7px;
+  font:700 .66rem var(--serif);letter-spacing:.05em;line-height:1.25;
+  border-radius:1px;cursor:pointer;white-space:nowrap;
+  transition:transform .12s,border-color .14s,background-color .14s}
+.hud-flag.tone-warn{
+  color:#ffe2bc;background:rgba(128,72,24,.78);
+  border:1px solid rgba(234,178,111,.62);
+  box-shadow:0 3px 10px rgba(0,0,0,.45)}
+.hud-flag.tone-danger{
+  color:#ffe2da;background:rgba(156,34,24,.84);
+  border:1px solid rgba(242,118,96,.78);
+  box-shadow:0 3px 12px rgba(156,34,24,.42);
+  animation:countdownPulse 1.8s ease-in-out infinite}
+.hud-flag:hover,.hud-flag:focus-visible{
+  transform:translateY(-1px);border-color:#fff0d4;outline:none}
 
 .plaque-body{
   display:flex;flex-direction:column;justify-content:center;gap:5px;
@@ -133,9 +158,10 @@ body.in-site[data-threat="high"] .atmosphere{
 .day-pill.peak{
   color:#ffd8cc;background:rgba(176,42,30,.42);border-color:#e06149}
 .plaque-body h1{
+  flex-shrink:0;
   font-size:clamp(1rem,1.3vw,1.16rem);letter-spacing:.08em;color:#fff2dc;
   text-shadow:0 2px 8px rgba(0,0,0,.6);
-  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.15}
+  white-space:nowrap;line-height:1.15}
 .period{
   flex-shrink:0;display:inline-flex;align-items:center;gap:5px;
   padding:2px 7px;border:1px solid var(--soft-line);
@@ -158,9 +184,9 @@ body.in-site[data-threat="high"] .atmosphere{
 .almanac-yi span{overflow:hidden;text-overflow:ellipsis}
 .almanac-weather{
   flex:0 1 auto;min-width:0;padding:1px 6px;
-  font:600 .62rem var(--serif);letter-spacing:.06em;
-  color:#d8e6ea;background:rgba(48,68,76,.42);
-  border:1px solid rgba(154,194,208,.36);
+  font:600 .64rem var(--serif);letter-spacing:.05em;
+  color:#d8e6ea;background:rgba(48,68,76,.36);
+  border:1px solid rgba(154,194,208,.28);
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .night .almanac-weather{
   color:#ffd5c6;background:rgba(146,34,26,.42);

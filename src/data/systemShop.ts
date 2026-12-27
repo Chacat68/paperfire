@@ -72,10 +72,10 @@ export const SYSTEM_LEVELS: SystemLevelDef[] = [
     seal: '陆',
     title: '起卦测机',
     minExp: 300,
-    summary: '案头摆开八卦罗盘，启封情报卷宗、阴阳起卦与望气知忌。',
+    summary: '案头摆开八卦罗盘，启封情报卷宗、破旧铜镜与望气知忌。',
     facadeTitle: '案头卦盘',
     facadeNote: '柜台摆开黄铜罗盘、龟甲铜钱与密档匣，窗棂悬八卦小镜。',
-    unlocks: ['开启「情报卷宗」与八卦起卦 / 演卦', '观煞中阶「望气知忌」· 日记残页贰']
+    unlocks: ['民俗法器「破旧铜镜」（正客核忌且初局 −1）', '开启「情报卷宗」与八卦起卦 / 演卦 · 望气知忌']
   },
   {
     level: 7,
@@ -92,10 +92,10 @@ export const SYSTEM_LEVELS: SystemLevelDef[] = [
     seal: '捌',
     title: '古镜照影',
     minExp: 540,
-    summary: '门楣倒悬古铜镜照破伪装与死因，修成朱砂法眼。',
+    summary: '门楣倒悬古镜成阵，铜镜照正客额外清阴 −1，并修成朱砂法眼。',
     facadeTitle: '悬镜照街',
     facadeNote: '门楣正中倒悬镇邪八卦大铜镜，博古架陈列历夜奇诡信物。',
-    unlocks: ['民俗法器「破旧铜镜」（照影显形 · 自动核忌）', '观煞宗师「朱砂法眼」· 日记残页肆']
+    unlocks: ['古镜成阵（铜镜照正客额外清阴 −1）', '观煞宗师「朱砂法眼」· 日记残页肆']
   },
   {
     level: 9,
@@ -332,6 +332,45 @@ export const SYSTEM_SUPPLIES: SystemSupplyDef[] = [
     minDay: 8,
     minLevel: 11,
     category: 'survival'
+  },
+  {
+    id: 'sys_cash_ration',
+    title: '阳钱采买 · 镇集干粮 ×1',
+    shortTitle: '阳钱采买干粮',
+    detail: '以富余现金直接补足口粮，省下功德冲阶或学艺',
+    effectTags: ['口粮 +1', '阳钱直购'],
+    icon: 'ration_1',
+    costPts: 0,
+    costM: 28,
+    minDay: 4,
+    minLevel: 4,
+    category: 'survival'
+  },
+  {
+    id: 'sys_cash_incense',
+    title: '阳钱供奉 · 上等长明香',
+    shortTitle: '上等长明香',
+    detail: '中后期现金转化出口：花 36 现金燃上等长明香供奉契灵，换取功德 +14 并压阴气 −1',
+    effectTags: ['功德 +14', '阴气 −1'],
+    icon: 'jade_censer',
+    costPts: 0,
+    costM: 36,
+    minDay: 5,
+    minLevel: 5,
+    category: 'survival'
+  },
+  {
+    id: 'sys_cash_cinnabar',
+    title: '重金采办 · 朱砂符材包',
+    shortTitle: '朱砂符材包',
+    detail: '中后期现金直备战材：花 42 现金购得朱砂安神符 ×1 与上等纸料 +2',
+    effectTags: ['安神符 +1', '纸料 +2'],
+    icon: 'talisman',
+    costPts: 0,
+    costM: 42,
+    minDay: 6,
+    minLevel: 6,
+    category: 'talisman'
   },
   {
     id: 'sys_extra_turn',
@@ -648,8 +687,8 @@ export const INSPECTION_TOOLS: InspectionToolDef[] = [
     id: 'red_thread',
     title: '民俗法器 · 红线墨斗',
     shortTitle: '红线墨斗',
-    detail: '夜间听完来客话音后一键弹线测邪：遇诱杀伪装红线寸断，遇正客紧绷不颤',
-    effectTags: ['辨别诱杀', '每夜2次免费'],
+    detail: '夜间零风险弹线辨伪：遇诱杀红线寸断，随后识破驱离额外 +3 功德；遇正客紧绷不颤',
+    effectTags: ['零险辨伪', '破诱杀+3功德'],
     costPts: 14,
     costM: 10,
     minDay: 2,
@@ -659,12 +698,12 @@ export const INSPECTION_TOOLS: InspectionToolDef[] = [
     id: 'bronze_mirror',
     title: '民俗法器 · 破旧铜镜',
     shortTitle: '破旧铜镜',
-    detail: '夜间一键照影显形：照破伪装破绽，或直接映出正规诡客的真实死因与禁忌',
-    effectTags: ['照影显形', '自动核忌'],
-    costPts: 20,
-    costM: 15,
+    detail: '夜间斜映照影：照正客直接核实禁忌且今夜初局 −1（Lv.8 额外清阴 −1）；若误照诱杀诡虽显破绽，但镜犯阴煞令阴气 +1',
+    effectTags: ['核忌·初局−1', '误照诱杀阴+1'],
+    costPts: 18,
+    costM: 14,
     minDay: 4,
-    minLevel: 8
+    minLevel: 6
   }
 ];
 

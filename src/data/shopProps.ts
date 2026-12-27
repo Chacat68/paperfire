@@ -30,31 +30,31 @@ export interface ShopPropDef {
 export const SHOP_PROPS: ShopPropDef[] = [
   {
     id: 'lantern_left',
-    bx: 0.205,
-    by: 0.21,
-    rx: 0.058,
-    ry: 0.105,
-    hoverOffsetY: 0.11,
+    bx: 0.25,
+    by: 0.16,
+    rx: 0.056,
+    ry: 0.11,
+    hoverOffsetY: 0.115,
     auraRgb: '226, 84, 58',
     nightAuraRgb: '238, 72, 52',
     sfx: 'lantern'
   },
   {
     id: 'lantern_right',
-    bx: 0.795,
-    by: 0.21,
-    rx: 0.058,
-    ry: 0.105,
-    hoverOffsetY: 0.11,
+    bx: 0.75,
+    by: 0.16,
+    rx: 0.056,
+    ry: 0.11,
+    hoverOffsetY: 0.115,
     auraRgb: '226, 84, 58',
     nightAuraRgb: '238, 72, 52',
     sfx: 'lantern'
   },
   {
     id: 'window_left',
-    bx: 0.295,
+    bx: 0.25,
     by: 0.44,
-    rx: 0.058,
+    rx: 0.068,
     ry: 0.175,
     hoverOffsetY: -0.02,
     auraRgb: '154, 206, 206',
@@ -63,9 +63,9 @@ export const SHOP_PROPS: ShopPropDef[] = [
   },
   {
     id: 'window_right',
-    bx: 0.705,
+    bx: 0.75,
     by: 0.44,
-    rx: 0.058,
+    rx: 0.068,
     ry: 0.175,
     hoverOffsetY: -0.02,
     auraRgb: '154, 206, 206',
@@ -74,10 +74,10 @@ export const SHOP_PROPS: ShopPropDef[] = [
   },
   {
     id: 'incense_burner',
-    bx: 0.105,
-    by: 0.645,
-    rx: 0.078,
-    ry: 0.095,
+    bx: 0.14,
+    by: 0.835,
+    rx: 0.068,
+    ry: 0.088,
     hoverOffsetY: -0.095,
     auraRgb: '124, 186, 184',
     nightAuraRgb: '134, 206, 204',
@@ -85,21 +85,21 @@ export const SHOP_PROPS: ShopPropDef[] = [
   },
   {
     id: 'candle_lamp',
-    bx: 0.875,
-    by: 0.655,
-    rx: 0.082,
-    ry: 0.115,
-    hoverOffsetY: -0.105,
+    bx: 0.798,
+    by: 0.758,
+    rx: 0.088,
+    ry: 0.135,
+    hoverOffsetY: -0.14,
     auraRgb: '246, 178, 88',
     nightAuraRgb: '252, 166, 76',
     sfx: 'flame'
   },
   {
     id: 'paper_horse',
-    bx: 0.905,
-    by: 0.44,
-    rx: 0.085,
-    ry: 0.145,
+    bx: 0.92,
+    by: 0.56,
+    rx: 0.075,
+    ry: 0.14,
     hoverOffsetY: -0.10,
     auraRgb: '224, 212, 182',
     nightAuraRgb: '158, 206, 206',
@@ -107,11 +107,11 @@ export const SHOP_PROPS: ShopPropDef[] = [
   },
   {
     id: 'paper_doll',
-    bx: 0.165,
-    by: 0.48,
-    rx: 0.068,
-    ry: 0.155,
-    hoverOffsetY: -0.10,
+    bx: 0.16,
+    by: 0.515,
+    rx: 0.058,
+    ry: 0.175,
+    hoverOffsetY: -0.11,
     auraRgb: '198, 174, 148',
     nightAuraRgb: '188, 78, 66',
     sfx: 'paper'
@@ -119,9 +119,9 @@ export const SHOP_PROPS: ShopPropDef[] = [
   {
     id: 'lintel_bells',
     bx: 0.50,
-    by: 0.15,
-    rx: 0.19,
-    ry: 0.082,
+    by: 0.215,
+    rx: 0.17,
+    ry: 0.085,
     hoverOffsetY: 0.085,
     auraRgb: '228, 176, 98',
     nightAuraRgb: '232, 164, 86',
@@ -130,9 +130,9 @@ export const SHOP_PROPS: ShopPropDef[] = [
   {
     id: 'doorway',
     bx: 0.50,
-    by: 0.47,
-    rx: 0.118,
-    ry: 0.205,
+    by: 0.52,
+    rx: 0.12,
+    ry: 0.235,
     hoverOffsetY: 0.0,
     auraRgb: '148, 198, 198',
     nightAuraRgb: '184, 72, 60',
@@ -141,9 +141,9 @@ export const SHOP_PROPS: ShopPropDef[] = [
   {
     id: 'counter_wood',
     bx: 0.50,
-    by: 0.86,
+    by: 0.90,
     rx: 0.24,
-    ry: 0.082,
+    ry: 0.075,
     hoverOffsetY: -0.065,
     auraRgb: '214, 158, 96',
     nightAuraRgb: '198, 132, 74',
@@ -155,7 +155,13 @@ export function propDefById(id: ShopPropId): ShopPropDef {
   return SHOP_PROPS.find((p) => p.id === id) ?? SHOP_PROPS[0];
 }
 
-export function getPropLabel(id: ShopPropId, state: GameState, night: boolean, shopLevel: SystemLevelId): string {
+export function getPropLabel(
+  id: ShopPropId,
+  state: GameState,
+  night: boolean,
+  shopLevel: SystemLevelId,
+  nightLampLit = false
+): string {
   switch (id) {
     case 'lantern_left':
       return night ? '晃动「纸」灯笼' : '轻拂左檐红灯';
@@ -168,7 +174,7 @@ export function getPropLabel(id: ShopPropId, state: GameState, night: boolean, s
     case 'incense_burner':
       return night ? '拨灰续定神香' : '拂烟看铜香炉';
     case 'candle_lamp':
-      return night ? '挑亮平安红烛' : '拨亮煤油灯芯';
+      return night ? (nightLampLit ? '挑亮煤油灯芯' : '点亮柜角煤油灯') : '拨亮煤油灯芯';
     case 'paper_horse':
       return shopLevel >= 10 ? '查看右珍料柜' : '轻抚架上白纸马';
     case 'paper_doll':
@@ -195,7 +201,8 @@ export function pickPropWhisper(
   state: GameState,
   night: boolean,
   shopLevel: SystemLevelId,
-  count: number
+  count: number,
+  nightLampLit = false
 ): { title: string; whisper: string; eerie: boolean } {
   const highYin = state.h >= 8;
   const hasBell = state.upgrades.includes('copper_bell') || shopLevel >= 6;
@@ -313,14 +320,23 @@ export function pickPropWhisper(
     }
 
     case 'candle_lamp': {
-      const title = night ? '案头平安烛' : '柜角煤油灯';
+      const title = '柜角煤油灯';
+      if (night && !nightLampLit) {
+        return {
+          title,
+          eerie: highYin,
+          whisper: highYin
+            ? '火柴擦亮三回才堪堪引燃灯芯，火苗泛青一颤，总算在玻璃罩里稳稳亮起。'
+            : '擦亮火柴凑近灯芯，一豆暖黄火苗在玻璃罩里稳稳燃起，照亮了半张木案。'
+        };
+      }
       if (highYin) {
         return {
           title,
           eerie: true,
           whisper: pick([
-            '挑亮灯芯的刹那，火苗泛青一颤，蜡泪无风滚落半寸。',
-            '烛火猛地蹿高，映得你身后影子拉长到天花板上。',
+            '挑亮灯芯的刹那，火苗泛青一颤，玻璃罩内壁映出模糊人影。',
+            '灯火猛地蹿高，映得你身后影子拉长到天花板上。',
             '灯罩内壁凝起薄霜，火舌噼啪爆出一粒血红灯花。'
           ])
         };
@@ -330,9 +346,9 @@ export function pickPropWhisper(
           title,
           eerie: false,
           whisper: pick([
-            '稳手挑亮平安红烛，暖橙火舌猛地一涨，照亮整张木案。',
+            '旋高铜轮挑亮灯芯，玻璃罩里暖橙火舌猛地一涨，照亮整张木案。',
             '火苗噼啪轻爆，四下潜伏的阴冷黑影齐齐往墙角退了一寸。',
-            '平安烛火稳如豆珠，是子夜守铺最靠得住的一线阳火。'
+            '煤油灯与平安红烛双火同明，是子夜守铺最靠得住的一线阳火。'
           ])
         };
       }

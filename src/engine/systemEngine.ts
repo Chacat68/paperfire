@@ -30,7 +30,7 @@ import type {
   SystemLevelId,
   TownIntelDoc
 } from '../data/types';
-import { getWardDollCost, hasEndlessEdict } from './endless';
+import { getWardDollCost, hasEndlessBlessing, hasEndlessEdict } from './endless';
 import { VIRAL_TOKEN_IDS, evaluateEnding } from './meta';
 import { getPhaseDurationSec, hasSkill, note, snapshotDayStart } from './stateHelpers';
 import { computeThreatBreakdown } from './threat';
@@ -703,7 +703,8 @@ export function redeemSystemSupply(state: GameState, supplyId: string): boolean 
   const actualCostPts = def.id === 'sys_ward_doll' ? getWardDollCost(state) : def.costPts;
   const actualCostM = def.costM ?? 0;
   if (state.pts < actualCostPts || state.m < actualCostM) return false;
-  if (def.id === 'sys_extra_turn' && (state.items.extraTurnCharm ?? 0) >= 2) return false;
+  const extraTurnCap = hasEndlessBlessing(state, 'blessing_blood_pact') ? 3 : 2;
+  if (def.id === 'sys_extra_turn' && (state.items.extraTurnCharm ?? 0) >= extraTurnCap) return false;
 
   state.pts -= actualCostPts;
   state.m -= actualCostM;
@@ -748,6 +749,29 @@ export function redeemSystemSupply(state: GameState, supplyId: string): boolean 
       note(
         state,
         `【镇魂清心露】饮罢甘冽清凉（阴气 −4，人情 +1${state.helper.hired ? '，小栓胆量 +2' : ''}）。`
+      );
+      break;
+    case 'sys_cash_ration':
+      state.ration += 1;
+      note(
+        state,
+        `【阳钱采买】花 ${actualCostM} 现金自老街购入耐放干粮与净水 ×1（现有口粮 ${state.ration} 份）。`
+      );
+      break;
+    case 'sys_cash_incense':
+      state.pts += 14;
+      state.h = Math.max(0, state.h - 1);
+      note(
+        state,
+        `【长明香供奉】花 ${actualCostM} 现金燃上等长明香供奉老铺契灵：功德 +14，阴气 −1。`
+      );
+      break;
+    case 'sys_cash_cinnabar':
+      state.items.talisman += 1;
+      state.s += 2;
+      note(
+        state,
+        `【朱砂符材】花 ${actualCostM} 现金重金置办朱砂符材：安神纸符 +1（现有 ${state.items.talisman}）、纸料 +2。`
       );
       break;
     case 'sys_extra_turn':

@@ -29,6 +29,9 @@ const CARD_ICONS: Record<CardIconKind, string> = {
 
 const CONTROL_ICONS: Record<string, string> = {
   night: '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="4" y="8" width="10" height="7.5" rx="1"/><path d="M6.5 8V5.8a2.5 2.5 0 0 1 5 0V8"/><circle cx="9" cy="11.8" r="1" fill="currentColor"/></svg>',
+  open_street: '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 15V4.5l6-2v12.5M9 15V4.5l6 2V15M2 15h14"/><circle cx="7" cy="9.5" r=".8" fill="currentColor"/></svg>',
+  skip_dialogue: '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 5.5 9 9l-5 3.5V5.5ZM9.5 5.5 14.5 9l-5 3.5V5.5Z"/></svg>',
+  skip_night_dialogue: '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 5.5 9 9l-5 3.5V5.5ZM9.5 5.5 14.5 9l-5 3.5V5.5Z"/></svg>',
   pass_day: '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3.5 9h10M9.5 5l4 4-4 4"/><path d="M14.5 5v8"/></svg>',
   trigger_max_ending: '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="9" cy="9" r="5.5"/><path d="M9 5.2v7.6M5.2 9h7.6"/></svg>',
   skip: '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 9h12M6 4v10M12 4v10"/></svg>',
@@ -56,8 +59,31 @@ function bindMoveHighlight(
   }
 }
 
-function inferActionCardTag(move: ActionOption): string {
+function isSiteSupportMove(move: ActionOption): boolean {
+  return (
+    move.id.startsWith('skill-') ||
+    move.id === 'use-ward-doll' ||
+    move.id === 'use-talisman' ||
+    move.id === 'use-extra-turn' ||
+    move.id.startsWith('use-card-') ||
+    move.id === 'helper-assist' ||
+    move.id === 'use-paper'
+  );
+}
+
+function inferActionCardTag(move: ActionOption, inSite = false): string {
   if (move.badge) return move.badge;
+  if (inSite) {
+    if (move.id === 'burn-five-diaries') return '破契';
+    if (move.skill && move.id.startsWith('skill-')) return move.title.startsWith('秘') ? '秘传技' : '绝技';
+    if (move.id === 'deliver' || move.id === 'seal') return '交付';
+    if (move.id === 'helper-assist') return '帮手';
+    if (move.id.startsWith('use-card-')) return '人情';
+    if (move.id === 'use-paper') return '压局';
+    if (move.id === 'use-ward-doll' || move.id === 'use-talisman' || move.id === 'use-extra-turn') return '法物';
+    if (move.danger) return '险策';
+    return '仪轨';
+  }
   if (move.skill) return move.title.startsWith('秘') ? '秘传技' : '绝技';
   if (move.danger) return '险策';
   if (move.id.startsWith('craft_ritual_')) return '匠心';
@@ -93,7 +119,8 @@ function classifyDetailChipTone(text: string): 'cost' | 'gain' | 'pts' | 'warn' 
 function makeActionCard(
   move: ActionOption,
   key: string,
-  onHighlight?: (actionId: string, active: boolean) => void
+  onHighlight?: (actionId: string, active: boolean) => void,
+  opts?: { inSite?: boolean; supportGroup?: boolean }
 ): HTMLButtonElement {
   const button = document.createElement('button');
   button.type = 'button';
@@ -103,13 +130,14 @@ function makeActionCard(
     move.primary ? 'main' : '',
     move.skill ? 'skill-move' : '',
     move.id.startsWith('chat_street_') ? 'chat-move' : '',
-    move.danger ? 'danger' : ''
+    move.visited ? 'visited-move' : '',
+    move.danger ? 'danger' : '',
+    opts?.supportGroup ? 'site-support-card' : ''
   ]
     .filter(Boolean)
     .join(' ');
   button.dataset.action = move.id;
   button.disabled = Boolean(move.reason);
-  button.title = move.reason ? `${move.reason} · ${move.detail}` : move.detail;
 
   if (key) {
     button.dataset.key = key;
@@ -120,7 +148,7 @@ function makeActionCard(
   head.className = 'ac-head';
   const tag = document.createElement('span');
   tag.className = 'oc-tag ac-tag';
-  tag.textContent = inferActionCardTag(move);
+  tag.textContent = inferActionCardTag(move, Boolean(opts?.inSite));
   head.append(tag);
 
   if (move.reason) {
@@ -184,7 +212,6 @@ export function makeActionButton(
     .join(' ');
   button.dataset.action = move.id;
   button.disabled = Boolean(move.reason);
-  button.title = move.reason ? `${move.reason} · ${move.detail}` : move.detail;
 
   if (key) {
     button.dataset.key = key;
@@ -247,7 +274,6 @@ function makeOrderCard(
     .join(' ');
   button.dataset.action = move.id;
   button.disabled = Boolean(move.reason);
-  button.title = move.reason ? `${move.reason} · ${move.detail}` : move.detail;
 
   if (key) {
     button.dataset.key = key;
@@ -364,34 +390,72 @@ export function renderStage(
 
   const hasDialogue = Boolean(screen.dialogue);
 
-  const isTrapAlertNotice = Boolean(
+  const isAlertNotice = Boolean(
     screen.notice &&
-      (screen.notice.includes('系统侦测警示') ||
-        screen.notice.includes('听声辨影') ||
-        screen.notice.includes('识破破绽'))
+      /(系统侦测警示|听声辨影|识破破绽|崩断示警|照出破绽|口粮告急|生存警报|待办提醒|顶格高压|余波｜)/.test(
+        screen.notice
+      )
   );
 
+  // 正在逐句听客（未讲完）且尚未勘验、或履约现场（已由顶部 #encounter-hud 展示禁忌）时不占用 deck-tip；
+  // 其余阶段（含对话中途弹红线/照铜镜后的即时勘验反馈）均正常展示！
+  const hasMidDialogueInspect = Boolean(
+    screen.notice && (screen.notice.includes('红线墨斗') || screen.notice.includes('破旧铜镜'))
+  );
+  const isListeningMidDialogue = Boolean(screen.dialogue && !screen.dialogue.finished && !hasMidDialogueInspect);
   const tipText = isOutcomePhase
     ? screen.notice ?? ''
-    : inSite
+    : inSite || isListeningMidDialogue
       ? ''
-      : screen.dialogue && !inStreet
-        ? isTrapAlertNotice && screen.dialogue.finished
-          ? screen.notice!
-          : ''
-        : isTrapAlertNotice
-          ? screen.notice!
-          : '';
+      : screen.notice ?? '';
 
-  const fbText =
-    isOutcomePhase || inSite || (!hasDialogue || inStreet)
-      ? state.message && state.message !== tipText && state.phase !== 'settle'
+  const rawFeedback =
+    state.phase === 'settle'
+      ? state.message && state.message !== state.lastSettleSummary
         ? state.message
+        : state.lastSettleSummary || state.message
+      : state.message;
+  const fbText =
+    isOutcomePhase || inSite || !hasDialogue || inStreet || state.phase === 'settle'
+      ? rawFeedback && rawFeedback !== tipText
+        ? rawFeedback
         : ''
       : '';
 
+  const siteRiteMoves = inSite
+    ? [
+        ...normalMoves.filter((m) => !isSiteSupportMove(m) && !m.reason),
+        ...normalMoves.filter((m) => !isSiteSupportMove(m) && Boolean(m.reason))
+      ]
+    : [];
+  const siteSupportMoves = inSite
+    ? [
+        ...normalMoves.filter((m) => isSiteSupportMove(m) && !m.reason),
+        ...normalMoves.filter((m) => isSiteSupportMove(m) && Boolean(m.reason))
+      ]
+    : [];
+  const useSiteGroups = inSite && siteRiteMoves.length > 0 && siteSupportMoves.length > 0;
+  const inStreetBooth = inStreet && Boolean(state.activeStreetShop);
+  const shopBusinessMoves = inStreetBooth
+    ? normalMoves.filter((m) => !m.id.startsWith('chat_street_'))
+    : [];
+  const shopChatMoves = inStreetBooth
+    ? normalMoves.filter((m) => m.id.startsWith('chat_street_'))
+    : [];
+  const useShopBoothGroups = inStreetBooth && shopBusinessMoves.length > 0 && shopChatMoves.length > 0;
+  const shopBusinessLabel =
+    state.activeStreetShop === 'grocery' ||
+    state.activeStreetShop === 'clinic' ||
+    state.activeStreetShop === 'incense'
+      ? '买卖'
+      : '正事';
+  const riteAvailCount = siteRiteMoves.filter((m) => !m.reason).length;
+  const supportAvailCount = siteSupportMoves.filter((m) => !m.reason).length;
+
   const badgeRightText = inSite
-    ? `可用 ${availableMoves.length}`
+    ? useSiteGroups
+      ? `仪轨 ${riteAvailCount}/${siteRiteMoves.length} · 法物 ${supportAvailCount}/${siteSupportMoves.length}`
+      : `可用 ${availableMoves.length}`
     : '';
 
   const stageHeading =
@@ -406,7 +470,7 @@ export function renderStage(
       <div class="deck-bar-left">
         <span class="phase-stamp${inSite ? ' site' : inStreet ? ' street' : ''}" aria-hidden="true">${stampChar}</span>
         <h2 id="stage-title" tabindex="-1"></h2>
-        <p id="stage-description" class="deck-tip${isTrapAlertNotice && screen.dialogue?.finished ? ' alert-tip' : ''}"></p>
+        <p id="stage-description" class="deck-tip${isAlertNotice ? ' alert-tip' : ''}"></p>
       </div>
       ${badgeRightText ? `<span class="deck-bar-badge">${badgeRightText}</span>` : ''}
     </div>
@@ -448,10 +512,49 @@ export function renderStage(
     );
   } else {
     const normalEl = stageEl.querySelector<HTMLElement>('#normal-actions')!;
-    normalEl.className = 'actions action-card-hand';
-    normalEl.replaceChildren(
-      ...normalMoves.map((move) => makeActionCard(move, move.reason ? '' : String(++shortcut), onHighlight))
-    );
+    normalEl.className =
+      useSiteGroups || useShopBoothGroups ? 'actions action-card-hand site-grouped' : 'actions action-card-hand';
+    const makeGroupPill = (label: string, cls: string) => {
+      const pill = document.createElement('span');
+      pill.className = `site-group-pill ${cls}`;
+      pill.setAttribute('aria-hidden', 'true');
+      pill.textContent = label;
+      return pill;
+    };
+    if (useSiteGroups) {
+      const nodes: HTMLElement[] = [
+        makeGroupPill('仪轨', 'group-rite'),
+        ...siteRiteMoves.map((move) =>
+          makeActionCard(move, move.reason ? '' : String(++shortcut), onHighlight, { inSite: true })
+        ),
+        makeGroupPill('法物', 'group-support'),
+        ...siteSupportMoves.map((move) =>
+          makeActionCard(move, move.reason ? '' : String(++shortcut), onHighlight, {
+            inSite: true,
+            supportGroup: true
+          })
+        )
+      ];
+      normalEl.replaceChildren(...nodes);
+    } else if (useShopBoothGroups) {
+      const nodes: HTMLElement[] = [
+        makeGroupPill(shopBusinessLabel, 'group-rite'),
+        ...shopBusinessMoves.map((move) =>
+          makeActionCard(move, move.reason ? '' : String(++shortcut), onHighlight, { inSite: false })
+        ),
+        makeGroupPill('搭话', 'group-support'),
+        ...shopChatMoves.map((move) =>
+          makeActionCard(move, move.reason ? '' : String(++shortcut), onHighlight, { inSite: false })
+        )
+      ];
+      normalEl.replaceChildren(...nodes);
+    } else {
+      normalEl.replaceChildren(
+        ...normalMoves.map((move) =>
+          makeActionCard(move, move.reason ? '' : String(++shortcut), onHighlight, { inSite })
+        )
+      );
+    }
   }
 
   const ctrlEl = stageEl.querySelector<HTMLElement>('#deck-controls')!;

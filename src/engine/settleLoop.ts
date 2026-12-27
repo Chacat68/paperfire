@@ -1,29 +1,112 @@
 import { getNightOrderById, getScheduledNightOrder } from '../data/night';
 import { GAMEPLAY_UNLOCK_DAYS } from '../data/systemShop';
-import type { ActionOption, GameState } from '../data/types';
+import type { ActionOption, CardIconKind, GameState } from '../data/types';
 import { getEndlessWave, isEndlessPeakDay } from './endless';
+import { ENDING_LABELS, getEligibleEndings, type EndingId } from './meta';
 import {
   canContinueSecondNightOrder,
   continueSecondNightOrder,
   dawn,
   getRemainingSecondNightOrderIds,
-  retireEndlessRun
+  retireEndlessRun,
+  triggerMaxLevelEnding
 } from './nightLoop';
 import { hasSkill, hasToken, markCharacterMet, note } from './state';
 import { computeSystemLevel, syncAndClaimDailyQuests } from './systemEngine';
 import { getWeatherEffect } from './weather';
+
+const ENDING_CHOICE_META: Record<
+  EndingId,
+  { tag: string; client: string; icon: CardIconKind; statLabel: string; statValue: string }
+> = {
+  true_ending: {
+    tag: '真结局 · 焚契',
+    client: '焚五页残笺 · 破百年死契由纸化人',
+    icon: 'lantern',
+    statLabel: '路线',
+    statValue: '阴阳两安'
+  },
+  street_patron: {
+    tag: '烟火结局 · 人间',
+    client: '借满街温热因果 · 扎根骑楼人间烟火',
+    icon: 'teahouse',
+    statLabel: '路线',
+    statValue: '老街灯火'
+  },
+  folklore_warden: {
+    tag: '异闻结局 · 百诡',
+    client: '执两界信物 · 立十里阴市掌灯执契',
+    icon: 'deity',
+    statLabel: '路线',
+    statValue: '百诡共契'
+  },
+  steady_foot: {
+    tag: '宿命结局 · 镇魂',
+    client: '承袭百年老竹凳 · 稳守永安阵眼',
+    icon: 'ledger',
+    statLabel: '路线',
+    statValue: '永安镇魂'
+  },
+  barely_open: {
+    tag: '破局结局 · 游方',
+    client: '焚断旧账脱身 · 独行夜雾成游方匠',
+    icon: 'umbrella',
+    statLabel: '路线',
+    statValue: '焚铺游方'
+  },
+  debt_left: {
+    tag: '沉沦结局 · 易主',
+    client: '红灯转青 · 永安铺沦为鬼市据点',
+    icon: 'mirror',
+    statLabel: '路线',
+    statValue: '冥墟易主'
+  }
+};
 
 export function buildSettleShopMoves(state: GameState): ActionOption[] {
   const sysLv = computeSystemLevel(state);
   const isShortEnd = !state.endless && state.maxDay <= 5 && state.day >= state.maxDay;
   const isMaxLvEnd = !state.endless && sysLv.isMax && Boolean(state.finalAuditDone);
   if (isShortEnd || isMaxLvEnd) {
+    const eligible = isMaxLvEnd ? getEligibleEndings(state) : [];
+    const endingChoiceCards: ActionOption[] =
+      eligible.length >= 2
+        ? eligible.map((eid, idx) => {
+            const meta = ENDING_CHOICE_META[eid];
+            return {
+              id: `choose_ending_${eid}`,
+              title: ENDING_LABELS[eid],
+              detail: meta.client,
+              primary: idx === 0,
+              presentation: 'card',
+              card: {
+                kind: 'shop_chore',
+                tag: meta.tag,
+                client: meta.client,
+                icon: meta.icon,
+                stats: [
+                  { label: meta.statLabel, value: meta.statValue, tone: idx === 0 ? 'pts' : 'gain' },
+                  { label: '落印', value: '已达成', tone: 'pts' }
+                ],
+                statusStamp: idx === 0 ? '首推' : '可选'
+              },
+              run: () => {
+                triggerMaxLevelEnding(state, eid);
+              }
+            };
+          })
+        : [];
     return [
+      ...endingChoiceCards,
       {
         id: 'dawn',
         title: isMaxLvEnd ? '阿契满阶 · 启封终局' : '合账，盘点这场生死经营',
-        detail: isMaxLvEnd ? `已臻满级 Lv.${sysLv.level} 掌灯破界 · 查看最终结局` : '进入终局评级与系统清算',
-        primary: true,
+        detail: isMaxLvEnd
+          ? eligible.length >= 2
+            ? `默认落印「${ENDING_LABELS[eligible[0]]}」· 或左侧自选结局`
+            : `已臻满级 Lv.${sysLv.level} 掌灯破界 · 查看最终结局`
+          : '进入终局评级与系统清算',
+        primary: endingChoiceCards.length === 0,
         presentation: 'control',
         run: () => dawn(state)
       }
@@ -154,6 +237,39 @@ export function buildSettleShopMoves(state: GameState): ActionOption[] {
       })
     }
   ];
+
+  // 中后期现金出口：添置上等镇铺灯油（D6+ 开放）
+  if (state.day >= 6) {
+    moves.push({
+      id: 'settle_lamp_oil',
+      title: '添置上等镇铺灯油',
+      detail: '现金 −30 · 阴气 −2 · 功德 +10 · 镇民信任 +1',
+      presentation: 'card',
+      card: {
+        kind: 'shop_chore',
+        tag: '阳火长明',
+        client: '换新松烟灯油 · 以富余现金稳火积德',
+        icon: 'lantern',
+        stats: [
+          { label: '现金', value: '−30', tone: 'cost' },
+          { label: '功德', value: '+10', tone: 'pts' },
+          { label: '阴气', value: '−2', tone: 'gain' }
+        ],
+        statusStamp: stampFor('settle_lamp_oil')
+      },
+      reason: choreReason('settle_lamp_oil', state.m < 30 ? '现金不足' : ''),
+      run: chooseChore('settle_lamp_oil', () => {
+        state.m -= 30;
+        state.h = Math.max(0, state.h - 2);
+        state.pts += 10;
+        state.ty += 1;
+        note(
+          state,
+          '收尾换上上等松烟长明灯油，门楣双红灯与平安烛光色大盛（现金 −30 · 阴气 −2 · 功德 +10 · 信任 +1）。'
+        );
+      })
+    });
+  }
 
   // 雇佣 / 安抚伙计小栓（D2 起开放雇佣，避免 D1 认知过载）
   if (!state.helper.hired) {

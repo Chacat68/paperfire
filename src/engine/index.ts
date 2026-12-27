@@ -18,16 +18,19 @@ import type { GameState, StageView } from '../data/types';
 import { buildDayOrderMoves, buildStreetMoves } from './dayLoop';
 import {
   MAX_DIALOGUE_LINE_CHARS,
+  getDialogueAdvancePrompt,
   paginateDialogueBeats,
   splitDialogueLine,
   visibleDialogueLength
 } from './dialogue';
 import {
+  formatEndlessBlessingsSummary,
   formatEndlessEdictsSummary,
   getEndlessRankTitle,
-  getEndlessWave
+  getEndlessWave,
+  getWaveDayIndex
 } from './endless';
-import { evaluateEnding } from './meta';
+import { evaluateEnding, getEligibleEndings } from './meta';
 import {
   buildNightBoardMoves,
   enterEndlessMode,
@@ -40,7 +43,13 @@ import { OUTCOME_LABELS, hasSkill } from './state';
 import { computeSystemLevel, rollbackToLastDay } from './systemEngine';
 import { getWeatherEffect } from './weather';
 
-export { MAX_DIALOGUE_LINE_CHARS, paginateDialogueBeats, splitDialogueLine, visibleDialogueLength };
+export {
+  MAX_DIALOGUE_LINE_CHARS,
+  getDialogueAdvancePrompt,
+  paginateDialogueBeats,
+  splitDialogueLine,
+  visibleDialogueLength
+};
 
 export {
   createRun,
@@ -70,6 +79,7 @@ export {
   VIRAL_TOKEN_IDS,
   ENDING_LABELS,
   evaluateEnding,
+  getEligibleEndings,
   loadMetaArchive,
   saveMetaArchive,
   clearMetaArchive,
@@ -105,6 +115,7 @@ export {
   dawn,
   triggerMaxLevelEnding,
   enterEndlessMode,
+  chooseEndlessBlessing,
   retireEndlessRun,
   computeThreatBreakdown,
   computeInitialThreat,
@@ -132,18 +143,24 @@ export {
 export {
   ENDLESS_EDICTS,
   ENDLESS_EDICT_LIST,
+  ENDLESS_BLESSINGS,
+  ENDLESS_BLESSING_LIST,
   getEndlessWave,
   getWaveDayIndex,
   isEndlessPeakDay,
   isEndlessViralDay,
   rollEndlessEdicts,
   hasEndlessEdict,
+  hasEndlessBlessing,
+  rollEndlessBlessingChoices,
+  formatEndlessBlessingsSummary,
   getWardDollCost,
   computeEndlessWaveBonus,
   getEndlessDayMeta,
   formatEndlessEdictsSummary,
   getEndlessRankTitle,
-  type EndlessEdictDef
+  type EndlessEdictDef,
+  type EndlessBlessingDef
 } from './endless';
 export {
   resolveAqiPersonality,
@@ -251,14 +268,14 @@ export function getStageView(
     const isDrownedStudent = order.id === 'n_vir_drowned_student';
     const revealDrownedTruth = tabooVerified || state.steps.includes('vir_tactic') || tabooTriggered;
     const notice =
-      tabooVerified || order.id === 'n1_alley_sendoff' || tabooTriggered
+      tabooVerified || tabooTriggered
         ? `【已核实禁忌】${order.taboo}`
-        : '【禁忌未核实】请凭方才来客言行与《永安铁律》审慎择招（白昼问忌或破旧铜镜照影可显明忌讳并标记破忌险招）。';
+        : '禁忌未明 · 请自行斟酌择招。';
     return {
-      title: isDrownedStudent && !revealDrownedTruth ? '南旧桥夜雾 · 马与船之择' : order.siteTitle,
+      title: isDrownedStudent && !revealDrownedTruth ? '南旧桥夜雾 · 归乡纸器' : order.siteTitle,
       description:
         isDrownedStudent && !revealDrownedTruth
-          ? '女学生红着眼急求一匹高头白纸马冲过南旧桥，帆布鞋边却不断渗出冰冷河泥……顺其所求扎马，还是逆言改扎纸船？'
+          ? '女学生红着眼急求一匹高头白纸马冲过南旧桥，帆布鞋边却不断渗出冰冷河泥，湿漉漉的衣角滴落阵阵寒水。'
           : order.siteDesc,
       notice,
       steps:
@@ -290,26 +307,22 @@ export function getStageView(
 
       const scannedTrap = Boolean(state.scannedTrapDays?.includes(state.day));
       const echoSense = hasSkill(state, 'sight_echo');
-      const inspectFeedback = finished ? getNightInspectionFeedback(state, selectedNight) : null;
+      const inspectFeedback = getNightInspectionFeedback(state, selectedNight);
       const notice = inspectFeedback
         ? inspectFeedback
         : !finished
-          ? '夜客正在讲述来意与经过——请细听每一处细节，讲完后再决定接单还是拒接。'
-          : selectedNight.isTrap
-            ? scannedTrap
-              ? `【系统侦测警示】${selectedNight.trapClueHint ?? selectedNight.intelHintVerified}`
-              : echoSense
-                ? `【听声辨影 · 破绽预警】${selectedNight.trapClueHint ?? selectedNight.intelHintVerified}`
+          ? '夜客正在讲述来意。'
+          : selectedNight.isTrap && scannedTrap
+            ? `【系统侦测警示】${selectedNight.trapClueHint ?? selectedNight.intelHintVerified}`
+            : selectedNight.isTrap && echoSense
+              ? `【听声辨影 · 破绽预警】${selectedNight.trapClueHint ?? selectedNight.intelHintVerified}`
+              : promised
+                ? `日接夜交｜已收 ${state.deposit} 订金，结清可得尾款 ${selectedNight.pay - state.deposit}。`
                 : informed
-                  ? selectedNight.trapClueHint
-                  : '已听完对方全部说辞。细查话里的破绽与地点要求：接单照办，还是识破拒接？'
-            : promised
-              ? `日接夜交｜已收 ${state.deposit} 订金。在铺内满足借面诡客需求后结清尾款 ${selectedNight.pay - state.deposit}。`
-              : informed
-                ? selectedNight.intelHintVerified
-                : selectedNight.peak
-                  ? `【顶格高压 · 仅 ${selectedNight.turns} 回合】已听完来意，请决定是否开门履约。`
-                  : '已听完对方全部说辞。确认无诱杀破绽后再决定接单、拒接，或先听另一位来客。';
+                  ? '今夜已核忌 · 请自行决断接单、延办或拒接。'
+                  : selectedNight.peak
+                    ? `【高危 · ${selectedNight.turns} 回合】已听完来意，请自行决断。`
+                    : '已听完来意，请自行决断接单、延办或拒接。';
 
       const profile = getCharacterForNightOrder(selectedNight);
       const pendingNightRec = (state.pendingNightOrders ?? []).find((p) => p.orderId === selectedNight.id);
@@ -366,10 +379,10 @@ export function getStageView(
           ? '今夜 · 静夜清账'
           : '今夜 · 门外叩门来客';
     const boardNotice = isQuietEmpty
-      ? `${eventPrefix}今夜无新诡叩门，可直接落闩安稳歇夜。`
+      ? `${eventPrefix}今夜无新客叩门，可直接落闩歇夜。`
       : allHandled
         ? '今夜门外来客均已处置，点击右侧「落闩收摊」进入收尾结账。'
-        : `${eventPrefix}${informed ? mainOrder.intelHintVerified : '点卡听来意，可接单、记入跨夜待办或识破诱杀诡。'}`;
+        : `${eventPrefix}${informed ? `已核夜忌｜${mainOrder.taboo}` : '点卡听清门外来客的来意，再决定接单、延办或拒接。'}`;
     return {
       title: boardTitle,
       description: '',
@@ -385,19 +398,21 @@ export function getStageView(
     const isLast =
       !state.endless &&
       ((state.maxDay <= 5 && state.day >= state.maxDay) || isMaxLvEnd);
-    const summaryPrefix = state.lastSettleSummary ? `${state.lastSettleSummary} ` : '';
+    const eligibleCount = isMaxLvEnd ? getEligibleEndings(state).length : 0;
     const rationWarn =
       !isLast && state.ration <= 0
         ? '【口粮告急】现余 0 份！请先点左上角纸火契灵 (S) 换粮，铺务整理可自愿选择。'
         : !isLast
           ? sysLv.isMax && !state.finalAuditDone
-            ? `${summaryPrefix}【阿契已满阶】天亮后可从容补齐残页，今夜落锁即可开启「满阶终审 · 阴阳合账」！`
+            ? '【阿契已满阶】天亮后可从容补齐残页，今夜落锁即可开启「满阶终审 · 阴阳合账」！'
             : state.settleChoreDone
               ? `铺务整理已定，天亮将耗 1 份口粮（余 ${state.ration} 份）。点右侧迎接明日！`
-              : `${summaryPrefix}每日收尾：可自愿选 1 项铺务整理，也可直接点右侧「迎接明日天明」进入下一天。`
+              : `每日收尾：可自愿选 1 项铺务整理，或直接点右侧「迎接明日天明」（天亮耗 1 份口粮，余 ${state.ration} 份）。`
           : sysLv.isMax
-            ? `${summaryPrefix}纸火契灵已晋升满级 Lv.${sysLv.level}「掌灯破界」，合账启封你的专属结局！`
-            : `${summaryPrefix}纸火大账已至收束，合账查看终局评级。`;
+            ? eligibleCount >= 2
+              ? `【多重终局达成】本局同时满足 ${eligibleCount} 卷结局条件，请在左侧择一落印定局！`
+              : `纸火契灵已晋升满级 Lv.${sysLv.level}「掌灯破界」，合账启封你的专属结局！`
+            : '纸火大账已至收束，合账查看终局评级。';
     const settleReaction = state.settleReaction;
     const settleProfile = settleReaction ? CHARACTER_PROFILES[settleReaction.characterId] : undefined;
     return {
@@ -460,7 +475,7 @@ export function getStageView(
       }
       return {
         title: `【长夜永安 · 功成挂印】${rank}`,
-        description: `你在冥墟潮汐中安然守铺至第 ${state.day} 日（闯过 ${wave} 旬大煞），功成挂印体面合账。累计无尽功绩 ${score} 分 · 结余现金 ${state.m} · 功德 ${state.pts} · 信物 ${state.tokens.length} 件。`,
+        description: `你在冥墟潮汐中安然守铺至第 ${state.day} 日（闯过 ${wave} 旬大煞），功成挂印体面合账。累计无尽功绩 ${score} 分 · 结余现金 ${state.m} · 功德 ${state.pts} · 信物 ${state.tokens.length} 件 · 赐福 ${state.endlessBlessings?.length ?? 0} 项。`,
         notice: '无尽守铺荣誉纪录已记入纸火系统「信息收集」永久总卷！',
         moves: endMoves
       };
@@ -585,41 +600,6 @@ export function getStageView(
         finished: true,
         eerie: Boolean(reply.eerie)
       };
-    } else if (state.streetShopReply && STREET_SHOP_META[state.streetShopReply.shopId]) {
-      const reply = state.streetShopReply;
-      const meta = STREET_SHOP_META[reply.shopId];
-      const profile = CHARACTER_PROFILES[meta.characterId];
-      streetDialogue = {
-        speaker: meta.speaker,
-        roleTag: meta.roleTag,
-        identity: profile?.bubbleIdentity,
-        traits: profile?.bubbleTraits,
-        characterId: meta.characterId,
-        cue: reply.cue,
-        line: reply.line,
-        playerLine: reply.playerLine,
-        mood: reply.mood,
-        seq: reply.seq,
-        step: 1,
-        total: 1,
-        finished: true,
-        eerie: Boolean(reply.eerie)
-      };
-    } else if (!isBack && informedToday) {
-      streetDialogue = {
-        speaker: '柳裁缝',
-        roleTag: '柳记裁缝铺',
-        identity: CHARACTER_PROFILES.liu_tailor.bubbleIdentity,
-        traits: CHARACTER_PROFILES.liu_tailor.bubbleTraits,
-        characterId: 'liu_tailor',
-        cue: '她捏着一截朱砂红线凑到门檐下，朝你压低了嗓音。',
-        line: `「今夜那位来客最忌一件事：**${nightOrder.taboo}** ${nightOrder.intelHintVerified.replace(/^已核实｜/, '')}」`,
-        mood: 'wary',
-        step: 1,
-        total: 1,
-        finished: true,
-        eerie: false
-      };
     }
 
     const activeMeta = activeShop ? STREET_SHOP_META[activeShop] : null;
@@ -631,16 +611,14 @@ export function getStageView(
           : `老镇前街 · 骑楼市集 · 进货 ${state.streetSupplyUses}/2 · 打听 ${state.streetIntelUses}/2`,
       description: '',
       notice: activeMeta
-        ? `与${activeMeta.speaker}面对面交谈：可免费搭话打听风声，也可当面谈买卖办正事。`
+        ? `与${activeMeta.speaker}面对面交谈：左侧办理本店买卖/正事，右侧可免费搭话；点「走出${activeMeta.shopName}」返回街巷换店。`
         : isBack
-          ? '点店铺门面入店与老板交谈，或直接选下方卡办事（按 ← / A 折返前街）。'
+          ? '每处旧坊独立经营：点击店铺卡片或街边门面入店会客（按 ← / A 折返前街）。'
           : informedToday
-            ? backUnlocked
-              ? `柳裁缝已点破今夜禁忌｜${nightOrder.taboo}（点骑楼门面可入店与老板细谈）`
-              : `柳裁缝已点破今夜禁忌｜${nightOrder.taboo}`
+            ? `今夜禁忌已问清｜${nightOrder.taboo}（点击各家店铺独立入店办理买卖或搭话）`
             : backUnlocked
-              ? '点骑楼各店铺门面推门与老板交谈，或往右侧深街旧坊探索（支持 ←/→ 或 A/D 巡街）。'
-              : '点骑楼各店铺门面推门与老板交谈，也可直接点下方卡补货问忌。',
+              ? '每家商铺独立经营：点击下方店铺卡片或骑楼门面入店买卖/搭话（支持 ←/→ 或 A/D 巡街）。'
+              : '每家商铺独立经营：点击下方店铺卡片或骑楼门面推门入店，买卖与闲聊各自分开。',
       dialogue: streetDialogue,
       moves: buildStreetMoves(state)
     };
@@ -701,35 +679,45 @@ export function getStageView(
     };
   }
 
+  const pendingBlessingChoices = state.pendingEndlessBlessingChoices ?? [];
+  if (
+    state.endless &&
+    getWaveDayIndex(state.day) === 1 &&
+    pendingBlessingChoices.length > 0 &&
+    !state.selectedOrderId
+  ) {
+    const wave = state.endlessWave ?? getEndlessWave(state.day);
+    return {
+      title: `第 ${wave} 旬赐福 · 三选一`,
+      description: '',
+      notice: `【启旬择运】本旬律令：${formatEndlessEdictsSummary(state.endlessEdicts)}。请从下方三道纸火赐福中择一，永久护持本局无尽守铺！`,
+      moves: buildDayOrderMoves(state)
+    };
+  }
+
   const pendingDayCount = (state.activeDayOrders ?? []).length;
-  const pendingDayIds = new Set((state.activeDayOrders ?? []).map((p) => p.orderId));
-  const extraPendingCount = (state.activeDayOrders ?? []).filter(
-    (p) => !state.todayOrders.includes(p.orderId)
-  ).length;
-  const doneCount = state.completedOrders.length;
-  const totalCount = state.todayOrders.length + extraPendingCount;
   const urgentDayCount = (state.activeDayOrders ?? []).filter((p) => p.deadlineDay <= state.day).length;
+  const sysLvDay = computeSystemLevel(state);
+  const freePlayNeedsExp = !state.endless && state.maxDay > 5 && state.day >= 15 && !sysLvDay.isMax;
   const dayNotice =
     state.ration === 0
       ? '【生存警报】当前口粮为 0！请点左上角阿契 (S) 用功德换取口粮，避免明早断供！'
       : urgentDayCount > 0
         ? `【待办提醒】尚有 ${urgentDayCount} 笔跨日活人委托今日落锁到期，可按期交付或托人情宽限 1 日。`
-        : state.audit && state.day === 3
+        : freePlayNeedsExp
+          ? `【自由守铺】阿契当前 Lv.${sysLvDay.level}/12（距满阶差 ${Math.max(0, 1260 - sysLvDay.exp)} 历练），可继续接单或按 S 进「等阶凝火」冲阶启封终审！`
+          : state.audit && state.day === 3
           ? '余波｜镇里抽查生效中，普通白单回款减少。'
           : state.rumor && state.day === 4
             ? state.calmDone
               ? '已请阿杰在镇群圆场。今天少掉的那张单仍记在账上。'
-              : '余波｜镇群传闻导致今日少 1 张普通单，可推开老木门（或按 G）去街巷请阿杰圆场。'
+              : '余波｜镇群传闻导致今日少 1 张普通单。'
             : informedToday
-              ? nightOrder.intelHintVerified
-              : nightOrder.intelHintUnverified;
-  void pendingDayIds;
+              ? `今夜已核忌｜${nightOrder.taboo}`
+              : '';
 
   return {
-    title:
-      pendingDayCount > 0
-        ? `白天柜台 · 已办 ${doneCount}/${totalCount} · 待办 ${pendingDayCount}`
-        : `白天柜台 · 已办 ${doneCount}/${totalCount}`,
+    title: pendingDayCount > 0 ? `白天柜台 · 待办 ${pendingDayCount}` : '白天柜台',
     description: '',
     notice: dayNotice,
     moves: buildDayOrderMoves(state)
@@ -746,6 +734,9 @@ export function buildLedgerNotes(state: GameState): Array<[string, string]> {
       '无尽',
       `第 ${wave} 旬 · 功绩 ${state.endlessScore ?? 0} 分 · 律令：${formatEndlessEdictsSummary(state.endlessEdicts)}`
     ]);
+    if ((state.endlessBlessings?.length ?? 0) > 0) {
+      lines.push(['赐福', formatEndlessBlessingsSummary(state.endlessBlessings)]);
+    }
   }
   if (state.difficulty === 'strict') {
     lines.push(['模式', '加严守铺 · 倒计时缩短 20%、高危夜局面 +1、夜单功德赏金 +30%']);

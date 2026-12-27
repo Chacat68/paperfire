@@ -195,6 +195,13 @@
 .deck-controls:has(> :nth-child(3)) .ctrl-btn.main{
   height:41px;min-height:41px;padding:4px 9px 4px 11px;
 }
+.deck-controls:has(> :nth-child(4)){gap:4px}
+.deck-controls:has(> :nth-child(4)) .ctrl-btn,
+.deck-controls:has(> :nth-child(4)) .ctrl-btn.main{
+  height:32px;min-height:32px;padding:2px 8px 2px 10px;
+}
+.deck-controls:has(> :nth-child(4)) .ctrl-btn strong{font-size:.78rem}
+.deck-controls:has(> :nth-child(4)) .ctrl-btn small{display:none}
 .deck-controls:has(> :nth-child(3)) .ctrl-btn:has(kbd),
 .deck-controls:has(> :nth-child(3)) .ctrl-btn.main:has(kbd){padding-left:32px}
 .move.skill-move{

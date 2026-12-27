@@ -1,4 +1,5 @@
 import type { ActionOption, GameState } from '../data/types';
+import { hasEndlessBlessing } from './endless';
 import { getActiveNightOrder, settleNight } from './nightLoop';
 import { hasSkill, hasToken, note } from './state';
 
@@ -112,7 +113,7 @@ export function buildSiteMoves(state: GameState): ActionOption[] {
       siteAction(
         'place-horse',
         '把白纸马摆正向',
-        '局面 −1 · 不问姓氏',
+        '局面 −1',
         () => recordStep('place_horse', '你没多问，把白纸马朝巷口摆正了。', 1),
         has('place_horse') ? '纸马已摆正' : ''
       ),
@@ -179,7 +180,7 @@ export function buildSiteMoves(state: GameState): ActionOption[] {
           recordStep('seated', '窄纸带锁住了开关，红袍纸人也顺势坐稳回凳。', 2);
         },
         state.items.strip < 1
-          ? '白天找柳裁缝打听后可备窄纸带'
+          ? '未备窄纸带'
           : state.turns !== order.turns
             ? '须用于第一手'
             : ''
@@ -244,7 +245,7 @@ export function buildSiteMoves(state: GameState): ActionOption[] {
       siteAction(
         'escort',
         '背身把黑伞送出门槛',
-        '局面 −1 · 不回头',
+        '局面 −1',
         () => recordStep('escort', '你盯着门槛绝不回头，湿透的黑伞被轻轻接走了。', 1),
         has('escort') ? '已送出门' : !has('incense') ? '先点定神香' : ''
       ),
@@ -1188,20 +1189,25 @@ export function buildSiteMoves(state: GameState): ActionOption[] {
 
   // 双生提线木栓（提线木偶师信物）：每夜首次用净纸或喊小栓搭手额外压局 −1
   const puppetCrossReady = hasToken(state, 'puppet_cross') && !usedSkill('token_puppet_cross');
+  const hasIronNerve = hasEndlessBlessing(state, 'blessing_iron_nerve');
+  const hasWardCraft = hasEndlessBlessing(state, 'blessing_ward_craft');
+  const hasBloodPact = hasEndlessBlessing(state, 'blessing_blood_pact');
 
-  // P2 #11 伙计小栓夜班搭手（胆量 <= 2 拒夜班；习得「纸火护心」每夜首次不掉胆量）
+  // P2 #11 伙计小栓夜班搭手（胆量 <= 2 拒夜班；习得「纸火护心」每夜首次不掉胆量；无尽赐福「镇魂胆气」全程免掉胆量且压局 +1）
   if (state.helper.hired) {
-    const freeNerve = hasWardHeart && !usedSkill('helper_free_assist');
-    const assistPower = puppetCrossReady ? 2 : 1;
+    const freeNerve = hasIronNerve || (hasWardHeart && !usedSkill('helper_free_assist'));
+    const assistPower = 1 + (puppetCrossReady ? 1 : 0) + (hasIronNerve ? 1 : 0);
     moves.push(
       siteAction(
         'helper-assist',
-        `喊伙计小栓搭把手（胆量 ${state.helper.nerve}${puppetCrossReady ? ' · 木栓镇压' : ''}）`,
+        `喊伙计小栓搭把手（胆量 ${state.helper.nerve}${hasIronNerve ? ' · 镇魂胆气' : puppetCrossReady ? ' · 木栓镇压' : ''}）`,
         freeNerve
-          ? `不耗纸料 · 局面 −${assistPower} · 纸火护心免掉胆量`
+          ? `不耗纸料 · 局面 −${assistPower} · ${hasIronNerve ? '镇魂胆气免掉胆量' : '纸火护心免掉胆量'}`
           : `不耗纸料 · 局面 −${assistPower} · 伙计胆量 −1`,
         () => {
-          if (freeNerve) {
+          if (hasIronNerve) {
+            // 镇魂胆气全程免掉胆量
+          } else if (freeNerve) {
             markSkillUsed('helper_free_assist');
           } else {
             state.helper.nerve = Math.max(0, state.helper.nerve - 1);
@@ -1211,11 +1217,11 @@ export function buildSiteMoves(state: GameState): ActionOption[] {
           note(
             state,
             freeNerve
-              ? `小栓借你护心火势${puppetCrossReady ? '与双生提线木栓' : ''}稳住门框与香火（局面 −${assistPower}，纸火护心未损胆量）。`
+              ? `小栓借${hasIronNerve ? '镇魂胆气' : '护心火势'}${puppetCrossReady ? '与双生提线木栓' : ''}稳住门框与香火（局面 −${assistPower}，未损胆量）。`
               : `小栓咬牙${puppetCrossReady ? '借双生提线木栓' : ''}替你稳住门框与香火（局面 −${assistPower}，胆量降至 ${state.helper.nerve}）。`
           );
         },
-        state.helper.nerve <= 2
+        !hasIronNerve && state.helper.nerve <= 2
           ? '小栓吓得发抖，拒上夜班（每晚收尾铺务须热汤安抚，或用醒神清心丸压惊）'
           : state.threat <= 0
             ? '局面已稳'
@@ -1224,20 +1230,24 @@ export function buildSiteMoves(state: GameState): ActionOption[] {
     );
   }
 
-  const paperPower = puppetCrossReady ? 2 : 1;
+  const paperPower = 1 + (puppetCrossReady ? 1 : 0) + (hasWardCraft ? 1 : 0);
   moves.push(
     siteAction(
       'use-paper',
-      puppetCrossReady ? '用净纸稳住局面 · 木栓镇压' : '用净纸稳住局面',
-      `纸料 −1 · 局面 −${paperPower}${puppetCrossReady ? '（双生木栓每夜首击 +1）' : ''}`,
+      hasWardCraft
+        ? '用净纸稳住局面 · 替身纸工'
+        : puppetCrossReady
+          ? '用净纸稳住局面 · 木栓镇压'
+          : '用净纸稳住局面',
+      `纸料 −1 · 局面 −${paperPower}${hasWardCraft ? '（替身纸工 +1）' : ''}${puppetCrossReady ? '（双生木栓首击 +1）' : ''}`,
       () => {
         state.s -= 1;
         if (puppetCrossReady) markSkillUsed('token_puppet_cross');
         lowerThreat(paperPower);
         note(
           state,
-          puppetCrossReady
-            ? '净纸配双生提线木栓齐压动静，煞气立退两分（局面 −2）。'
+          paperPower >= 2
+            ? `净纸配${hasWardCraft ? '替身纸工手法' : '双生提线木栓'}齐压动静，煞气立退（局面 −${paperPower}）。`
             : '净纸压住了动静。'
         );
       },
@@ -1246,9 +1256,11 @@ export function buildSiteMoves(state: GameState): ActionOption[] {
     {
       id: 'press',
       title: '托人压下',
-      detail: '人情 −2 · 半报酬 · 留把柄',
+      detail: hasBloodPact ? '人情 −2 · 半报酬 · 借更延寿免把柄' : '人情 −2 · 半报酬 · 留把柄',
       reason: state.f < 2 ? '人情不足' : '',
-      danger: '这笔单拿一半报酬，消耗 2 人情并在账上留下一笔把柄。',
+      danger: hasBloodPact
+        ? '这笔单拿一半报酬，消耗 2 人情（借更延寿赐福生效：本次不留把柄）。'
+        : '这笔单拿一半报酬，消耗 2 人情并在账上留下一笔把柄。',
       run: () => settleNight(state, 'pressed')
     },
     {

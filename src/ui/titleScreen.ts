@@ -45,11 +45,18 @@ export function createTitleScreenController(
 
   function syncDiffLabel() {
     if (!diffToggleBtn) return;
-    diffToggleBtn.textContent =
-      selectedDiff === 'strict'
-        ? '难度：加严守铺（时辰 −20% · 高危 +1 · 功德 +30%）'
-        : '难度：常规守铺（点击切换加严）';
-    diffToggleBtn.classList.toggle('strict', selectedDiff === 'strict');
+    const isStrict = selectedDiff === 'strict';
+    diffToggleBtn.innerHTML = isStrict
+      ? '<span class="ts-diff-k">难度</span><strong class="ts-diff-v">加严</strong>'
+      : '<span class="ts-diff-k">难度</span><strong class="ts-diff-v">常规</strong>';
+    diffToggleBtn.classList.toggle('strict', isStrict);
+    diffToggleBtn.setAttribute('aria-pressed', String(isStrict));
+    const newGameSub = newGameBtn?.querySelector('small');
+    if (newGameSub) {
+      newGameSub.textContent = isStrict
+        ? '加严守铺 · 时辰更紧 · 危局+1 · 功德+30%'
+        : '推门入铺 · 自首日清晨开张';
+    }
   }
 
   function refresh(state: GameState) {

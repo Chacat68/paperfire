@@ -1,4 +1,4 @@
-import type { EndlessEdictId, GameState } from './types';
+import type { CardIconKind, EndlessBlessingId, EndlessEdictId, GameState } from './types';
 
 export interface EndlessEdictDef {
   id: EndlessEdictId;
@@ -242,4 +242,158 @@ export function getEndlessRankTitle(day: number, score: number): string {
   if (day >= 25 || score >= 1000) return '长夜定鼎掌柜';
   if (day >= 20 || score >= 500) return '永安守旬名匠';
   return '无尽守灯新人';
+}
+
+export interface EndlessBlessingDef {
+  id: EndlessBlessingId;
+  name: string;
+  tag: string;
+  icon: CardIconKind;
+  shortEffect: string;
+  detail: string;
+  stats: Array<{ label: string; value: string; tone: 'gain' | 'pts' }>;
+}
+
+export const ENDLESS_BLESSINGS: Record<EndlessBlessingId, EndlessBlessingDef> = {
+  blessing_ember_lantern: {
+    id: 'blessing_ember_lantern',
+    name: '长明灯芯',
+    tag: '镇煞赐福',
+    icon: 'lantern',
+    shortEffect: '夜初局面 −1 · 晨阴 −1',
+    detail: '每夜进场初始局面额外 −1（不占被动上限），每日天明额外清阴 −1，立清阴气 −1。',
+    stats: [
+      { label: '夜初局', value: '−1', tone: 'pts' },
+      { label: '每日阴', value: '−1', tone: 'gain' }
+    ]
+  },
+  blessing_cinnabar_hand: {
+    id: 'blessing_cinnabar_hand',
+    name: '朱砂快手',
+    tag: '经营赐福',
+    icon: 'scissors',
+    shortEffect: '白单现+8 · 功德+3',
+    detail: '白昼每完成 1 笔活人委托额外获现金 +8、功德 +3，立赠上等纸料 +2。',
+    stats: [
+      { label: '白单现', value: '+8', tone: 'gain' },
+      { label: '白单德', value: '+3', tone: 'pts' }
+    ]
+  },
+  blessing_ward_craft: {
+    id: 'blessing_ward_craft',
+    name: '替身纸工',
+    tag: '仪轨赐福',
+    icon: 'charm',
+    shortEffect: '净纸压局+1 · 每旬赠符',
+    detail: '夜战「用净纸稳住局面」压局效果额外 +1；立赠且此后每旬初另赠朱砂安神符 ×1。',
+    stats: [
+      { label: '净纸压局', value: '+1', tone: 'pts' },
+      { label: '每旬符', value: '+1', tone: 'gain' }
+    ]
+  },
+  blessing_iron_nerve: {
+    id: 'blessing_iron_nerve',
+    name: '镇魂胆气',
+    tag: '帮手赐福',
+    icon: 'helper',
+    shortEffect: '小栓免怯 · 搭手压局+1',
+    detail: '伙计小栓夜班搭手免掉胆量且压局额外 +1（立回满胆量；未雇小栓则立赠 35 现金）。',
+    stats: [
+      { label: '小栓压局', value: '+1', tone: 'pts' },
+      { label: '夜班胆量', value: '免损', tone: 'gain' }
+    ]
+  },
+  blessing_spirit_well: {
+    id: 'blessing_spirit_well',
+    name: '灵泉供米',
+    tag: '资粮赐福',
+    icon: 'supply',
+    shortEffect: '每旬赠粮+2 · 纸料+4',
+    detail: '立赠且此后每旬初补给生存口粮 +2、纸料 +4，从容化解「贪阴噬粮」与「纸贵潮湿」。',
+    stats: [
+      { label: '每旬口粮', value: '+2', tone: 'pts' },
+      { label: '每旬纸料', value: '+4', tone: 'gain' }
+    ]
+  },
+  blessing_eye_of_yin: {
+    id: 'blessing_eye_of_yin',
+    name: '照煞阴眼',
+    tag: '观煞赐福',
+    icon: 'mirror',
+    shortEffect: '每日知忌 · 破诡+6德',
+    detail: '每日天明自动洞察今夜正规禁忌；识破门外诱杀诡额外奖功德 +6、无尽功绩 +60。',
+    stats: [
+      { label: '自动知忌', value: '常驻', tone: 'gain' },
+      { label: '破诡加赏', value: '+6德', tone: 'pts' }
+    ]
+  },
+  blessing_merit_bell: {
+    id: 'blessing_merit_bell',
+    name: '功德金铃',
+    tag: '厚赏赐福',
+    icon: 'deity',
+    shortEffect: '夜单成功 +8德/+80分',
+    detail: '每场诡异夜单履约成功额外赏赐功德 +8、无尽功绩 +80，立赠功德 +8。',
+    stats: [
+      { label: '夜单功德', value: '+8', tone: 'pts' },
+      { label: '无尽功绩', value: '+80', tone: 'gain' }
+    ]
+  },
+  blessing_blood_pact: {
+    id: 'blessing_blood_pact',
+    name: '借更延寿',
+    tag: '底牌赐福',
+    icon: 'ledger',
+    shortEffect: '每旬延更符 · 压下免把柄',
+    detail: '立赠且此后每旬初赠镇煞延更符 ×1（上限升至 3 张）；夜战「托人压下」不再留把柄。',
+    stats: [
+      { label: '每旬延更', value: '+1', tone: 'pts' },
+      { label: '托人压下', value: '免把柄', tone: 'gain' }
+    ]
+  }
+};
+
+export const ENDLESS_BLESSING_LIST: EndlessBlessingDef[] = Object.values(ENDLESS_BLESSINGS);
+
+const BLESSING_ORDER: EndlessBlessingId[] = [
+  'blessing_ember_lantern',
+  'blessing_cinnabar_hand',
+  'blessing_ward_craft',
+  'blessing_spirit_well',
+  'blessing_eye_of_yin',
+  'blessing_merit_bell',
+  'blessing_iron_nerve',
+  'blessing_blood_pact'
+];
+
+export function hasEndlessBlessing(
+  state: Pick<GameState, 'endless' | 'endlessBlessings'>,
+  id: EndlessBlessingId
+): boolean {
+  return Boolean(state.endless && state.endlessBlessings?.includes(id));
+}
+
+export function rollEndlessBlessingChoices(
+  wave: number,
+  owned: EndlessBlessingId[] = []
+): EndlessBlessingId[] {
+  const pool = BLESSING_ORDER.filter((id) => !owned.includes(id));
+  if (pool.length <= 3) return [...pool];
+  const start = (Math.max(1, wave) * 3 - 2) % pool.length;
+  const picked: EndlessBlessingId[] = [];
+  const step = pool.length >= 6 ? 2 : 1;
+  let idx = start;
+  while (picked.length < 3) {
+    const candidate = pool[idx % pool.length];
+    if (!picked.includes(candidate)) {
+      picked.push(candidate);
+    }
+    idx += step;
+  }
+  return picked;
+}
+
+export function formatEndlessBlessingsSummary(blessings: EndlessBlessingId[] | undefined): string {
+  if (!blessings || blessings.length === 0) return '尚未择取赐福';
+  return blessings.map((id) => ENDLESS_BLESSINGS[id]?.name ?? id).join(' · ');
 }

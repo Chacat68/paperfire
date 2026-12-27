@@ -1,4 +1,5 @@
 import { CHARACTER_LIST, CHARACTER_PROFILES } from '../data/characters';
+import { BODY_ANOMALY_BEATS } from '../data/immersion';
 import {
   DIARY_REDACTIONS,
   FULL_DIARY_PAGES as DIARY_PAGES,
@@ -405,17 +406,19 @@ export function createSystemPanelController(
       const threatPills = diag.threatFormulaParts
         .map((part) => `<span class="intel-chip">${escapeHtml(part)}</span>`)
         .join('');
-      const threatLevel = Math.max(1, Math.min(5, Math.round(diag.estimatedThreat0)));
+      const threatMax = Math.max(5, diag.tonightPeak || state.endless ? 6 : 5, diag.estimatedThreat0);
+      const threatLevel = Math.max(1, Math.min(threatMax, Math.round(diag.estimatedThreat0)));
       const threatTone = threatLevel >= 4 ? 'danger' : threatLevel === 3 ? 'warn' : 'calm';
       const hexagramTable: Record<number, { gua: string; verdict: string; symbol: string }> = {
         1: { gua: '坤安卦', verdict: '初吉', symbol: '☷' },
         2: { gua: '离明卦', verdict: '平卦', symbol: '☲' },
         3: { gua: '坎险卦', verdict: '中厄', symbol: '☵' },
         4: { gua: '艮止卦', verdict: '重煞', symbol: '☶' },
-        5: { gua: '剥凶卦', verdict: '绝煞', symbol: '☶' }
+        5: { gua: '剥凶卦', verdict: '绝煞', symbol: '☶' },
+        6: { gua: '剥极卦', verdict: '极煞', symbol: '☶' }
       };
       const hexMeta = hexagramTable[threatLevel] ?? hexagramTable[2];
-      const yaoBarsHtml = Array.from({ length: 5 }, (_, idx) => {
+      const yaoBarsHtml = Array.from({ length: threatMax }, (_, idx) => {
         const filled = idx < threatLevel;
         const isBroken = idx % 2 === 1;
         return `<span class="bagua-yao${filled ? ` on ${threatTone}` : ''}${isBroken ? ' yin' : ' yang'}" aria-hidden="true"><i></i>${isBroken ? '<i></i>' : ''}</span>`;
@@ -561,7 +564,7 @@ export function createSystemPanelController(
               <div class="bagua-verdict-pill tone-${threatTone}">
                 <span class="bvp-gua">${hexMeta.symbol} ${hexMeta.gua}</span>
                 <b>${hexMeta.verdict}</b>
-                <em>煞 ${diag.estimatedThreat0}/5</em>
+                <em>煞 ${diag.estimatedThreat0}/${threatMax}</em>
               </div>
             </div>
 
@@ -578,7 +581,7 @@ export function createSystemPanelController(
                   ${state.informedDays.includes(state.day) ? '<span class="intel-tag ok">禁忌已核</span>' : '<span class="intel-tag muted">禁忌未核</span>'}
                 </div>
               </div>
-              <div class="bagua-yao-row" aria-label="预估初始煞气 ${diag.estimatedThreat0} / 5">${yaoBarsHtml}</div>
+              <div class="bagua-yao-row" aria-label="预估初始煞气 ${diag.estimatedThreat0} / ${threatMax}">${yaoBarsHtml}</div>
               <div class="intel-chips">${threatPills}</div>
             </div>
           </section>
@@ -675,6 +678,35 @@ export function createSystemPanelController(
             </section>`
           : '';
 
+      // 1.5) 本章纸身异感录（持久化可回看，避免顶部浮层 9 秒错过）
+      const seenAnomalySet = new Set(state.seenAnomalyDays ?? []);
+      const chAnomalies = BODY_ANOMALY_BEATS.filter(
+        (b) => b.day >= curCh.dayStart && b.day <= curCh.dayEnd && seenAnomalySet.has(b.day)
+      );
+      const anomalySectionHtml =
+        chAnomalies.length > 0
+          ? `<section class="ch-section">
+              <div class="ch-sec-head">
+                <h4>纸身异感录</h4>
+                <span>${chAnomalies.length} 段</span>
+              </div>
+              <div class="ch-day-list">
+                ${chAnomalies
+                  .map(
+                    (b) => `<article class="ch-day-card">
+                      <div class="ch-day-head">
+                        <span class="ch-day-pill">D${b.day}</span>
+                        <strong>${escapeHtml(b.title)}</strong>
+                        <span class="intel-tag red">纸身异感</span>
+                      </div>
+                      <p class="ch-day-line">${escapeHtml(b.whisper)}</p>
+                    </article>`
+                  )
+                  .join('')}
+              </div>
+            </section>`
+          : '';
+
       // 2) 本章前任日记残页
       const chDiaries = DIARY_PAGES.filter((p) => curCh.diaryIds.includes(p.id) && revealedDiarySet.has(p.id));
       const diarySectionHtml =
@@ -701,7 +733,7 @@ export function createSystemPanelController(
                           <p>${escapeHtml(page.body)}</p>
                           ${
                             redactMeta
-                              ? `<div class="pd-redacted-box${isRedactionRevealed ? ' revealed' : ''}" data-redact-id="${escapeHtml(page.id)}" role="button" tabindex="0" title="点击摩挲墨迹显现被阿契涂黑的原句">
+                              ? `<div class="pd-redacted-box${isRedactionRevealed ? ' revealed' : ''}" data-redact-id="${escapeHtml(page.id)}" role="button" tabindex="0">
                                   <div class="pd-redacted-head">
                                     <span>被阿契墨迹涂黑的删节句</span>
                                     <span>${isRedactionRevealed ? '已显字' : '点此摩挲显字 ›'}</span>
@@ -819,7 +851,7 @@ export function createSystemPanelController(
 
       const isCurCh = state.day >= curCh.dayStart && state.day <= curCh.dayEnd;
       const hasAnyChapterContent = Boolean(
-        nightsSectionHtml || diarySectionHtml || docsSectionHtml || auditSectionHtml
+        nightsSectionHtml || anomalySectionHtml || diarySectionHtml || docsSectionHtml || auditSectionHtml
       );
       stageHtml = `
         <div class="intel-layout-split">
@@ -833,7 +865,7 @@ export function createSystemPanelController(
             </header>
             ${
               hasAnyChapterContent
-                ? `${nightsSectionHtml}${diarySectionHtml}${docsSectionHtml}${auditSectionHtml}`
+                ? `${nightsSectionHtml}${anomalySectionHtml}${diarySectionHtml}${docsSectionHtml}${auditSectionHtml}`
                 : `<div class="intel-empty-state"><span class="intel-seal muted">空</span><p>本章尚无归档</p></div>`
             }
           </section>

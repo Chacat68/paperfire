@@ -365,16 +365,18 @@ function isReadingDialogue(): boolean {
 }
 
 function isClockPaused(): boolean {
-  return isModalPaused() || isReadingDialogue();
+  return isModalPaused() || isReadingDialogue() || state.phase === 'site';
 }
 
 function syncClockHud() {
   const modalPaused = isModalPaused();
-  const reading = !modalPaused && isReadingDialogue();
+  const inSite = !modalPaused && state.phase === 'site';
+  const reading = !modalPaused && !inSite && isReadingDialogue();
   sceneCtrl?.setPaused(modalPaused || endingScreen.isActive());
   systemMascot.setPaused(modalPaused || endingScreen.isActive());
   endingScreen.setFxPaused(modalPaused);
-  hud.renderClock(buildClockView(state, modalPaused || reading, reading ? '听客暂停' : '暂停'));
+  const pauseTag = inSite ? '履约暂停' : reading ? '听客暂停' : '暂停';
+  hud.renderClock(buildClockView(state, modalPaused || inSite || reading, pauseTag));
 }
 
 function startFreshRun(options: CreateRunOptions = {}, playPrologue = true) {
@@ -655,6 +657,10 @@ const dialogs = createDialogsController(
     const beat = getBodyAnomalyForDay(state.day);
     if (!beat) return;
     state.seenAnomalyDays.push(state.day);
+    const logLine = `D${state.day} · 【纸身异感 · ${beat.title}】${beat.whisper}`;
+    if (!state.log.includes(logLine)) {
+      state.log.push(logLine);
+    }
     anomalyTagEl.textContent = `纸身异感 · ${beat.title}`;
     anomalyTextEl.textContent = beat.whisper;
     anomalyBannerEl.hidden = false;
@@ -907,6 +913,10 @@ function runMove(move: ActionOption) {
     triggerStageFx('omen', '忌');
     sceneCtrl?.triggerShopActionFx('omen_chill');
     sceneCtrl?.triggerScreenShake('heavy');
+  } else if (move.id.startsWith('choose_blessing_')) {
+    sfx.reward();
+    sfx.stamp();
+    triggerStageFx('banish', '福');
   } else if (move.id.startsWith('inspect_red_thread_')) {
     sfx.redThreadSnap();
     const targetOrderId = move.id.slice('inspect_red_thread_'.length);
@@ -920,7 +930,10 @@ function runMove(move: ActionOption) {
   } else if (move.id.startsWith('pick_night_')) {
     const targetOrderId = move.id.slice('pick_night_'.length);
     const pickedOrder = getNightOrderById(targetOrderId);
-    const mainOrder = getScheduledNightOrder(state.day, state.h);
+    const mainOrder = getScheduledNightOrder(state.day, state.h, {
+      endless: Boolean(state.endless),
+      isMaxLevel: computeSystemLevel(state).isMax
+    });
     const canSenseTrapSound = hasSkill(state, 'sight_echo') || (state.scannedTrapDays ?? []).includes(state.day);
     if (viralAudio) sfx.viralCue(viralAudio);
     else if (pickedOrder?.isTrap && canSenseTrapSound) {
@@ -990,7 +1003,7 @@ function runMove(move: ActionOption) {
   } else if (move.id === 'settle_use_card_chen') {
     sfx.reward();
     sceneCtrl?.triggerShopActionFx('upgrade');
-  } else if (move.id === 'return_to_shop') {
+  } else if (move.id === 'return_to_shop' || move.id === 'open_street') {
     sfx.creak();
     sfx.paper();
   } else if (state.pts > prevPts) {
@@ -1129,6 +1142,17 @@ byId('open-ledger').addEventListener('click', () => {
   sfx.paper();
   hud.renderLedgerResources(state);
   dialogs.openLedger(state);
+  syncClockHud();
+});
+
+document.getElementById('hud-status-flags')?.addEventListener('click', (event) => {
+  if (!(event.target as HTMLElement).closest('.hud-flag')) return;
+  byId('open-ledger').click();
+});
+
+document.getElementById('almanac-day-progress')?.addEventListener('click', () => {
+  sfx.paper();
+  dialogs.openSystemShop(state, 'level');
   syncClockHud();
 });
 

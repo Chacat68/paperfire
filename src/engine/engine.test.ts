@@ -19,6 +19,7 @@ import {
   getCharacterUnlockLevel,
   isCharacterLevelUnlocked
 } from '../data/systemShop';
+import { buildClockView } from '../ui/clock';
 import { escapeHtml } from '../ui/html';
 import {
   computeGuestEntrancePose,
@@ -30,6 +31,7 @@ import {
   DAY_DURATION_SEC,
   MAX_DIALOGUE_LINE_CHARS,
   NIGHT_DURATION_SEC,
+  getDialogueAdvancePrompt,
   paginateDialogueBeats,
   visibleDialogueLength,
   STRICT_DAY_DURATION_SEC,
@@ -40,6 +42,7 @@ import {
   buyInspectionTool,
   buyShopUpgrade,
   canContinueSecondNightOrder,
+  chooseEndlessBlessing,
   clearMetaArchive,
   clearSavedRun,
   computeInitialThreat,
@@ -57,6 +60,7 @@ import {
   dismissTutorial,
   enterEndlessMode,
   evaluateEnding,
+  getEligibleEndings,
   exportBackupCode,
   exposeNightTrap,
   extendDayOrderDeadline,
@@ -81,13 +85,17 @@ import {
   getTokenCatalog,
   getWardDollCost,
   getWeatherEffect,
+  hasEndlessBlessing,
   importBackupCode,
   infuseSystemExp,
   inspectNightGuest,
+  isSkillLevelUnlocked,
   learnSystemSkill,
+  leaveStreetShop,
   listSaveSlots,
   loadMetaArchive,
   loadRun,
+  openStreetShop,
   redeemSystemSupply,
   retireEndlessRun,
   rollbackToLastDay,
@@ -248,6 +256,7 @@ describe('Paperfire D1–D15 Engine (P0/P1/P2 Full Suite)', () => {
   it('completes D3 third lamp via prepared narrow strip route', () => {
     const state = createRun('d3_compare');
     state.dayTab = 'street';
+    openStreetShop(state, 'tailor');
     const streetMoves = getStageView(state, () => {}).moves;
     streetMoves.find((m) => m.id === 'inquire_liu')!.run();
     expect(state.informedDays).toContain(3);
@@ -875,8 +884,9 @@ describe('Paperfire D1–D15 Engine (P0/P1/P2 Full Suite)', () => {
     fulfillDayOrder(st, order2, 'standard');
     expect(st.s).toBe(sBefore2 - order2.needS + 1);
 
-    // Street craft_talisman costs 0 paper with craft_trim
+    // Street craft_talisman costs 0 paper with craft_trim (inside Tailor Shop)
     st.dayTab = 'street';
+    openStreetShop(st, 'tailor');
     const sBeforeTalisman = st.s;
     getStageView(st, () => {}).moves.find((m) => m.id === 'craft_talisman')!.run();
     expect(st.s).toBe(sBeforeTalisman);
@@ -988,6 +998,7 @@ describe('Paperfire D1–D15 Engine (P0/P1/P2 Full Suite)', () => {
     const f0 = st.f;
     const ty0 = st.ty;
     const h0 = st.h;
+    openStreetShop(st, 'teahouse');
     getStageView(st, () => {}).moves.find((m) => m.id === 'explore_teahouse')!.run();
     expect(st.f).toBe(f0 + 1);
     expect(st.ty).toBe(ty0 + 1);
@@ -996,6 +1007,7 @@ describe('Paperfire D1–D15 Engine (P0/P1/P2 Full Suite)', () => {
 
     // 2. Ink Bookshop: +10 pts, +1 C, meets old_scholar (valid profile ID); 2nd cumulative visit auto-decrypts a free town intel doc!
     const pts0 = st.pts;
+    openStreetShop(st, 'bookstore');
     getStageView(st, () => {}).moves.find((m) => m.id === 'explore_bookstore')!.run();
     expect(st.pts).toBe(pts0 + 10);
     expect(st.metCharacterIds).toContain('old_scholar');
@@ -1005,12 +1017,14 @@ describe('Paperfire D1–D15 Engine (P0/P1/P2 Full Suite)', () => {
     // 3. City God Shrine: -3 yin, +1 C, helper nerve +2
     const hBeforeShrine = st.h;
     const nerveBeforeShrine = st.helper.nerve;
+    openStreetShop(st, 'shrine');
     getStageView(st, () => {}).moves.find((m) => m.id === 'explore_shrine')!.run();
     expect(st.h).toBe(Math.max(0, hBeforeShrine - 3));
     expect(st.helper.nerve).toBe(nerveBeforeShrine + 2);
 
     // 4. Old Locust Alley daily discovery (Day 3 -> talisman +1)
     const talismanBeforeAlley = st.items.talisman;
+    openStreetShop(st, 'alley');
     getStageView(st, () => {}).moves.find((m) => m.id === 'explore_alley')!.run();
     expect(st.items.talisman).toBe(talismanBeforeAlley + 1);
 
@@ -1022,7 +1036,7 @@ describe('Paperfire D1–D15 Engine (P0/P1/P2 Full Suite)', () => {
     expect(st.streetVisitedToday).toHaveLength(0);
 
     st.dayTab = 'street';
-    st.streetZone = 'back';
+    openStreetShop(st, 'bookstore');
     getStageView(st, () => {}).moves.find((m) => m.id === 'explore_bookstore')!.run();
     expect(st.bookstoreVisitsTotal).toBe(2);
     expect(st.unlockedIntelIds?.length).toBe(1);
@@ -1136,9 +1150,10 @@ describe('Paperfire D1–D15 Engine (P0/P1/P2 Full Suite)', () => {
     st.day = 4;
     st.rumor = true;
     st.dayTab = 'street';
+    openStreetShop(st, 'clinic');
     getStageView(st, () => {}).moves.find((m) => m.id === 'supply_lin_clean')!.run();
     expect(st.metCharacterIds).toContain('doctor_lin');
-    st.streetZone = 'back';
+    openStreetShop(st, 'alley');
     getStageView(st, () => {}).moves.find((m) => m.id === 'calm_rumor')!.run();
     expect(st.metCharacterIds).toContain('ajie_day');
     for (const cid of st.metCharacterIds ?? []) {
@@ -1179,16 +1194,18 @@ describe('Paperfire D1–D15 Engine (P0/P1/P2 Full Suite)', () => {
 
     // 1. courier_receipt reduces front-street supply cost by 3 cash (10 -> 7)
     st.dayTab = 'street';
+    openStreetShop(st, 'grocery');
     const mBeforeSupply = st.m;
     getStageView(st, () => {}).moves.find((m) => m.id === 'supply_small')!.run();
     expect(st.m).toBe(mBeforeSupply - 7);
 
     // 2. ward_badge gives extra -1 yin (total -4 on fog day 3) at City God Shrine (back street opens on Day 3)
     st.day = 3;
-    st.streetZone = 'back';
+    openStreetShop(st, 'shrine');
     const hBeforeShrine = st.h;
     getStageView(st, () => {}).moves.find((m) => m.id === 'explore_shrine')!.run();
     expect(st.h).toBe(hBeforeShrine - 4);
+    leaveStreetShop(st);
     st.day = 1;
 
     // 3. red_zhong_die adds +4 cash to daytime standard/fine fulfillment + auto-claims ms_viral_3 milestone (+22 pts)
@@ -1466,15 +1483,23 @@ describe('Paperfire D1–D15 Engine (P0/P1/P2 Full Suite)', () => {
     const st = createRun('d1_full');
     expect(getDayOneGuideTip(st)?.step).toBe(1);
 
-    // Complete first daytime order -> advances to step 2 (street intel)
+    // Complete first daytime order -> advances to step 2 (system tour: street & night transition, no puzzle spoilers)
     fulfillDayOrder(st, ORDER_BY_ID.d1_chen_white, 'standard');
     expect(getDayOneGuideTip(st)?.step).toBe(2);
     expect(getDayOneGuideTip(st)?.highlightSelector).toContain('open_street');
 
-    // Switch to street -> highlights Liu Tailor
+    // Switch to street -> teaches street system & returning to shop without prescribing puzzle answers
     st.dayTab = 'street';
-    expect(getDayOneGuideTip(st)?.highlightSelector).toContain('inquire_liu');
-    expect(getDayOneGuideTip(st)?.highlightSelector).toContain('open_street_shop:tailor');
+    expect(getDayOneGuideTip(st)?.highlightSelector).toContain('return_to_shop');
+    openStreetShop(st, 'tailor');
+    expect(getDayOneGuideTip(st)?.highlightSelector).toContain('leave_street_shop');
+    leaveStreetShop(st);
+
+    // Unverified daytime counter never shows unsolicited night forecasts
+    st.dayTab = 'orders';
+    const dayViewNoForecast = getStageView(st, () => {});
+    expect(dayViewNoForecast.notice ?? '').not.toContain('系统预报');
+    expect(dayViewNoForecast.notice ?? '').not.toContain('只需在铺内');
 
     // Flip to night board -> step 3
     st.dayTab = 'orders';
@@ -1566,7 +1591,7 @@ describe('Paperfire D1–D15 Engine (P0/P1/P2 Full Suite)', () => {
     d6.h = 6;
     d6.triggeredEchoIds = ['echo_d2_wu']; // isolate weather effect from D2 causal echo
     d6.dayTab = 'street';
-    d6.streetZone = 'back';
+    openStreetShop(d6, 'teahouse');
     getStageView(d6, () => {}).moves.find((m) => m.id === 'explore_teahouse')!.run();
     expect(d6.h).toBe(4); // base -1 + omen -1
 
@@ -1583,6 +1608,7 @@ describe('Paperfire D1–D15 Engine (P0/P1/P2 Full Suite)', () => {
     st.m = 40;
     st.s = 4;
     st.h = 4;
+    openStreetShop(st, 'incense');
 
     // Dirty cheap paper supply (-8 M, +6 S, +2 H)
     const dirtyMove = getStageView(st, () => {}).moves.find((m) => m.id === 'incense_dirty_supply');
@@ -1830,12 +1856,14 @@ describe('Paperfire D1–D15 Engine (P0/P1/P2 Full Suite)', () => {
     d17.endlessEdicts = ['damp_paper'];
     d17.dayTab = 'street';
     d17.tokens = []; // remove courier discount
+    openStreetShop(d17, 'grocery');
     const mBeforeBuy = d17.m;
     getStageView(d17, () => {}).moves.find((m) => m.id === 'supply_small')!.run();
     expect(d17.m).toBe(mBeforeBuy - 15); // base 10 + damp_paper 5
 
     // 5. sealed_tongue costs 1 extra F to ask Liu Tailor
     d17.endlessEdicts = ['sealed_tongue'];
+    openStreetShop(d17, 'tailor');
     const fBeforeAsk = d17.f;
     getStageView(d17, () => {}).moves.find((m) => m.id === 'inquire_liu')!.run();
     expect(d17.f).toBe(fBeforeAsk - 1);
@@ -2062,17 +2090,19 @@ describe('Paperfire D1–D15 Engine (P0/P1/P2 Full Suite)', () => {
     expect(buyInspectionTool(st, 'red_thread')).toBe(true);
     expect(decryptDiaryPage(st, 'diary_1')).toBe(true);
 
-    // Lv.5 百子扩柜 (210): unlocks tall_cabinet
+    // Lv.5 百子扩柜 (210): unlocks tall_cabinet (bronze_mirror still waits for Lv.6)
     st.day = 3;
     st.sysExpBonus = 150;
     expect(computeSystemLevel(st).level).toBe(5);
     expect(buyShopUpgrade(st, 'tall_cabinet')).toBe(true);
+    expect(buyInspectionTool(st, 'bronze_mirror')).toBe(false);
 
-    // Lv.6 起卦测机 (300): unlocks scan & forecast
+    // Lv.6 起卦测机 (300): unlocks scan, forecast & bronze_mirror
     st.sysExpBonus = 230;
     expect(computeSystemLevel(st).level).toBe(6);
     expect(scanTonightTrapIntel(st)).toBe(true);
     expect(forecastTomorrowIntel(st)).toBe(true);
+    expect(buyInspectionTool(st, 'bronze_mirror')).toBe(true);
 
     // Lv.7 沉香镇煞 (410): unlocks jade_censer & intel_red_bride
     st.day = 5;
@@ -2081,10 +2111,10 @@ describe('Paperfire D1–D15 Engine (P0/P1/P2 Full Suite)', () => {
     expect(buyShopUpgrade(st, 'jade_censer')).toBe(true);
     expect(decryptTownIntel(st, 'intel_red_bride')).toBe(true);
 
-    // Lv.8 古镜照影 (540): unlocks bronze_mirror
+    // Lv.8 古镜照影 (540): mirror resonance + sight_eye unlocked
     st.sysExpBonus = 430;
     expect(computeSystemLevel(st).level).toBe(8);
-    expect(buyInspectionTool(st, 'bronze_mirror')).toBe(true);
+    expect(isSkillLevelUnlocked(st, SYSTEM_SKILLS.find((s) => s.id === 'sight_eye')!)).toBe(true);
 
     // Lv.9 玄铁固门 (690): unlocks iron_bolt & intel_true_ending (on D13); Lv.10+ stays gated
     st.day = 13;
@@ -2236,18 +2266,21 @@ describe('Paperfire D1–D15 Engine (P0/P1/P2 Full Suite)', () => {
 
     // 1. Teahouse triggers echo_d2_wu (ty +1, h -1)
     const tyBefore = st.ty;
+    openStreetShop(st, 'teahouse');
     getStageView(st, () => {}).moves.find((m) => m.id === 'explore_teahouse')!.run();
     expect(st.triggeredEchoIds).toContain('echo_d2_wu');
     expect(st.ty).toBe(tyBefore + 2); // base +1 + echo +1
 
     // 2. Bookstore triggers echo_d3_ajie (m +18, pts +6)
     const mBeforeBook = st.m;
+    openStreetShop(st, 'bookstore');
     getStageView(st, () => {}).moves.find((m) => m.id === 'explore_bookstore')!.run();
     expect(st.triggeredEchoIds).toContain('echo_d3_ajie');
     expect(st.m).toBe(mBeforeBook - 8 + 18);
 
     // 3. Shrine triggers echo_d5_account (pts +8, f +1) -> 3 echoes unlocks ms_echo_3 (+20 pts)
     const fBeforeShrine = st.f;
+    openStreetShop(st, 'shrine');
     getStageView(st, () => {}).moves.find((m) => m.id === 'explore_shrine')!.run();
     expect(st.triggeredEchoIds).toContain('echo_d5_account');
     expect(st.f).toBe(fBeforeShrine + 1);
@@ -2322,14 +2355,18 @@ describe('Paperfire D1–D15 Engine (P0/P1/P2 Full Suite)', () => {
     expect(d1CraftIds).not.toContain(`craft_ritual_${d1Order.id}`);
     st.selectedOrderId = null;
 
-    // Street on D1: only front street core (hides incense rival, craft_talisman, street_go_back)
+    // Street on D1: only independent front storefronts (hides incense rival, craft_talisman, street_go_back)
     st.dayTab = 'street';
     const d1StreetIds = getStageView(st, () => {}).moves.map((m) => m.id);
-    expect(d1StreetIds).toContain('supply_small');
-    expect(d1StreetIds).toContain('inquire_liu');
-    expect(d1StreetIds).not.toContain('incense_dirty_supply');
-    expect(d1StreetIds).not.toContain('craft_talisman');
+    expect(d1StreetIds).toContain('enter_shop_grocery');
+    expect(d1StreetIds).toContain('enter_shop_tailor');
+    expect(d1StreetIds).not.toContain('enter_shop_incense');
+    expect(d1StreetIds).not.toContain('supply_small');
     expect(d1StreetIds).not.toContain('street_go_back');
+    openStreetShop(st, 'tailor');
+    expect(getStageView(st, () => {}).moves.map((m) => m.id)).toContain('inquire_liu');
+    expect(getStageView(st, () => {}).moves.map((m) => m.id)).not.toContain('craft_talisman');
+    leaveStreetShop(st);
     st.dayTab = 'orders';
 
     // Complete full Day 1 (2 living + 1 trap exposed + 1 night success = 38 EXP) -> STILL Lv.1 on D1!
@@ -2363,12 +2400,16 @@ describe('Paperfire D1–D15 Engine (P0/P1/P2 Full Suite)', () => {
     expect(d2CraftIds).not.toContain(`craft_ritual_${d2Order.id}`);
     st.selectedOrderId = null;
 
-    // D2 street opens incense rival & craft_talisman, still hides back street
+    // D2 street opens incense rival storefront & craft_talisman inside tailor shop, still hides back street
     st.dayTab = 'street';
     const d2StreetIds = getStageView(st, () => {}).moves.map((m) => m.id);
-    expect(d2StreetIds).toContain('incense_dirty_supply');
-    expect(d2StreetIds).toContain('craft_talisman');
+    expect(d2StreetIds).toContain('enter_shop_incense');
     expect(d2StreetIds).not.toContain('street_go_back');
+    openStreetShop(st, 'incense');
+    expect(getStageView(st, () => {}).moves.map((m) => m.id)).toContain('incense_dirty_supply');
+    openStreetShop(st, 'tailor');
+    expect(getStageView(st, () => {}).moves.map((m) => m.id)).toContain('craft_talisman');
+    leaveStreetShop(st);
     st.dayTab = 'orders';
 
     // D2 settle opens helper hire
@@ -2393,7 +2434,7 @@ describe('Paperfire D1–D15 Engine (P0/P1/P2 Full Suite)', () => {
 
     // Bookstore free dossier drop on D3 only pulls from D1–D3 dossiers (never leaks D5+ spoilers)
     st.unlockedIntelIds = ['intel_three_lamps', 'intel_system_origin']; // all minDay <= 3 already unlocked
-    st.streetZone = 'back';
+    openStreetShop(st, 'bookstore');
     st.bookstoreVisitsTotal = 1; // next visit is #2
     const ptsBeforeBook = st.pts;
     getStageView(st, () => {}).moves.find((m) => m.id === 'explore_bookstore')!.run();
@@ -3279,8 +3320,9 @@ describe('Paperfire D1–D15 Engine (P0/P1/P2 Full Suite)', () => {
     d11.activeNightOrderId = 'n_vir_drowned_student';
     startSite(d11);
     const unverifiedView = getStageView(d11, () => {});
-    expect(unverifiedView.notice).toContain('禁忌未核实');
-    expect(unverifiedView.title).toContain('马与船之择');
+    expect(unverifiedView.notice).toContain('禁忌未明');
+    expect(unverifiedView.title).toContain('归乡纸器');
+    expect(unverifiedView.description).not.toContain('纸船');
     const horseMove = unverifiedView.moves.find((m) => m.id === 'taboo-white-horse')!;
     expect(horseMove).toBeDefined();
     expect(horseMove.badge).toBeUndefined();
@@ -3637,5 +3679,366 @@ describe('Paperfire D1–D15 Engine (P0/P1/P2 Full Suite)', () => {
         writable: true
       });
     }
+  });
+
+  it('prevents daytime inquiry from spoiling trap identity while preserving tool/skill/scan reveals', () => {
+    const st = createRun('d1_full');
+    st.informedDays.push(1);
+    flipToNight(st);
+
+    // Inspecting trap after daytime inquiry alone must NOT spoil trapClueHint and must match real guest notice
+    st.selectedNightOrderId = 'trap_d1_niece';
+    st.dialogueStep = 99;
+    const trapInformedNotice = getStageView(st, () => {}).notice ?? '';
+    expect(trapInformedNotice).not.toContain('识破破绽');
+    expect(trapInformedNotice).not.toContain('暴雨');
+
+    st.selectedNightOrderId = 'n1_alley_sendoff';
+    st.dialogueStep = 99;
+    const realInformedNotice = getStageView(st, () => {}).notice ?? '';
+    expect(trapInformedNotice).toBe(realInformedNotice);
+
+    // Using sight_echo skill or red_thread tool DOES reveal the trap flaw
+    st.selectedNightOrderId = 'trap_d1_niece';
+    st.learnedSkills = ['sight_echo'];
+    const trapEchoNotice = getStageView(st, () => {}).notice ?? '';
+    expect(trapEchoNotice).toContain('听声辨影');
+    expect(trapEchoNotice).toContain('识破破绽');
+
+    st.learnedSkills = [];
+    st.unlockedTools = ['red_thread'];
+    inspectNightGuest(st, ALL_NIGHT_ORDERS.trap_d1_niece, 'red_thread');
+    const trapToolNotice = getStageView(st, () => {}).notice ?? '';
+    expect(trapToolNotice).toContain('红线墨斗');
+    expect(trapToolNotice).toContain('崩断示警');
+  });
+
+  it('pauses the phase clock view during night site fulfillment and keeps settle notice concise', () => {
+    const st = createRun('d1_full');
+    flipToNight(st);
+    st.phaseRemainingSec = 15;
+    const boardClock = buildClockView(st, false);
+    expect(boardClock.paused).toBe(false);
+    expect(boardClock.urgent).toBe(true);
+    expect(boardClock.countdownLabel).toBe('距五更天明');
+
+    st.activeNightOrderId = 'n1_alley_sendoff';
+    startSite(st);
+    const siteClock = buildClockView(st, false);
+    expect(siteClock.paused).toBe(true);
+    expect(siteClock.urgent).toBe(false);
+    expect(siteClock.countdownLabel).toBe('回合履约中');
+
+    settleNight(st, 'success');
+    const settleView = getStageView(st, () => {});
+    expect(settleView.description).toContain('满意离去');
+    expect(settleView.notice).not.toContain('满意离去');
+  });
+
+  it('provides explicit open_street button in day controls and notifies pending street echoes', () => {
+    const st = createRun('d3_compare');
+    st.outcomes[2] = 'success';
+    const dayMoves = getStageView(st, () => {}).moves;
+    const streetBtn = dayMoves.find((m) => m.id === 'open_street');
+    expect(streetBtn).toBeTruthy();
+    expect(streetBtn?.presentation).toBe('control');
+    expect(streetBtn?.detail).toContain('因果回响');
+    streetBtn!.run();
+    expect(st.dayTab).toBe('street');
+  });
+
+  it('supports mid-dialogue night tool inspection and returning-guest skip without skipping first meetings', () => {
+    clearMetaArchive();
+    const st = createRun('d1_full');
+    // First meeting with daytime guest has no skip_dialogue
+    getStageView(st, () => {}).moves.find((m) => m.id === 'pick_d1_chen_white')!.run();
+    const firstMeetMoves = getStageView(st, () => {}).moves;
+    expect(firstMeetMoves.some((m) => m.id === 'skip_dialogue')).toBe(false);
+
+    // After completing a visit with the same character, subsequent dialogues allow skipping
+    st.visitRecords = [
+      {
+        id: 'v_prev',
+        day: 1,
+        period: 'day',
+        characterId: 'chen_auntie',
+        guestName: '陈婶',
+        orderId: 'd1_chen_white',
+        orderTitle: '旧单',
+        kind: 'living',
+        result: 'completed_standard',
+        cashDelta: 20,
+        ptsDelta: 4,
+        note: ''
+      }
+    ];
+    const returningMoves = getStageView(st, () => {}).moves;
+    const skipDay = returningMoves.find((m) => m.id === 'skip_dialogue');
+    expect(skipDay).toBeTruthy();
+    skipDay!.run();
+    expect(getStageView(st, () => {}).dialogue?.finished).toBe(true);
+
+    // Night mid-dialogue inspection with red_thread works immediately at step 0 and unlocks skip_night_dialogue
+    const stNight = createRun('d1_full');
+    stNight.unlockedTools = ['red_thread'];
+    flipToNight(stNight);
+    getStageView(stNight, () => {}).moves.find((m) => m.id === 'pick_night_trap_d1_niece')!.run();
+    const midViewBefore = getStageView(stNight, () => {});
+    expect(midViewBefore.dialogue?.finished).toBe(false);
+    const midRedThread = midViewBefore.moves.find((m) => m.id === 'inspect_red_thread_trap_d1_niece');
+    expect(midRedThread).toBeTruthy();
+    expect(midViewBefore.moves.some((m) => m.id === 'skip_night_dialogue')).toBe(false);
+
+    midRedThread!.run();
+    const midViewAfter = getStageView(stNight, () => {});
+    expect(midViewAfter.notice).toContain('红线墨斗');
+    expect(midViewAfter.notice).toContain('崩断示警');
+    const skipNight = midViewAfter.moves.find((m) => m.id === 'skip_night_dialogue');
+    expect(skipNight).toBeTruthy();
+    skipNight!.run();
+    expect(getStageView(stNight, () => {}).dialogue?.finished).toBe(true);
+  });
+
+  it('allows player to choose among multiple simultaneously eligible endings at Lv.12 finale settle', () => {
+    const st = createRun('d15_final');
+    st.sysExpBonus = 2000;
+    st.finalAuditDone = true;
+    st.phase = 'settle';
+    st.diaryPageIds = ['diary_1', 'diary_2', 'diary_3', 'diary_4', 'diary_5'];
+    st.triggeredEchoIds = ['e1', 'e2', 'e3', 'e4'];
+    st.helper.hired = true;
+    st.ty = 12;
+    st.tn = 10;
+    st.h = 4;
+    st.handle = 0;
+    st.tokens = [
+      { id: 'courier_receipt', name: '四四四回执', desc: '' },
+      { id: 'ward_badge', name: '三号病房通行牌', desc: '' },
+      { id: 'elegy_score', name: '断弦红丝谱', desc: '' }
+    ];
+    st.visitRecords = [
+      { id: 't1', day: 1, period: 'night', characterId: 'night_auntie', guestName: '假侄女', orderId: 'trap_d1_niece', orderTitle: '诱杀', kind: 'trap', result: 'trap_exposed', cashDelta: 0, ptsDelta: 6, note: '' },
+      { id: 't2', day: 2, period: 'night', characterId: 'trap_d2_clerk', guestName: '假办事员', orderId: 'trap_d2_clerk', orderTitle: '诱杀', kind: 'trap', result: 'trap_exposed', cashDelta: 0, ptsDelta: 6, note: '' },
+      { id: 't3', day: 3, period: 'night', characterId: 'trap_d3_cameraman', guestName: '假搭档', orderId: 'trap_d3_cameraman', orderTitle: '诱杀', kind: 'trap', result: 'trap_exposed', cashDelta: 0, ptsDelta: 6, note: '' }
+    ];
+
+    const eligible = getEligibleEndings(st);
+    expect(eligible).toContain('true_ending');
+    expect(eligible).toContain('street_patron');
+    expect(eligible).toContain('folklore_warden');
+    expect(evaluateEnding(st)).toBe('true_ending');
+
+    const settleView = getStageView(st, () => {});
+    expect(settleView.notice).toContain('多重终局达成');
+    const pickStreet = settleView.moves.find((m) => m.id === 'choose_ending_street_patron');
+    expect(pickStreet).toBeTruthy();
+    pickStreet!.run();
+
+    expect(st.phase).toBe('end');
+    expect(st.chosenEndingId).toBe('street_patron');
+    expect(evaluateEnding(st)).toBe('street_patron');
+  });
+
+  it('unlocks bronze_mirror at Lv.6 and differentiates red_thread vs bronze_mirror inspection mechanics', () => {
+    const st = createRun('d1_full');
+    st.day = 5;
+    st.pts = 100;
+    st.m = 100;
+    st.h = 6;
+    st.sysExpBonus = 150; // Lv.5 (72 + 150 = 222)
+    expect(computeSystemLevel(st).level).toBe(5);
+    expect(buyInspectionTool(st, 'bronze_mirror')).toBe(false);
+
+    st.sysExpBonus = 240; // Lv.6 (72 + 240 = 312 >= 300)
+    expect(computeSystemLevel(st).level).toBe(6);
+    expect(buyInspectionTool(st, 'red_thread')).toBe(true);
+    expect(buyInspectionTool(st, 'bronze_mirror')).toBe(true);
+
+    flipToNight(st);
+    const trap = ALL_NIGHT_ORDERS.trap_d5_messenger;
+    const real = NIGHT_ORDERS.n5_old_account;
+
+    // 1. Red thread on trap: zero yin backlash, +3 bonus pts on expose
+    const hBeforeThread = st.h;
+    const threadMsg = inspectNightGuest(st, trap, 'red_thread');
+    expect(threadMsg).toContain('崩断示警');
+    expect(st.h).toBe(hBeforeThread);
+    const ptsBeforeExpose = st.pts;
+    exposeNightTrap(st, trap);
+    // Base 6 + redThread 3 = 9 (plus any weather bonus)
+    const weatherBonus = getWeatherEffect(st.day).trapExposeBonusPts;
+    expect(st.pts).toBe(ptsBeforeExpose + 6 + 3 + weatherBonus);
+
+    // 2. Bronze mirror on real guest: auto-verifies taboo & lowers initial Threat by -1 (even beyond -2 passive cap!)
+    st.upgrades = ['copper_bell', 'beam_plaque'];
+    st.learnedSkills = ['sight_eye'];
+    st.h = 8;
+    const beforeMirrorThreat = computeInitialThreat(st, real);
+    const mirrorRealMsg = inspectNightGuest(st, real, 'bronze_mirror');
+    expect(mirrorRealMsg).toContain('照影破执');
+    expect(st.informedDays).toContain(5);
+    const afterMirrorBreakdown = computeThreatBreakdown(st, real);
+    expect(afterMirrorBreakdown.parts.some((p) => p.includes('铜镜破执 −1'))).toBe(true);
+    expect(afterMirrorBreakdown.threat).toBe(Math.max(1, beforeMirrorThreat - 1));
+
+    // 3. Bronze mirror on trap triggers mirror backlash (+1 H)
+    const stTrapMirror = createRun('d1_full');
+    stTrapMirror.unlockedTools = ['bronze_mirror'];
+    stTrapMirror.h = 4;
+    flipToNight(stTrapMirror);
+    const hBeforeBacklash = stTrapMirror.h;
+    const backlashMsg = inspectNightGuest(stTrapMirror, ALL_NIGHT_ORDERS.trap_d1_niece, 'bronze_mirror');
+    expect(backlashMsg).toContain('阴气 +1');
+    expect(stTrapMirror.h).toBe(hBeforeBacklash + 1);
+
+    // 4. Lv.8+ mirror resonance additionally drops H by 1 on real guest
+    const stLv8 = createRun('d1_full');
+    stLv8.day = 8;
+    stLv8.sysExpBonus = 500;
+    expect(computeSystemLevel(stLv8).level).toBeGreaterThanOrEqual(8);
+    stLv8.unlockedTools = ['bronze_mirror'];
+    flipToNight(stLv8, { roll: 0.9 });
+    stLv8.h = 6;
+    const resMsg = inspectNightGuest(stLv8, NIGHT_ORDERS.n8_shadow_tailor, 'bronze_mirror');
+    expect(resMsg).toContain('古镜成阵');
+    expect(stLv8.h).toBe(5);
+  });
+
+  it('provides mid-to-late game cash conversion sinks in system exchange and settle phase', () => {
+    const st = createRun('d1_full');
+    st.day = 6;
+    st.pts = 0; // intentionally 0 pts to verify pure-cash purchases work
+    st.m = 200;
+    st.s = 2;
+    st.h = 6;
+    st.ration = 1;
+    st.sysExpBonus = 300; // Lv.6
+    expect(computeSystemLevel(st).level).toBe(6);
+
+    // 1. sys_cash_ration: 28 cash -> +1 ration
+    expect(redeemSystemSupply(st, 'sys_cash_ration')).toBe(true);
+    expect(st.m).toBe(172);
+    expect(st.ration).toBe(2);
+
+    // 2. sys_cash_incense: 36 cash -> +14 pts, -1 H
+    expect(redeemSystemSupply(st, 'sys_cash_incense')).toBe(true);
+    expect(st.m).toBe(136);
+    expect(st.pts).toBe(14);
+    expect(st.h).toBe(5);
+
+    // 3. sys_cash_cinnabar: 42 cash -> +1 talisman, +2 S
+    expect(redeemSystemSupply(st, 'sys_cash_cinnabar')).toBe(true);
+    expect(st.m).toBe(94);
+    expect(st.items.talisman).toBe(1);
+    expect(st.s).toBe(4);
+
+    // 4. Settle chore settle_lamp_oil appears on D6+ (and not on D3)
+    const d3 = createRun('d3_compare');
+    d3.phase = 'settle';
+    expect(getStageView(d3, () => {}).moves.some((m) => m.id === 'settle_lamp_oil')).toBe(false);
+
+    st.phase = 'settle';
+    st.dailyQuests.forEach((q) => {
+      q.claimed = true;
+    });
+    const lampBtn = getStageView(st, () => {}).moves.find((m) => m.id === 'settle_lamp_oil');
+    expect(lampBtn).toBeTruthy();
+    const tyBefore = st.ty;
+    lampBtn!.run();
+    expect(st.m).toBe(64);
+    expect(st.pts).toBe(24);
+    expect(st.h).toBe(3);
+    expect(st.ty).toBe(tyBefore + 1);
+  });
+
+  it('offers 3-choice endless blessings per wave and applies their persistent and recurring effects', () => {
+    const st = createRun('d16_endless');
+    expect(st.endlessWave).toBe(1);
+    expect(st.pendingEndlessBlessingChoices?.length).toBe(3);
+    expect(new Set(st.pendingEndlessBlessingChoices).size).toBe(3);
+
+    // Stage view on Wave 1 Day 1 (D16) presents 3 blessing cards
+    const wave1View = getStageView(st, () => {});
+    expect(wave1View.title).toContain('第 1 旬赐福');
+    const blessingCards = wave1View.moves.filter((m) => m.id.startsWith('choose_blessing_'));
+    expect(blessingCards.length).toBe(3);
+
+    // Pick first blessing -> activates immediately, clears pending choices, returns to day orders
+    const chosenId = st.pendingEndlessBlessingChoices![0];
+    blessingCards[0].run();
+    expect(hasEndlessBlessing(st, chosenId)).toBe(true);
+    expect(st.pendingEndlessBlessingChoices).toHaveLength(0);
+    expect(buildLedgerNotes(st).some(([k]) => k === '赐福')).toBe(true);
+    expect(getStageView(st, () => {}).moves.some((m) => m.id === 'night')).toBe(true);
+
+    // Verify mechanical effects of specific blessings
+    st.endlessBlessings = [
+      'blessing_ember_lantern',
+      'blessing_cinnabar_hand',
+      'blessing_ward_craft',
+      'blessing_spirit_well',
+      'blessing_merit_bell',
+      'blessing_blood_pact'
+    ];
+    // ember_lantern reduces Threat0 by -1
+    const tb = computeThreatBreakdown(st, NIGHT_ORDERS.n7_mirror_guest);
+    expect(tb.parts.some((p) => p.includes('长明灯芯 −1'))).toBe(true);
+
+    // cinnabar_hand grants +8 cash & +3 pts on day order
+    const dayOrd = ORDER_BY_ID[st.todayOrders[0]];
+    st.s = 20;
+    const mBefore = st.m;
+    const ptsBefore = st.pts;
+    fulfillDayOrder(st, dayOrd, 'standard');
+    expect(st.m).toBeGreaterThanOrEqual(mBefore + dayOrd.payBase + 8);
+    expect(st.pts).toBeGreaterThanOrEqual(ptsBefore + (dayOrd.ptsReward ?? 4) + 3);
+
+    // ward_craft boosts use-paper power in site & blood_pact prevents handle on press
+    st.activeNightOrderId = 'n7_mirror_guest';
+    startSite(st);
+    st.threat = 4;
+    st.turns = 4;
+    st.tokens = [];
+    const usePaperBtn = getStageView(st, () => {}).moves.find((m) => m.id === 'use-paper')!;
+    usePaperBtn.run();
+    expect(st.threat).toBe(2); // -2 instead of -1
+
+    st.handle = 0;
+    st.f = 4;
+    settleNight(st, 'pressed');
+    expect(st.handle).toBe(0); // blessing_blood_pact avoids handle
+
+    // Entering Wave 2 (D20 -> D21) grants recurring supplies and rolls 3 new unowned choices
+    st.day = 20;
+    st.endlessWave = 1;
+    st.ration = 3;
+    st.s = 4;
+    st.items.talisman = 0;
+    st.outcomes[20] = 'success';
+    dawn(st);
+    expect(st.day).toBe(21);
+    expect(st.endlessWave).toBe(2);
+    expect(st.items.talisman).toBeGreaterThanOrEqual(1); // blessing_ward_craft recurring
+    expect(st.ration).toBeGreaterThanOrEqual(4); // 3 - 1 + 2 from blessing_spirit_well
+    expect(st.s).toBeGreaterThanOrEqual(8); // 4 + 4 from blessing_spirit_well
+    // Only 2 unowned blessings left out of 8 (since we manually set 6 owned), so offers remaining 2 unowned
+    expect(st.pendingEndlessBlessingChoices?.length).toBe(2);
+    expect(chooseEndlessBlessing(st, st.pendingEndlessBlessingChoices![0])).toBe(true);
+  });
+
+  it('never repeats identical advance prompts consecutively across all day and night dialogues', () => {
+    const checkOrder = (beats: Array<{ speaker: string; cue: string; line: string }>, isNight: boolean) => {
+      const paged = paginateDialogueBeats(beats);
+      let prevTitle = '';
+      for (let i = 0; i < paged.length - 1; i++) {
+        const prompt = getDialogueAdvancePrompt(paged, i, isNight);
+        expect(prompt.title).not.toBe(prevTitle);
+        expect(prompt.badge).toContain(`${i + 1}/${paged.length}`);
+        expect(prompt.detail).toContain(`${i + 1}/${paged.length}`);
+        prevTitle = prompt.title;
+      }
+    };
+    for (const o of DAY_ORDERS) checkOrder(o.storyBeats, false);
+    for (const o of Object.values(ALL_NIGHT_ORDERS)) checkOrder(o.storyBeats, true);
   });
 });

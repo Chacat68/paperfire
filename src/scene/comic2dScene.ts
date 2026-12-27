@@ -424,13 +424,13 @@ export function createComic2DScene(
 
   function actionToStreetSpot(action?: string): StreetSpotKey | null {
     if (!action) return null;
-    if (action === 'supply_small' || action === 'supply_large') return 'grocery';
-    if (action === 'supply_lin_clean') return 'clinic';
-    if (action === 'inquire_liu' || action === 'prepare_strip' || action === 'craft_talisman') return 'tailor';
-    if (action === 'explore_teahouse') return 'teahouse';
-    if (action === 'explore_bookstore') return 'bookstore';
-    if (action === 'explore_shrine') return 'shrine';
-    if (action === 'calm_rumor' || action === 'explore_alley') return 'alley';
+    if (action === 'enter_shop_grocery' || action === 'supply_small' || action === 'supply_large') return 'grocery';
+    if (action === 'enter_shop_clinic' || action === 'supply_lin_clean') return 'clinic';
+    if (action === 'enter_shop_tailor' || action === 'inquire_liu' || action === 'prepare_strip' || action === 'craft_talisman') return 'tailor';
+    if (action === 'enter_shop_teahouse' || action === 'explore_teahouse') return 'teahouse';
+    if (action === 'enter_shop_bookstore' || action === 'explore_bookstore') return 'bookstore';
+    if (action === 'enter_shop_shrine' || action === 'explore_shrine') return 'shrine';
+    if (action === 'enter_shop_alley' || action === 'calm_rumor' || action === 'explore_alley') return 'alley';
     return null;
   }
 
@@ -494,6 +494,15 @@ const RESIDENT_CHAR_IDS = new Set(['liu_tailor', 'helper_xiaoshuan', 'paper_boy'
   }
 
   const targets: Hotspot2D[] = [];
+  function findActiveTargetForProp(propId: ShopPropId): Hotspot2D | null {
+    for (const t of targets) {
+      if (t.mode === 'shop' && t.action && hotspotKeyToProp(t.key) === propId) {
+        return t;
+      }
+    }
+    return null;
+  }
+
   function linkAction(action: string | undefined, isOn: boolean) {
     if (!action) return;
     const spot = actionToStreetSpot(action);
@@ -527,10 +536,19 @@ const RESIDENT_CHAR_IDS = new Set(['liu_tailor', 'helper_xiaoshuan', 'paper_boy'
     marker.className = 'hotspot';
     marker.hidden = true;
     const target: Hotspot2D = { ...raw, marker };
-    marker.addEventListener('click', () => perform(target.action));
-    marker.addEventListener('pointerenter', () => linkAction(target.action, true));
+    marker.addEventListener('click', () => {
+      hidePropHoverBadge();
+      perform(target.action);
+    });
+    marker.addEventListener('pointerenter', () => {
+      hidePropHoverBadge();
+      linkAction(target.action, true);
+    });
     marker.addEventListener('pointerleave', () => linkAction(target.action, false));
-    marker.addEventListener('focus', () => linkAction(target.action, true));
+    marker.addEventListener('focus', () => {
+      hidePropHoverBadge();
+      linkAction(target.action, true);
+    });
     marker.addEventListener('blur', () => linkAction(target.action, false));
     markerLayer.append(marker);
     targets.push(target);
@@ -915,7 +933,18 @@ const RESIDENT_CHAR_IDS = new Set(['liu_tailor', 'helper_xiaoshuan', 'paper_boy'
     cursorNorm.y = Math.max(-1, Math.min(1, ny));
     pan.x = 0;
     pan.y = 0;
-    const hit = hitTestTargetLocal(mx, my);
+    const nightNow = Boolean(gameState && isNightPhase(gameState.phase));
+    const inStreetNow = Boolean(gameState && !nightNow && gameState.phase === 'day' && gameState.dayTab === 'street');
+    let hit = hitTestTargetLocal(mx, my);
+    let propHit = !hit && !inStreetNow ? shopFx.hitTestProp(event.clientX, event.clientY, bounds, width, height) : null;
+    if (!hit && propHit) {
+      const owningTarget = findActiveTargetForProp(propHit.id);
+      if (owningTarget) {
+        hit = owningTarget;
+        propHit = null;
+      }
+    }
+
     const nextKey = hit?.key ?? null;
     if (nextKey !== hoveredCanvasKey) {
       if (hoveredCanvasKey) {
@@ -926,9 +955,6 @@ const RESIDENT_CHAR_IDS = new Set(['liu_tailor', 'helper_xiaoshuan', 'paper_boy'
       if (hit) linkAction(hit.action, true);
     }
 
-    const nightNow = Boolean(gameState && isNightPhase(gameState.phase));
-    const inStreetNow = Boolean(gameState && !nightNow && gameState.phase === 'day' && gameState.dayTab === 'street');
-    const propHit = !hit && !inStreetNow ? shopFx.hitTestProp(event.clientX, event.clientY, bounds, width, height) : null;
     const shopLevelNow = (lastShopLevel ?? 1) as SystemLevelId;
     const hoverInfo = shopFx.updatePointer(mx, my, propHit, width, height, gameState, nightNow, shopLevelNow);
 
@@ -983,6 +1009,14 @@ const RESIDENT_CHAR_IDS = new Set(['liu_tailor', 'helper_xiaoshuan', 'paper_boy'
 
     if (!inStreetNow) {
       const propHit = shopFx.hitTestProp(event.clientX, event.clientY, bounds, width, height);
+      if (propHit) {
+        const owningTarget = findActiveTargetForProp(propHit.id);
+        if (owningTarget?.action) {
+          hidePropHoverBadge();
+          perform(owningTarget.action);
+          return;
+        }
+      }
       const heroBlockingCenter =
         Boolean(stageHeroEl && !stageHeroEl.hidden) &&
         Boolean(propHit && (propHit.id === 'doorway' || propHit.id === 'counter_wood'));
@@ -1593,8 +1627,8 @@ const RESIDENT_CHAR_IDS = new Set(['liu_tailor', 'helper_xiaoshuan', 'paper_boy'
         ? 0.5
         : 0.5 + 0.35 * Math.sin(seconds * (5.7 + threatLevel * 1.3)) + 0.15 * Math.sin(seconds * 11.3);
       const draftDim = Math.max(0.22, 1 - eerie.lanternDim * 0.65 - lightMod.chillDim * 0.55 - threatBeat);
-      const [baseLx1, baseLy1] = backdropToScreen(0.205, 0.205, width, height);
-      const [baseLx2, baseLy2] = backdropToScreen(0.795, 0.205, width, height);
+      const [baseLx1, baseLy1] = backdropToScreen(0.25, 0.16, width, height);
+      const [baseLx2, baseLy2] = backdropToScreen(0.75, 0.16, width, height);
       const lx1 = baseLx1 + lightMod.l1OffsetX + weatherMod.weatherLanternSway;
       const lx2 = baseLx2 + lightMod.l2OffsetX + weatherMod.weatherLanternSway * 0.85;
       const minDim = Math.min(width, height);
@@ -1609,14 +1643,27 @@ const RESIDENT_CHAR_IDS = new Set(['liu_tailor', 'helper_xiaoshuan', 'paper_boy'
       const l2Alpha = Math.min(0.68, ((night ? 0.22 + lanternPulse * 0.08 : 0.12 + lanternPulse * 0.05) + lightMod.l2Boost) * draftDim);
       drawGlowSprite(ctx, 'soft', '224, 68, 48', lx2, baseLy2, l2Rad, l2Rad, l2Alpha);
 
-      // Warm right-side kerosene lamp / peace candle breathing glow
-      const [cx, cy] = backdropToScreen(0.882, 0.77, width, height);
+      // Warm right-side kerosene lamp (day) / peace candle (night) breathing glow
+      const [cx, cy] = backdropToScreen(night ? 0.858 : 0.781, night ? 0.775 : 0.752, width, height);
       const candleAlpha = Math.min(
         0.75,
         (0.22 + candleFlicker * 0.09 + lightMod.candleBoost) * Math.max(0.32, 1 - lightMod.chillDim * 0.35 - threatBeat * 0.85)
       );
       const candleRad = minDim * ((night ? 0.22 : 0.18) + lightMod.candleBoost * 0.34);
       drawGlowSprite(ctx, 'soft', '248, 178, 92', cx, cy, candleRad, candleRad, candleAlpha);
+
+      // Persistent kerosene lamp warm ambient spill when lit at night
+      if (night && lightMod.nightLampLitAlpha > 0.01) {
+        const [kx, ky] = backdropToScreen(0.781, 0.752, width, height);
+        const lampAlpha = Math.min(
+          0.72,
+          (0.28 + candleFlicker * 0.09 + lightMod.candleBoost * 0.85) *
+            lightMod.nightLampLitAlpha *
+            Math.max(0.38, 1 - lightMod.chillDim * 0.3 - threatBeat * 0.7)
+        );
+        const lampRad = minDim * (0.24 + lightMod.candleBoost * 0.28);
+        drawGlowSprite(ctx, 'soft', '252, 184, 92', kx, ky, lampRad, lampRad, lampAlpha);
+      }
 
       // Subtle warm glow across the shop when lamp/candle was just trimmed
       if (lightMod.roomWarmth > 0.02) {
@@ -1898,7 +1945,6 @@ const RESIDENT_CHAR_IDS = new Set(['liu_tailor', 'helper_xiaoshuan', 'paper_boy'
               ? `${dialogue.speaker} · ${dialogue.roleTag}`
               : dialogue.speaker;
             sbSpeakerEl.classList.toggle('veiled', isFirstAppearance);
-            sbSpeakerEl.title = isFirstAppearance ? '初次照面 · 姓名尚隐于雾中' : '';
           }
           if (sbPeepholeEl) {
             const obs = buildPeepholeObservation(state);
@@ -1934,8 +1980,15 @@ const RESIDENT_CHAR_IDS = new Set(['liu_tailor', 'helper_xiaoshuan', 'paper_boy'
             guestTagEl.hidden = true;
           }
           if (sbProgressEl) {
-            sbProgressEl.textContent = '';
-            sbProgressEl.hidden = true;
+            if (dialogue.total > 1) {
+              sbProgressEl.textContent = dialogue.finished
+                ? `${dialogue.total}/${dialogue.total} · 讲毕`
+                : `${dialogue.step}/${dialogue.total}`;
+              sbProgressEl.hidden = false;
+            } else {
+              sbProgressEl.textContent = '';
+              sbProgressEl.hidden = true;
+            }
           }
           if (sbCueEl) {
             sbCueEl.textContent = dialogue.cue;
@@ -1954,8 +2007,13 @@ const RESIDENT_CHAR_IDS = new Set(['liu_tailor', 'helper_xiaoshuan', 'paper_boy'
             }
           }
           if (sbFootEl) {
-            sbFootEl.textContent = '';
-            sbFootEl.hidden = true;
+            if (!dialogue.finished && dialogue.total > 1) {
+              sbFootEl.textContent = '点击对白框 / 按 1 继续 ›';
+              sbFootEl.hidden = false;
+            } else {
+              sbFootEl.textContent = '';
+              sbFootEl.hidden = true;
+            }
           }
           if (isNewGuestEntrance && incomingGuestKey) {
             const incomingVariant = resolveGuestVariant(state, nightNow);

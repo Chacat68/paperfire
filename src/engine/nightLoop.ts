@@ -9,23 +9,27 @@ import { buildDailyQuests, DIARY_PAGES, FAVOR_CARDS } from '../data/systemShop';
 import type {
   ActionOption,
   CardIconKind,
+  EndlessBlessingId,
   GameState,
   InspectionToolId,
   NightOrderDef,
   NightOutcome
 } from '../data/types';
-import { paginateDialogueBeats } from './dialogue';
+import { getDialogueAdvancePrompt, paginateDialogueBeats } from './dialogue';
 import { getPhaseDurationSec, hasSkill, hasToken, markCharacterMet, note, recordVisit, refreshDayOrders } from './state';
 import {
+  ENDLESS_BLESSINGS,
   computeEndlessWaveBonus,
   formatEndlessEdictsSummary,
   getEndlessWave,
   getWaveDayIndex,
+  hasEndlessBlessing,
   hasEndlessEdict,
   isEndlessPeakDay,
+  rollEndlessBlessingChoices,
   rollEndlessEdicts
 } from './endless';
-import { syncMetaFromState } from './meta';
+import { getEligibleEndings, loadMetaArchive, syncMetaFromState, type EndingId } from './meta';
 import { getNightOrderDueDays } from './nightRandom';
 import {
   computePassiveYinFloor,
@@ -334,7 +338,8 @@ export function settleNight(state: GameState, result: NightOutcome): void {
     const strictPtsBonus = state.difficulty === 'strict' ? Math.ceil(order.ptsReward * 0.3) : 0;
     const waveNum = state.endless ? Math.max(1, state.endlessWave ?? getEndlessWave(state.day)) : 0;
     const endlessPtsBonus = state.endless ? Math.min(18, waveNum * 2) : 0;
-    const ptsGain = basePts + strictPtsBonus + endlessPtsBonus;
+    const meritBellPts = hasEndlessBlessing(state, 'blessing_merit_bell') ? 8 : 0;
+    const ptsGain = basePts + strictPtsBonus + endlessPtsBonus + meritBellPts;
     state.m += due;
     state.pts += ptsGain;
     const soulYinBonus = hasSkill(state, 'craft_soul') ? 1 : 0;
@@ -342,7 +347,8 @@ export function settleNight(state: GameState, result: NightOutcome): void {
     state.tn += order.peak ? 2 : 1;
 
     if (state.endless) {
-      const scoreGain = (order.peak || isEndlessPeakDay(state.day) ? 200 : 80) + waveNum * 25;
+      const meritBellScore = hasEndlessBlessing(state, 'blessing_merit_bell') ? 80 : 0;
+      const scoreGain = (order.peak || isEndlessPeakDay(state.day) ? 200 : 80) + waveNum * 25 + meritBellScore;
       state.endlessScore = (state.endlessScore ?? 0) + scoreGain;
     }
 
@@ -359,6 +365,7 @@ export function settleNight(state: GameState, result: NightOutcome): void {
     if (weatherPtsBonus) bonusHints.push(`天象·${weather.label} +${weatherPtsBonus} 功德`);
     if (strictPtsBonus) bonusHints.push(`加严厚赏 +${strictPtsBonus} 功德`);
     if (endlessPtsBonus) bonusHints.push(`第 ${waveNum} 旬守铺 +${endlessPtsBonus} 功德`);
+    if (meritBellPts) bonusHints.push(`功德金铃 +${meritBellPts} 功德/+80 功绩`);
     let extraText = bonusHints.length ? `（${bonusHints.join(' · ')}）` : '';
     if (order.tokenReward && !state.tokens.some((t) => t.id === order.tokenReward!.id)) {
       state.tokens.push(order.tokenReward);
@@ -405,10 +412,13 @@ export function settleNight(state: GameState, result: NightOutcome): void {
   } else if (result === 'pressed') {
     const due = Math.max(0, Math.floor(order.pay / 2) - deposit);
     const halfPts = Math.floor(order.ptsReward / 2);
+    const bloodPactNoHandle = hasEndlessBlessing(state, 'blessing_blood_pact');
     state.m += due;
     state.pts += halfPts;
     state.f = Math.max(0, state.f - 2);
-    state.handle += 1;
+    if (!bloodPactNoHandle) {
+      state.handle += 1;
+    }
     recordVisit(state, {
       day: state.day,
       period: 'night',
@@ -420,9 +430,11 @@ export function settleNight(state: GameState, result: NightOutcome): void {
       result: 'night_pressed',
       cashDelta: due,
       ptsDelta: halfPts,
-      note: '消耗 2 人情压下，留 1 笔把柄'
+      note: bloodPactNoHandle ? '消耗 2 人情压下（借更延寿免把柄）' : '消耗 2 人情压下，留 1 笔把柄'
     });
-    state.lastSettleSummary = `${order.client}暂被按下：收 ${due} 现金、+${halfPts} 功德，消耗 2 人情，账上留下一笔把柄。`;
+    state.lastSettleSummary = bloodPactNoHandle
+      ? `${order.client}暂被按下：收 ${due} 现金、+${halfPts} 功德，消耗 2 人情（借更延寿赐福免留把柄）。`
+      : `${order.client}暂被按下：收 ${due} 现金、+${halfPts} 功德，消耗 2 人情，账上留下一笔把柄。`;
     note(state, state.lastSettleSummary);
   } else if (result === 'failed' || result === 'fled') {
     // 若持有系统兑换的「护身替纸人」且非主动逃跑，自动替劫保底一次！
@@ -661,10 +673,15 @@ export function exposeNightTrap(state: GameState, trapOrder: NightOrderDef): voi
   const truthBonus = hasSkill(state, 'sight_truth') ? 6 : 0;
   const maxLvBonus = computeSystemLevel(state).isMax ? 4 : 0;
   const zodiacBonus = hasToken(state, 'zodiac_chip') ? 4 : 0;
+  const redThreadBonus = (state.inspectedNightOrderIds?.[trapOrder.id] ?? []).includes('red_thread') ? 3 : 0;
+  const eyeBlessingBonus = hasEndlessBlessing(state, 'blessing_eye_of_yin') ? 6 : 0;
   const weatherTrapBonus = weather.trapExposeBonusPts;
-  const trapPts = 6 + echoBonus + truthBonus + maxLvBonus + zodiacBonus + weatherTrapBonus;
+  const trapPts =
+    6 + echoBonus + truthBonus + maxLvBonus + zodiacBonus + redThreadBonus + eyeBlessingBonus + weatherTrapBonus;
   const trapYinDrop = 1 + (truthBonus > 0 ? 1 : 0);
   const bonusTags: string[] = [];
+  if (redThreadBonus) bonusTags.push(`红线验破 +${redThreadBonus} 功德`);
+  if (eyeBlessingBonus) bonusTags.push(`照煞阴眼 +${eyeBlessingBonus} 功德/+60 功绩`);
   if (echoBonus) bonusTags.push(`听声辨影 +${echoBonus} 功德`);
   if (truthBonus) bonusTags.push(`照骨破妄 +${truthBonus} 功德/阴气额外−1`);
   if (maxLvBonus) bonusTags.push(`掌灯破界 +${maxLvBonus} 功德`);
@@ -673,6 +690,9 @@ export function exposeNightTrap(state: GameState, trapOrder: NightOrderDef): voi
   if (!state.rejectedNightOrderIds.includes(trapOrder.id)) {
     state.rejectedNightOrderIds.push(trapOrder.id);
     state.pts += trapPts;
+    if (eyeBlessingBonus > 0 && state.endless) {
+      state.endlessScore = (state.endlessScore ?? 0) + 60;
+    }
     state.h = Math.max(0, state.h - trapYinDrop);
     recordVisit(state, {
       day: state.day,
@@ -833,6 +853,73 @@ function resetDailyTransientState(
   state.dailyQuests = buildDailyQuests(state.day);
 }
 
+function applyWaveRecurringBlessings(state: GameState): string {
+  const notes: string[] = [];
+  if (hasEndlessBlessing(state, 'blessing_ward_craft')) {
+    state.items.talisman += 1;
+    notes.push('替身纸工：安神符 +1');
+  }
+  if (hasEndlessBlessing(state, 'blessing_spirit_well')) {
+    state.ration += 2;
+    state.s += 4;
+    notes.push('灵泉供米：口粮 +2 · 纸料 +4');
+  }
+  if (hasEndlessBlessing(state, 'blessing_blood_pact')) {
+    const cap = 3;
+    if ((state.items.extraTurnCharm ?? 0) < cap) {
+      state.items.extraTurnCharm = Math.min(cap, (state.items.extraTurnCharm ?? 0) + 1);
+      notes.push('借更延寿：延更符 +1');
+    }
+  }
+  if (hasEndlessBlessing(state, 'blessing_iron_nerve') && state.helper.hired) {
+    state.helper.nerve = 10;
+  }
+  return notes.length > 0 ? `【旬初赐福补给】${notes.join(' · ')}。` : '';
+}
+
+export function chooseEndlessBlessing(state: GameState, blessingId: EndlessBlessingId): boolean {
+  if (!state.endless) return false;
+  const choices = state.pendingEndlessBlessingChoices ?? [];
+  if (!choices.includes(blessingId)) return false;
+  const def = ENDLESS_BLESSINGS[blessingId];
+  if (!def) return false;
+
+  state.endlessBlessings ??= [];
+  if (!state.endlessBlessings.includes(blessingId)) {
+    state.endlessBlessings.push(blessingId);
+  }
+  state.pendingEndlessBlessingChoices = [];
+
+  if (blessingId === 'blessing_ember_lantern') {
+    state.h = Math.max(0, state.h - 1);
+  } else if (blessingId === 'blessing_cinnabar_hand') {
+    state.s += 2;
+  } else if (blessingId === 'blessing_ward_craft') {
+    state.items.talisman += 1;
+  } else if (blessingId === 'blessing_iron_nerve') {
+    if (state.helper.hired) {
+      state.helper.nerve = 10;
+    } else {
+      state.m += 35;
+    }
+  } else if (blessingId === 'blessing_spirit_well') {
+    state.ration += 2;
+    state.s += 4;
+  } else if (blessingId === 'blessing_eye_of_yin') {
+    if (!state.informedDays.includes(state.day)) {
+      state.informedDays.push(state.day);
+    }
+  } else if (blessingId === 'blessing_merit_bell') {
+    state.pts += 8;
+  } else if (blessingId === 'blessing_blood_pact') {
+    state.items.extraTurnCharm = Math.min(3, (state.items.extraTurnCharm ?? 0) + 1);
+  }
+
+  const wave = state.endlessWave ?? getEndlessWave(state.day);
+  note(state, `【第 ${wave} 旬赐福 · ${def.name}】${def.detail}`);
+  return true;
+}
+
 export function enterEndlessMode(state: GameState): void {
   syncMetaFromState(state);
   const nextDay = Math.max(16, state.day + 1);
@@ -843,6 +930,8 @@ export function enterEndlessMode(state: GameState): void {
   state.endlessRetired = false;
   state.endlessWave = wave;
   state.endlessEdicts = edicts;
+  state.endlessBlessings = [];
+  state.pendingEndlessBlessingChoices = rollEndlessBlessingChoices(wave, []);
   state.endlessScore = state.endlessScore ?? 0;
   state.finalAuditDone = false;
   state.metaRecordedEnd = false;
@@ -873,10 +962,16 @@ export function retireEndlessRun(state: GameState): void {
   syncMetaFromState(state);
 }
 
-export function triggerMaxLevelEnding(state: GameState): boolean {
+export function triggerMaxLevelEnding(state: GameState, chosenEndingId?: EndingId): boolean {
   if (state.endless) return false;
   const lv = computeSystemLevel(state);
   if (!lv.isMax) return false;
+  if (chosenEndingId) {
+    const eligible = getEligibleEndings(state);
+    if (eligible.includes(chosenEndingId)) {
+      state.chosenEndingId = chosenEndingId;
+    }
+  }
   state.finalAuditDone = true;
   state.phase = 'end';
   state.phaseRemainingSec = 0;
@@ -950,6 +1045,10 @@ export function dawn(state: GameState): void {
   // 南桥乌篷船桨（溺死女学生信物）被动：晨雾拂净柜台，每日天亮阴气 −1
   const oarTriggered = hasToken(state, 'bridge_lantern_oar') && applyPassiveYinDrop(1);
 
+  // 无尽赐福「长明灯芯」被动：每日天明额外清阴 −1
+  const emberLanternTriggered =
+    hasEndlessBlessing(state, 'blessing_ember_lantern') && applyPassiveYinDrop(1);
+
   // 无尽律令「纸贵潮湿」：每日天明受潮阴气额外 +1
   const dampPaperHit = hasEndlessEdict(state, 'damp_paper');
   if (dampPaperHit) {
@@ -995,10 +1094,13 @@ export function dawn(state: GameState): void {
   const newWave = state.endless ? getEndlessWave(state.day) : 0;
   const enteredNewWave = Boolean(state.endless && newWave > prevWave);
   let waveBonusNote = '';
+  let waveBlessingSupplyNote = '';
   if (enteredNewWave) {
     const wonWavePeak = state.outcomes[prevDay] === 'success';
     state.endlessWave = newWave;
     state.endlessEdicts = rollEndlessEdicts(newWave);
+    waveBlessingSupplyNote = applyWaveRecurringBlessings(state);
+    state.pendingEndlessBlessingChoices = rollEndlessBlessingChoices(newWave, state.endlessBlessings ?? []);
     if (wonWavePeak) {
       const bonus = computeEndlessWaveBonus(prevWave);
       state.pts += bonus.pts;
@@ -1008,6 +1110,8 @@ export function dawn(state: GameState): void {
     } else {
       waveBonusNote = `【入旬换律】未能在第 ${prevDay} 日旬末大煞夜完胜，本旬守旬大赏作废。第 ${newWave} 旬新律令：${formatEndlessEdictsSummary(state.endlessEdicts)}。`;
     }
+  } else if (state.endless && getWaveDayIndex(state.day) !== 1) {
+    state.pendingEndlessBlessingChoices = [];
   }
 
   resetDailyTransientState(state, {
@@ -1019,8 +1123,8 @@ export function dawn(state: GameState): void {
   if (state.day !== 4) state.reliefEligible = false;
   if (state.day > 4) state.rumor = false;
 
-  // 望气知忌技能：每日天明自动洞悉今夜正规禁忌
-  if (hasSkill(state, 'sight_omen')) {
+  // 望气知忌技能 / 无尽赐福「照煞阴眼」：每日天明自动洞悉今夜正规禁忌
+  if (hasSkill(state, 'sight_omen') || hasEndlessBlessing(state, 'blessing_eye_of_yin')) {
     if (!state.informedDays.includes(state.day)) {
       state.informedDays.push(state.day);
     }
@@ -1029,7 +1133,8 @@ export function dawn(state: GameState): void {
       endless: Boolean(state.endless),
       isMaxLevel: computeSystemLevel(state).isMax
     });
-    note(state, `【望气知忌】晨雾映出今夜禁忌：「${tonightPreview.taboo}」，已自动核实入账。`);
+    const sourceTag = hasSkill(state, 'sight_omen') ? '望气知忌' : '照煞阴眼';
+    note(state, `【${sourceTag}】晨雾映出今夜禁忌：「${tonightPreview.taboo}」，已自动核实入账。`);
   }
 
   // 若有抽查余波且手上有支书盖章卡，自动抵消抽查
@@ -1060,9 +1165,9 @@ export function dawn(state: GameState): void {
     );
   } else if (state.day === 5) {
     state.d6Previewed = true;
-    note(state, '阿契提示：明晚起将迎首次顶格诡异夜，今晚须先过阴差对簿关。');
+    note(state, `第 ${state.day} 日天亮开铺，迎接活人订单。${state.ration === 0 ? '（注意：生存口粮已耗尽，请尽快用功德兑换！）' : ''}`);
   } else if (state.day === 6 || state.day === 10 || state.day === 13) {
-    note(state, `【阿契警报】第 ${state.day} 日今夜将迎 3 回合顶格诡异登门，白天务必备齐纸符、替纸人与生存口粮！`);
+    note(state, `第 ${state.day} 日天亮开铺，门外雾气较平日更沉。${state.ration === 0 ? '（注意：生存口粮已耗尽，请尽快用功德兑换！）' : ''}`);
   } else if (state.day === 14) {
     if (state.helper.hired) {
       state.helper.nerve = 10;
@@ -1108,6 +1213,12 @@ export function dawn(state: GameState): void {
   if (oarTriggered) {
     note(state, '【南桥乌篷船桨】门外江雾尽散，铺台涤去一缕寒湿（阴气 −1）。');
   }
+  if (emberLanternTriggered) {
+    note(state, '【长明灯芯】晨雾中双红灯余温未散，再涤阴气 −1。');
+  }
+  if (waveBlessingSupplyNote) {
+    note(state, waveBlessingSupplyNote);
+  }
   if (passiveFloorClamped && passiveFloor > 0) {
     note(
       state,
@@ -1126,7 +1237,7 @@ export function dawn(state: GameState): void {
     note(state, waveBonusNote);
   }
   if (state.endless && getWaveDayIndex(state.day) === 5) {
-    note(state, `【第 ${state.endlessWave ?? getEndlessWave(state.day)} 旬大煞警报】今夜大煞顶格诡降临，备妥延更符、纸符与替纸人，熬过即可选择挂印结业或续守下一旬！`);
+    note(state, `【第 ${state.endlessWave ?? getEndlessWave(state.day)} 旬末夜】今夜为本旬收束之夜，守过即可择定挂印或续守下一旬。`);
   }
 
   if (starveNote) {
@@ -1141,17 +1252,25 @@ export const MAX_NIGHT_TOOL_USES = 2;
 
 export function buildInspectionText(order: NightOrderDef, toolId: InspectionToolId): string {
   if (toolId === 'red_thread') {
-    if (order.inspection?.redThread) return `【红线墨斗】${order.inspection.redThread}`;
+    const custom = order.inspection?.redThread;
     if (order.isTrap) {
-      return `【红线墨斗 · 崩断示警】朱砂红线刚弹过门槛竟在半空「崩」然寸断！门外「${order.client}」并非守规夜客，实乃诱杀邪祟！`;
+      return custom
+        ? `【红线墨斗 · 崩断示警】${custom}（识破驱离额外 +3 功德）`
+        : `【红线墨斗 · 崩断示警】朱砂红线刚弹过门槛竟在半空「崩」然寸断！门外「${order.client}」并非守规夜客，实乃诱杀邪祟（识破驱离额外 +3 功德）！`;
     }
-    return `【红线墨斗 · 紧绷不颤】朱砂红线自门框弹直微颤却寸丝未断——「${order.client}」虽带阴气，却在永安正册之中，非诱杀陷阱。`;
+    return custom
+      ? `【红线墨斗 · 紧绷不颤】${custom}`
+      : `【红线墨斗 · 紧绷不颤】朱砂红线自门框弹直微颤却寸丝未断——「${order.client}」虽带阴气，却在永安正册之中，非诱杀陷阱。`;
   }
-  if (order.inspection?.bronzeMirror) return `【破旧铜镜】${order.inspection.bronzeMirror}`;
+  const customMirror = order.inspection?.bronzeMirror;
   if (order.isTrap) {
-    return `【破旧铜镜 · 照出破绽】铜镜斜映门外，镜中竟无此人正影，只浮出一行破绽：${order.trapClueHint ?? order.intelHintVerified}`;
+    return customMirror
+      ? `【破旧铜镜 · 镜犯阴煞】${customMirror}（直照诱杀反煞 · 阴气 +1）`
+      : `【破旧铜镜 · 照出破绽】铜镜斜映门外，镜中竟无此人正影，只浮出一行破绽：${order.trapClueHint ?? order.intelHintVerified}（直照诱杀反煞 · 阴气 +1）`;
   }
-  return `【破旧铜镜 · 照影核忌】铜镜映出此客真容与一行古篆忌讳：「${order.taboo}」（已自动核实今夜禁忌）。`;
+  return customMirror
+    ? `【破旧铜镜 · 照影破执】${customMirror}（已核忌 · 今夜初局 −1）`
+    : `【破旧铜镜 · 照影破执】铜镜映出此客真容与一行古篆忌讳：「${order.taboo}」（已自动核实今夜禁忌，且今夜接单初局 −1）。`;
 }
 
 export function getNightInspectionFeedback(state: GameState, order: NightOrderDef): string | null {
@@ -1178,12 +1297,66 @@ export function inspectNightGuest(
   state.inspectedNightOrderIds[order.id] = [...prevUsed, toolId];
   state.nightToolUsesToday += 1;
 
-  if (toolId === 'bronze_mirror' && !order.isTrap && !state.informedDays.includes(state.day)) {
-    state.informedDays.push(state.day);
+  let extraMirrorNote = '';
+  if (toolId === 'bronze_mirror') {
+    if (order.isTrap) {
+      state.h += 1;
+    } else {
+      if (!state.informedDays.includes(state.day)) {
+        state.informedDays.push(state.day);
+      }
+      if (computeSystemLevel(state).level >= 8) {
+        state.h = Math.max(0, state.h - 1);
+        extraMirrorNote = '【古镜成阵】门楣大铜镜共鸣清阴 −1。';
+      }
+    }
   }
-  const text = buildInspectionText(order, toolId);
+  const text = `${buildInspectionText(order, toolId)}${extraMirrorNote ? ` ${extraMirrorNote}` : ''}`;
   note(state, text);
   return text;
+}
+
+function buildNightToolMoves(state: GameState, order: NightOrderDef): ActionOption[] {
+  const toolMoves: ActionOption[] = [];
+  const unlockedTools = state.unlockedTools ?? [];
+  const inspectedList = state.inspectedNightOrderIds?.[order.id] ?? [];
+  const usesLeft = Math.max(0, MAX_NIGHT_TOOL_USES - (state.nightToolUsesToday ?? 0));
+  if (unlockedTools.includes('red_thread')) {
+    const already = inspectedList.includes('red_thread');
+    toolMoves.push({
+      id: `inspect_red_thread_${order.id}`,
+      title: already ? '红线墨斗 · 已测邪' : '法器 · 红线墨斗测邪',
+      detail: already
+        ? order.isTrap
+          ? '红线已寸断 · 识破额外 +3 功德'
+          : '红线未断 · 非诱杀邪祟'
+        : `零风险辨伪 · 破诱杀 +3 功德（余 ${usesLeft}/${MAX_NIGHT_TOOL_USES} 次）`,
+      skill: true,
+      reason: already ? '已对此客弹过红线' : usesLeft <= 0 ? '今夜法器勘验次数已用尽' : '',
+      run: () => {
+        inspectNightGuest(state, order, 'red_thread');
+      }
+    });
+  }
+  if (unlockedTools.includes('bronze_mirror')) {
+    const already = inspectedList.includes('bronze_mirror');
+    const hasMirrorResonance = computeSystemLevel(state).level >= 8;
+    toolMoves.push({
+      id: `inspect_bronze_mirror_${order.id}`,
+      title: already ? '破旧铜镜 · 已照影' : '法器 · 破旧铜镜照影',
+      detail: already
+        ? order.isTrap
+          ? '已照出诱杀破绽（反煞阴气 +1）'
+          : '已核忌 · 今夜进场初局 −1'
+        : `正客核忌且初局 −1${hasMirrorResonance ? '/清阴−1' : ''} · 误照诱杀阴+1（余 ${usesLeft}/${MAX_NIGHT_TOOL_USES}）`,
+      skill: true,
+      reason: already ? '已对此客照过铜镜' : usesLeft <= 0 ? '今夜法器勘验次数已用尽' : '',
+      run: () => {
+        inspectNightGuest(state, order, 'bronze_mirror');
+      }
+    });
+  }
+  return toolMoves;
 }
 
 export function buildNightBoardMoves(state: GameState): ActionOption[] {
@@ -1211,17 +1384,22 @@ export function buildNightBoardMoves(state: GameState): ActionOption[] {
       const finished = stepIdx >= totalBeats - 1;
 
       if (!finished) {
-        const replyPrompt =
-          stepIdx === 0
-            ? '「站稳门槛外，报明来意」'
-            : stepIdx === totalBeats - 2
-              ? '「规矩说透，我再定接不接」'
-              : '「……接着往下说」';
-        return [
+        const nightProfile = getCharacterForNightOrder(order);
+        const meta = loadMetaArchive();
+        const toolMovesMid = buildNightToolMoves(state, order);
+        const inspectedMid = (state.inspectedNightOrderIds?.[order.id]?.length ?? 0) > 0;
+        const canSkipNightDialogue =
+          inspectedMid ||
+          Boolean(state.endless) ||
+          (state.visitRecords ?? []).some((r) => r.characterId === nightProfile.id || r.orderId === order.id) ||
+          (meta.runsCompleted > 0 && meta.metCharacterIds.includes(nightProfile.id));
+        const advance = getDialogueAdvancePrompt(beats, stepIdx, true);
+        const midMoves: ActionOption[] = [
           {
             id: 'advance_night_dialogue',
-            title: replyPrompt,
-            detail: '盘问来意与破绽，听完再定',
+            title: advance.title,
+            detail: advance.detail,
+            badge: advance.badge,
             primary: true,
             run: () => {
               state.dialogueStep = Math.min(totalBeats - 1, state.dialogueStep + 1);
@@ -1230,17 +1408,33 @@ export function buildNightBoardMoves(state: GameState): ActionOption[] {
               }
             }
           },
-          {
-            id: 'back_to_night_board',
-            title: '先听别家',
-            detail: '返回今夜来客',
+          ...toolMovesMid
+        ];
+        if (canSkipNightDialogue) {
+          midMoves.push({
+            id: 'skip_night_dialogue',
+            title: inspectedMid ? '直入决断' : '直入正题',
+            detail: inspectedMid ? '已勘验底细 · 立即接拒' : '旧识略过盘问 · 立即接拒',
             presentation: 'control',
             run: () => {
-              state.selectedNightOrderId = null;
-              state.dialogueStep = 0;
+              state.dialogueStep = totalBeats - 1;
+              if (!state.listenedOrderIds.includes(order.id)) {
+                state.listenedOrderIds.push(order.id);
+              }
             }
+          });
+        }
+        midMoves.push({
+          id: 'back_to_night_board',
+          title: '先听别家',
+          detail: '返回今夜来客',
+          presentation: 'control',
+          run: () => {
+            state.selectedNightOrderId = null;
+            state.dialogueStep = 0;
           }
-        ];
+        });
+        return midMoves;
       }
 
       if (!state.listenedOrderIds.includes(order.id)) {
@@ -1314,42 +1508,7 @@ export function buildNightBoardMoves(state: GameState): ActionOption[] {
                 ? '婉拒此位 · 仍可转听别家'
                 : '疑有破绽 · 严词拒接守门';
 
-      const toolMoves: ActionOption[] = [];
-      const unlockedTools = state.unlockedTools ?? [];
-      const inspectedList = state.inspectedNightOrderIds?.[order.id] ?? [];
-      const usesLeft = Math.max(0, MAX_NIGHT_TOOL_USES - (state.nightToolUsesToday ?? 0));
-      if (unlockedTools.includes('red_thread')) {
-        const already = inspectedList.includes('red_thread');
-        toolMoves.push({
-          id: `inspect_red_thread_${order.id}`,
-          title: already ? '红线墨斗 · 已测邪' : '法器 · 红线墨斗测邪',
-          detail: already
-            ? order.isTrap
-              ? '红线已寸断 · 确系诱杀'
-              : '红线未断 · 非诱杀邪祟'
-            : `免费勘验 · 辨真伪（今夜余 ${usesLeft}/${MAX_NIGHT_TOOL_USES} 次）`,
-          skill: true,
-          reason: already ? '已对此客弹过红线' : usesLeft <= 0 ? '今夜法器勘验次数已用尽' : '',
-          run: () => {
-            inspectNightGuest(state, order, 'red_thread');
-          }
-        });
-      }
-      if (unlockedTools.includes('bronze_mirror')) {
-        const already = inspectedList.includes('bronze_mirror');
-        toolMoves.push({
-          id: `inspect_bronze_mirror_${order.id}`,
-          title: already ? '破旧铜镜 · 已照影' : '法器 · 破旧铜镜照影',
-          detail: already
-            ? '已照出此客底细与禁忌'
-            : `免费勘验 · 显真身核忌（今夜余 ${usesLeft}/${MAX_NIGHT_TOOL_USES} 次）`,
-          skill: true,
-          reason: already ? '已对此客照过铜镜' : usesLeft <= 0 ? '今夜法器勘验次数已用尽' : '',
-          run: () => {
-            inspectNightGuest(state, order, 'bronze_mirror');
-          }
-        });
-      }
+      const toolMoves = buildNightToolMoves(state, order);
 
       const deferMoves: ActionOption[] = canDefer
         ? [
@@ -1417,7 +1576,7 @@ export function buildNightBoardMoves(state: GameState): ActionOption[] {
         {
           id: 'replay_night_dialogue',
           title: '重听经过',
-          detail: '细查破绽',
+          detail: '细听来意',
           presentation: 'control',
           run: () => {
             state.dialogueStep = 0;

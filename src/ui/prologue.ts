@@ -118,9 +118,9 @@ const PROLOGUE_BEATS: PrologueBeat[] = [
     titlePos: [22, 18],
     panels: [
       {
-        x: 22,
-        y: 60,
-        width: 242,
+        x: 16,
+        y: 120,
+        width: 172,
         style: 'narrator',
         text: '据街坊说，前任掌柜沈清晏十日前一夜蒸发，铺里只剩满架素白纸马、门楣「纸」「火」两盏不灭红灯，以及柜角老竹凳上一尊端坐的红袍纸人。',
         delay: 0.08
@@ -134,7 +134,7 @@ const PROLOGUE_BEATS: PrologueBeat[] = [
         delay: 0.28
       }
     ],
-    comicSfx: [{ text: '铛…', x: 236, y: 274, size: 22, tint: 'crimson', tilt: -0.08 }]
+    comicSfx: [{ text: '铛…', x: 486, y: 108, size: 22, tint: 'crimson', tilt: -0.06 }]
   },
   {
     id: 'beat-3',
@@ -265,9 +265,6 @@ export function createPrologueController(sfx: SfxEngine): PrologueController {
   const canvas = document.getElementById('prologue-canvas') as HTMLCanvasElement;
   const titleEl = document.getElementById('prologue-title') as HTMLElement;
   const a11yEl = document.getElementById('prologue-a11y') as HTMLElement;
-  const dotsEl = document.getElementById('prologue-dots') as HTMLElement;
-  const prevBtn = document.getElementById('prologue-prev') as HTMLButtonElement;
-  const nextBtn = document.getElementById('prologue-next') as HTMLButtonElement;
   const skipBtn = document.getElementById('prologue-skip') as HTMLButtonElement;
 
   const ctx = canvas.getContext('2d')!;
@@ -292,26 +289,12 @@ export function createPrologueController(sfx: SfxEngine): PrologueController {
   let finishCb: (() => void) | null = null;
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
-  function renderDots() {
-    dotsEl.innerHTML = PROLOGUE_BEATS.map(
-      (b, i) =>
-        `<button type="button" class="p-dot-btn" data-beat="${i}" role="tab" aria-selected="${
-          i === beatIdx ? 'true' : 'false'
-        }" aria-label="${b.chapter}：${b.title}" title="${b.chapter} · ${b.title}"><i class="p-dot${
-          i === beatIdx ? ' active' : i < beatIdx ? ' done' : ''
-        }"></i></button>`
-    ).join('');
-  }
-
   function applyBeat(idx: number) {
     beatIdx = idx;
     beatStart = performance.now();
     const beat = PROLOGUE_BEATS[idx];
     titleEl.textContent = `${beat.chapter} · ${beat.title}`;
     a11yEl.textContent = `${beat.speaker}：${beat.lines.join(' ')}`;
-    prevBtn.hidden = idx === 0;
-    nextBtn.textContent = beat.buttonText;
-    renderDots();
 
     if (beat.sfx === 'omen') sfx.omen();
     else if (beat.sfx === 'gust') sfx.gust();
@@ -348,21 +331,10 @@ export function createPrologueController(sfx: SfxEngine): PrologueController {
     applyBeat(beatIdx - 1);
   }
 
-  nextBtn.addEventListener('click', advance);
-  prevBtn.addEventListener('click', goPrev);
   canvas.addEventListener('click', advance);
   skipBtn.addEventListener('click', () => {
     sfx.paper();
     closePrologue();
-  });
-
-  dotsEl.addEventListener('click', (event) => {
-    const btn = (event.target as HTMLElement).closest<HTMLButtonElement>('.p-dot-btn');
-    if (!btn) return;
-    const targetIdx = Number(btn.dataset.beat);
-    if (!Number.isNaN(targetIdx) && targetIdx >= 0 && targetIdx < PROLOGUE_BEATS.length && targetIdx !== beatIdx) {
-      applyBeat(targetIdx);
-    }
   });
 
   document.addEventListener('keydown', (event) => {
@@ -381,7 +353,7 @@ export function createPrologueController(sfx: SfxEngine): PrologueController {
     } else if (event.key === ' ' || event.key === 'Enter') {
       const targetEl = event.target as HTMLElement | null;
       const focusedBtn = targetEl?.closest('button');
-      if (focusedBtn && focusedBtn !== nextBtn) return;
+      if (focusedBtn) return;
       event.preventDefault();
       advance();
     }
@@ -484,7 +456,11 @@ export function createPrologueController(sfx: SfxEngine): PrologueController {
       ctx.save();
       ctx.globalAlpha = hintAlpha;
       ctx.font = `600 11.5px ${SERIF_FONT}`;
-      const hint = beatIdx + 1 < PROLOGUE_BEATS.length ? '点击画面翻阅下一幕 ▸' : '点击画面落印开张 ▸';
+      const progress = `${beatIdx + 1}/${PROLOGUE_BEATS.length}`;
+      const hint =
+        beatIdx + 1 < PROLOGUE_BEATS.length
+          ? `${progress} · 点击画面翻阅下一幕 ▸`
+          : `${progress} · 点击画面落印开张 ▸`;
       const tw = ctx.measureText(hint).width;
       const pw = tw + 22;
       const ph = 20;
@@ -528,7 +504,7 @@ export function createPrologueController(sfx: SfxEngine): PrologueController {
         if (open) overlay.classList.add('show');
       });
       applyBeat(0);
-      nextBtn.focus({ preventScroll: true });
+      canvas.focus({ preventScroll: true });
       if (!reducedMotion.matches) {
         cancelAnimationFrame(raf);
         raf = requestAnimationFrame(loop);

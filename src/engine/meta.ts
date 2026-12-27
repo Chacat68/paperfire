@@ -59,7 +59,8 @@ export function createEmptyMetaArchive(): MetaArchive {
   };
 }
 
-export function evaluateEnding(state: GameState): EndingId {
+/** 返回当前状态满足条件的全部可选结局（按默认优先级排序），供多结局同时达成时由玩家自选落印 */
+export function getEligibleEndings(state: GameState): EndingId[] {
   const isFullCampaign = state.maxDay >= 15;
   const allDiaries = (state.diaryPageIds?.length ?? 0) >= 5;
   const nightSuccessCount = Object.values(state.outcomes).filter((o) => o === 'success').length;
@@ -70,33 +71,41 @@ export function evaluateEnding(state: GameState): EndingId {
   ).length;
   const skillsCount = state.learnedSkills?.length ?? 0;
 
+  const eligible: EndingId[] = [];
+
   // 1. 真结局 · 阴阳两安（真相破契线：集齐五篇日记、清零把柄、阴阳口碑兼备）
-  const trueEnding =
+  if (
     isFullCampaign &&
     allDiaries &&
     state.h < 10 &&
     state.handle === 0 &&
     state.ty >= 8 &&
-    state.tn >= 6;
-  if (trueEnding) return 'true_ending';
+    state.tn >= 6
+  ) {
+    eligible.push('true_ending');
+  }
 
   // 2. 烟火结局 · 老街灯火（人间情义线：深耕老街因果回响 ≥ 4、雇佣小栓且阳间口碑极高）
-  const streetPatron =
+  if (
     isFullCampaign &&
     echoCount >= 4 &&
     state.helper.hired &&
     state.ty >= 10 &&
-    state.h < 12;
-  if (streetPatron) return 'street_patron';
+    state.h < 12
+  ) {
+    eligible.push('street_patron');
+  }
 
   // 3. 异闻结局 · 百诡共契（奇客万象线：收存 ≥ 3 件异闻信物或 ≥ 6 件总信物、识破 ≥ 3 次诱杀且夜誉高）
-  const folkloreWarden =
+  if (
     isFullCampaign &&
     (viralTokenCount >= 3 || state.tokens.length >= 6) &&
     trapsExposedCount >= 3 &&
     state.tn >= 7 &&
-    state.h < 14;
-  if (folkloreWarden) return 'folklore_warden';
+    state.h < 14
+  ) {
+    eligible.push('folklore_warden');
+  }
 
   // 4. 宿命结局 · 永安镇魂（守规稳健线：阴气受控、把柄清零且稳健成业）
   if (
@@ -104,16 +113,26 @@ export function evaluateEnding(state: GameState): EndingId {
     state.handle === 0 &&
     (state.m >= 60 || nightSuccessCount >= 6 || (isFullCampaign && (Boolean(state.finalAuditDone) || state.outcomes[15] === 'success')))
   ) {
-    return 'steady_foot';
+    eligible.push('steady_foot');
   }
+
+  if (eligible.length > 0) return eligible;
 
   // 5. 破局结局 · 焚铺游方（独行断契线：阴气未失控且具备自保本领或基本街坊交情）
   if (state.h < 12 && (state.ty >= 4 || skillsCount >= 4 || trapsExposedCount >= 2)) {
-    return 'barely_open';
+    return ['barely_open'];
   }
 
   // 6. 沉沦结局 · 冥墟易主（阴气失控或暗债缠身）
-  return 'debt_left';
+  return ['debt_left'];
+}
+
+export function evaluateEnding(state: GameState): EndingId {
+  const eligible = getEligibleEndings(state);
+  if (state.chosenEndingId && eligible.includes(state.chosenEndingId)) {
+    return state.chosenEndingId;
+  }
+  return eligible[0];
 }
 
 function sanitizeCharacterIds(ids: unknown): string[] {

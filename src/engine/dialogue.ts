@@ -1,7 +1,7 @@
 import type { DialogueBeat } from '../data/types';
 
 /** 单次对白框推荐最大可见字数（约 2 行清爽漫画排版，超出则自动拆成多页播放） */
-export const MAX_DIALOGUE_LINE_CHARS = 44;
+export const MAX_DIALOGUE_LINE_CHARS = 58;
 
 const SOFT_ORPHAN_SLACK = 5;
 const MIN_TAIL_CHARS = 8;
@@ -209,4 +209,69 @@ export function paginateDialogueBeats(
     paginatedCache.set(beats, expanded);
   }
   return expanded;
+}
+
+const DAY_BEAT_PROMPTS = [
+  { title: '「请讲，这单有何讲究？」', hint: '听明来意' },
+  { title: '「尺寸料子怎么定？」', hint: '细问要求' },
+  { title: '「交期与细节如何？」', hint: '核清细节' },
+  { title: '「接着说，我记在账上」', hint: '听完再定' }
+] as const;
+
+const NIGHT_BEAT_PROMPTS = [
+  { title: '「站稳门槛外，报明来意」', hint: '听清来意' },
+  { title: '「这单要扎什么、怎么交？」', hint: '核清要求' },
+  { title: '「还有何话未说清？」', hint: '继续听讲' },
+  { title: '「把话说透，莫藏掖」', hint: '细听来意' }
+] as const;
+
+/**
+ * 生成不重复、带进度感的对白推进按钮文案：
+ * - 若下一页属于同一段超长台词的续句（nextBeat.cue === ''），显示「继续往下听」而非假装玩家反复插话；
+ * - 若切入新一段台词，则按段序与终段节点轮换，确保相邻两步绝不出现相同按钮文案。
+ */
+export function getDialogueAdvancePrompt(
+  beats: DialogueBeat[],
+  stepIdx: number,
+  isNight: boolean
+): { title: string; detail: string; badge: string } {
+  const total = Math.max(1, beats.length);
+  const currentNum = Math.min(total, Math.max(1, stepIdx + 1));
+  const nextBeat = beats[stepIdx + 1];
+  const isFinalStep = stepIdx >= total - 2;
+  const isContinuation = Boolean(nextBeat && !nextBeat.cue);
+
+  if (isContinuation) {
+    const prevWasContinuation = Boolean(stepIdx > 0 && !beats[stepIdx]?.cue);
+    const title = isFinalStep
+      ? '听完最后一句'
+      : prevWasContinuation
+        ? '听清下句交代'
+        : '继续往下听';
+    const detail = isFinalStep
+      ? `第 ${currentNum}/${total} 句 · 听完即${isNight ? '决断' : '择工艺'}`
+      : `第 ${currentNum}/${total} 句 · 听完这段话`;
+    return { title, detail, badge: `继续 ${currentNum}/${total}` };
+  }
+
+  if (isFinalStep) {
+    return {
+      title: isNight ? '「规矩说透，我再定接不接」' : '「还有什么忌讳要求？」',
+      detail: `第 ${currentNum}/${total} 句 · 听完即${isNight ? '决断' : '择工艺'}`,
+      badge: `${isNight ? '盘问' : '回话'} ${currentNum}/${total}`
+    };
+  }
+
+  // 统计当前已历经的独立说话段序号，避免长句拆分导致段序跳跃重复
+  let beatOrder = 0;
+  for (let i = 1; i <= stepIdx && i < beats.length; i++) {
+    if (beats[i].cue) beatOrder += 1;
+  }
+  const pool = isNight ? NIGHT_BEAT_PROMPTS : DAY_BEAT_PROMPTS;
+  const entry = pool[beatOrder % pool.length];
+  return {
+    title: entry.title,
+    detail: `第 ${currentNum}/${total} 句 · ${entry.hint}`,
+    badge: `${isNight ? '盘问' : '回话'} ${currentNum}/${total}`
+  };
 }

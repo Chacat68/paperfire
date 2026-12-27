@@ -47,6 +47,7 @@ export interface ShopLightingMod {
   l1Boost: number;
   l2Boost: number;
   candleBoost: number;
+  nightLampLitAlpha: number;
   roomWarmth: number;
   chillDim: number;
 }
@@ -109,10 +110,15 @@ interface FxSweep {
   eerie?: boolean;
 }
 
-const BACKDROP_W = 1600;
-const BACKDROP_H = 900;
+const BACKDROP_W = 1376;
+const BACKDROP_H = 768;
 
-/** Maps normalized 0..1 coordinates on the 16:9 shop backdrop to screen pixels (matching object-fit: cover; object-position: 50% 48%) */
+// Exact brass kerosene lamp anchor measured from public/scenes/shop-day.avif & shop-night.avif (1376x768)
+const KEROSENE_WICK_BX = 0.7806;
+const KEROSENE_WICK_BASE_BY = 0.779;
+const KEROSENE_BULB_BY = 0.744;
+
+/** Maps normalized 0..1 coordinates on the shop backdrop (1376x768) to screen pixels (matching object-fit: cover; object-position: 50% 48%) */
 export function backdropToScreen(
   bx: number,
   by: number,
@@ -225,6 +231,8 @@ export function createShopInteractController() {
   let rightLanternAmp = 0;
   let rightLanternPhase = 0;
   let candleEnergy = 0;
+  let nightLampLit = false;
+  let nightLampLitAlpha = 0;
   let roomWarmth = 0;
   let chillDim = 0;
   let incenseBoost = 0;
@@ -344,7 +352,8 @@ export function createShopInteractController() {
     const [px, py] = backdropToScreen(def.bx, def.by, viewW, viewH);
     const count = clickCounters.get(propId) ?? 0;
     clickCounters.set(propId, count + 1);
-    const info = pickPropWhisper(propId, state, night, shopLevel, count);
+    const wasNightLampLit = nightLampLit;
+    const info = pickPropWhisper(propId, state, night, shopLevel, count, wasNightLampLit);
 
     switch (propId) {
       case 'lantern_left':
@@ -399,13 +408,26 @@ export function createShopInteractController() {
         spawnRipple(px, py - 26, 6, 68, '232, 184, 118', 0.85, 1.1, 0.36);
         break;
 
-      case 'candle_lamp':
-        candleEnergy = Math.min(1.5, candleEnergy + 1.05);
-        roomWarmth = Math.min(1.2, roomWarmth + 0.85);
-        spawnEmbers(px, py - 18, 16, state.h >= 10 ? '138, 212, 224' : '255, 202, 108', 24, 72);
-        spawnRipple(px, py - 14, 12, 134, '248, 184, 92', 0.95, 1.8);
-        sweeps.push({ kind: 'warmth', age: 0, life: 1.05 });
+      case 'candle_lamp': {
+        const [kx, ky] = backdropToScreen(KEROSENE_WICK_BX, KEROSENE_BULB_BY + 0.012, viewW, viewH);
+        const justIgnited = night && !nightLampLit;
+        if (night) {
+          nightLampLit = true;
+        }
+        candleEnergy = justIgnited ? 1.5 : Math.min(1.5, candleEnergy + 1.05);
+        roomWarmth = justIgnited ? 1.25 : Math.min(1.2, roomWarmth + 0.85);
+        spawnEmbers(
+          kx,
+          ky,
+          justIgnited ? 22 : 16,
+          state.h >= 10 ? '138, 212, 224' : '255, 206, 114',
+          22,
+          justIgnited ? 82 : 70
+        );
+        spawnRipple(kx, ky + 4, 10, justIgnited ? 156 : 134, '248, 184, 92', 0.98, 1.9);
+        sweeps.push({ kind: 'warmth', age: 0, life: 1.1 });
         break;
+      }
 
       case 'paper_horse':
         spawnPaperScraps(px, py, 10, night, false);
@@ -498,10 +520,10 @@ export function createShopInteractController() {
   function triggerActionFx(kind: ShopActionFxKind, viewW: number, viewH: number, night: boolean) {
     const [cx, cy] = backdropToScreen(0.5, 0.82, viewW, viewH);
     const [dx, dy] = backdropToScreen(0.5, 0.48, viewW, viewH);
-    const [lx1, ly1] = backdropToScreen(0.205, 0.205, viewW, viewH);
-    const [lx2, ly2] = backdropToScreen(0.795, 0.205, viewW, viewH);
-    const [ix, iy] = backdropToScreen(0.136, 0.78, viewW, viewH);
-    const [kx, ky] = backdropToScreen(0.882, 0.76, viewW, viewH);
+    const [lx1, ly1] = backdropToScreen(0.25, 0.16, viewW, viewH);
+    const [lx2, ly2] = backdropToScreen(0.75, 0.16, viewW, viewH);
+    const [ix, iy] = backdropToScreen(0.14, 0.79, viewW, viewH);
+    const [kx, ky] = backdropToScreen(KEROSENE_WICK_BX, KEROSENE_BULB_BY + 0.012, viewW, viewH);
 
     switch (kind) {
       case 'craft':
@@ -513,6 +535,9 @@ export function createShopInteractController() {
         break;
 
       case 'candle':
+        if (night) {
+          nightLampLit = true;
+        }
         candleEnergy = 1.5;
         roomWarmth = 1.25;
         leftLanternAmp = Math.min(1.3, leftLanternAmp + 0.65);
@@ -631,7 +656,7 @@ export function createShopInteractController() {
     const [px, py] = backdropToScreen(prop.bx, prop.by, viewW, viewH);
     return {
       propId: prop.id,
-      label: getPropLabel(prop.id, state, night, shopLevel),
+      label: getPropLabel(prop.id, state, night, shopLevel, nightLampLit),
       screenX: px,
       screenY: py + prop.hoverOffsetY * Math.min(viewW, viewH) * 0.42
     };
@@ -677,6 +702,15 @@ export function createShopInteractController() {
     chillDim = Math.max(0, chillDim - dt * 0.78);
     incenseBoost = Math.max(0, incenseBoost - dt * 0.55);
 
+    if (!night) {
+      nightLampLit = false;
+      nightLampLitAlpha = 0;
+    } else if (nightLampLit) {
+      nightLampLitAlpha = Math.min(1, nightLampLitAlpha + dt * 3.8);
+    } else {
+      nightLampLitAlpha = Math.max(0, nightLampLitAlpha - dt * 4.0);
+    }
+
     const activeFocus = linkedProp ?? hoveredProp;
     if (activeFocus) {
       lastFocusedProp = activeFocus;
@@ -695,7 +729,7 @@ export function createShopInteractController() {
 
     // Gentle living ambient incense wisp rising from the bronze burner
     if (!inStreet && !slow && seconds >= nextAmbientSmokeAt) {
-      const [ix, iy] = backdropToScreen(0.112, 0.665, viewW, viewH);
+      const [ix, iy] = backdropToScreen(0.14, 0.785, viewW, viewH);
       spawnSmoke(ix, iy, 1, night ? '156, 206, 208' : '198, 214, 210', 12, 0.68 + incenseBoost * 0.35);
       nextAmbientSmokeAt = seconds + (incenseBoost > 0.2 ? 0.16 : 0.58);
     }
@@ -753,9 +787,192 @@ export function createShopInteractController() {
       l1Boost: leftLanternAmp * 0.22,
       l2Boost: rightLanternAmp * 0.22,
       candleBoost: candleEnergy * 0.26,
+      nightLampLitAlpha,
       roomWarmth,
       chillDim
     };
+  }
+
+  function drawKeroseneLampLit(
+    ctx: CanvasRenderingContext2D,
+    viewW: number,
+    viewH: number,
+    seconds: number,
+    night: boolean,
+    slow: boolean
+  ) {
+    const litAlpha = night ? nightLampLitAlpha : Math.min(1, candleEnergy * 0.75);
+    if (litAlpha <= 0.005) return;
+
+    const scale = Math.max(viewW / BACKDROP_W, viewH / BACKDROP_H);
+    const drawW = BACKDROP_W * scale;
+    const drawH = BACKDROP_H * scale;
+    const [wickX, wickY] = backdropToScreen(KEROSENE_WICK_BX, KEROSENE_WICK_BASE_BY, viewW, viewH);
+    const [bulbX, bulbY] = backdropToScreen(KEROSENE_WICK_BX, KEROSENE_BULB_BY, viewW, viewH);
+
+    const sway = slow ? 0 : Math.sin(seconds * 6.2) * 1.15 * scale + Math.sin(seconds * 11.4) * 0.55 * scale;
+    const breathe = slow ? 0 : Math.sin(seconds * 4.9) * 0.055 + Math.sin(seconds * 12.7) * 0.03;
+    const flicker = slow ? 0.5 : 0.5 + 0.32 * Math.sin(seconds * 7.1) + 0.18 * Math.sin(seconds * 14.3);
+    const flare = 1 + candleEnergy * 0.24;
+
+    const flameH = drawH * 0.044 * (1 + breathe) * flare;
+    const flameW = drawW * 0.0086 * (1 - breathe * 0.35) * (1 + candleEnergy * 0.14);
+    const bulbRx = drawW * 0.0245;
+    const bulbRy = drawH * 0.05;
+
+    ctx.save();
+
+    if (night) {
+      // 1. Warm outer aura spilling onto the glass chimney, wall & brass base
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      const outerRad = bulbRy * (3.7 + candleEnergy * 0.9);
+      drawGlowSprite(
+        ctx,
+        'soft',
+        '248, 174, 82',
+        bulbX,
+        bulbY + bulbRy * 0.14,
+        outerRad,
+        outerRad * 0.92,
+        Math.min(0.68, (0.36 + flicker * 0.09 + candleEnergy * 0.18) * litAlpha)
+      );
+
+      // 2. Warm golden glow filling the curved glass bulb interior (matches shop-day.avif glass tint)
+      const glassGrad = ctx.createRadialGradient(
+        wickX,
+        wickY - flameH * 0.42,
+        flameW * 0.35,
+        bulbX,
+        bulbY,
+        bulbRy * 1.18
+      );
+      glassGrad.addColorStop(0, `rgba(255, 236, 174, ${(0.64 * litAlpha).toFixed(3)})`);
+      glassGrad.addColorStop(0.45, `rgba(248, 186, 88, ${(0.38 * litAlpha).toFixed(3)})`);
+      glassGrad.addColorStop(0.82, `rgba(222, 132, 48, ${(0.14 * litAlpha).toFixed(3)})`);
+      glassGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = glassGrad;
+      ctx.beginPath();
+      ctx.ellipse(bulbX, bulbY + bulbRy * 0.04, bulbRx * 1.12, bulbRy * 1.12, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Subtle warm glow rising into the narrow upper chimney neck
+      const neckGrad = ctx.createLinearGradient(bulbX, bulbY - bulbRy * 0.4, bulbX, bulbY - bulbRy * 1.95);
+      neckGrad.addColorStop(0, `rgba(252, 206, 118, ${(0.22 * litAlpha).toFixed(3)})`);
+      neckGrad.addColorStop(1, 'rgba(252, 188, 92, 0)');
+      ctx.fillStyle = neckGrad;
+      ctx.beginPath();
+      ctx.ellipse(bulbX, bulbY - bulbRy * 1.05, bulbRx * 0.56, bulbRy * 0.85, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Warm golden highlight on the brass burner crown & oil tank shoulder directly beneath the flame
+      drawGlowSprite(
+        ctx,
+        'soft',
+        '252, 194, 102',
+        wickX,
+        wickY + drawH * 0.016,
+        bulbRx * 1.25,
+        drawH * 0.032,
+        0.34 * litAlpha
+      );
+      ctx.restore();
+
+      // 3. Hand-painted multi-layer teardrop flame anchored at the brass wick
+      const drawTeardrop = (
+        baseX: number,
+        baseY: number,
+        halfW: number,
+        height: number,
+        tipDx: number
+      ) => {
+        ctx.beginPath();
+        ctx.moveTo(baseX, baseY);
+        ctx.bezierCurveTo(
+          baseX - halfW * 1.18,
+          baseY - height * 0.16,
+          baseX - halfW * 0.92 + tipDx * 0.35,
+          baseY - height * 0.62,
+          baseX + tipDx,
+          baseY - height
+        );
+        ctx.bezierCurveTo(
+          baseX + halfW * 0.92 + tipDx * 0.35,
+          baseY - height * 0.62,
+          baseX + halfW * 1.18,
+          baseY - height * 0.16,
+          baseX,
+          baseY
+        );
+        ctx.closePath();
+      };
+
+      // Outer warm orange-amber halo teardrop
+      const outerFlameGrad = ctx.createLinearGradient(wickX, wickY, wickX + sway, wickY - flameH * 1.15);
+      outerFlameGrad.addColorStop(0, `rgba(255, 168, 52, ${(0.88 * litAlpha).toFixed(3)})`);
+      outerFlameGrad.addColorStop(0.55, `rgba(255, 208, 92, ${(0.68 * litAlpha).toFixed(3)})`);
+      outerFlameGrad.addColorStop(1, `rgba(255, 232, 142, ${(0.14 * litAlpha).toFixed(3)})`);
+      ctx.fillStyle = outerFlameGrad;
+      drawTeardrop(wickX, wickY + scale * 0.8, flameW * 1.32, flameH * 1.14, sway * 1.15);
+      ctx.fill();
+
+      // Main bright golden flame body
+      const mainFlameGrad = ctx.createLinearGradient(wickX, wickY, wickX + sway, wickY - flameH * 1.04);
+      mainFlameGrad.addColorStop(0, `rgba(255, 224, 124, ${(0.98 * litAlpha).toFixed(3)})`);
+      mainFlameGrad.addColorStop(0.38, `rgba(255, 248, 198, ${(0.99 * litAlpha).toFixed(3)})`);
+      mainFlameGrad.addColorStop(0.78, `rgba(255, 236, 152, ${(0.96 * litAlpha).toFixed(3)})`);
+      mainFlameGrad.addColorStop(1, `rgba(255, 196, 84, ${(0.62 * litAlpha).toFixed(3)})`);
+      ctx.fillStyle = mainFlameGrad;
+      drawTeardrop(wickX, wickY, flameW * 1.02, flameH * 1.04, sway);
+      ctx.fill();
+
+      // Luminous cream-white hot core
+      const coreGrad = ctx.createLinearGradient(wickX, wickY - flameH * 0.06, wickX + sway * 0.5, wickY - flameH * 0.82);
+      coreGrad.addColorStop(0, `rgba(255, 255, 244, ${(1.0 * litAlpha).toFixed(3)})`);
+      coreGrad.addColorStop(0.68, `rgba(255, 252, 226, ${(0.98 * litAlpha).toFixed(3)})`);
+      coreGrad.addColorStop(1, `rgba(255, 242, 188, ${(0.38 * litAlpha).toFixed(3)})`);
+      ctx.fillStyle = coreGrad;
+      drawTeardrop(wickX, wickY - flameH * 0.05, flameW * 0.62, flameH * 0.78, sway * 0.55);
+      ctx.fill();
+
+      // Additive incandescent bloom over the flame center so it stays vivid even under corner vignette
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      drawGlowSprite(
+        ctx,
+        'ember',
+        '255, 236, 168',
+        wickX + sway * 0.3,
+        wickY - flameH * 0.45,
+        flameW * 2.8,
+        flameH * 1.15,
+        0.72 * litAlpha
+      );
+      ctx.restore();
+
+      // Tiny bright incandescent bead where flame meets the wick tip
+      ctx.fillStyle = `rgba(255, 254, 240, ${(0.96 * litAlpha).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.ellipse(wickX, wickY - scale * 1.4, flameW * 0.36, flameW * 0.25, 0, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      // Daytime stoke flare on top of shop-day.avif's already-painted lit flame
+      ctx.globalCompositeOperation = 'screen';
+      const boostRad = bulbRy * (2.6 + candleEnergy * 0.8);
+      drawGlowSprite(ctx, 'soft', '255, 210, 118', bulbX, bulbY + bulbRy * 0.1, boostRad, boostRad, 0.34 * litAlpha);
+      drawGlowSprite(
+        ctx,
+        'ember',
+        '255, 244, 198',
+        wickX + sway * 0.4,
+        wickY - flameH * 0.48,
+        flameW * 2.1,
+        flameH * 0.95,
+        0.52 * litAlpha
+      );
+    }
+
+    ctx.restore();
   }
 
   function draw(
@@ -768,6 +985,11 @@ export function createShopInteractController() {
     slow: boolean
   ) {
     ctx.save();
+
+    // 0. Persistent lit kerosene lamp flame & illuminated glass chimney (night lit state + day stoke flare)
+    if (!inStreet) {
+      drawKeroseneLampLit(ctx, viewW, viewH, seconds, night, slow);
+    }
 
     // 1. Focused prop hover / linked aura (soft cinematic additive light + delicate rim)
     if (!inStreet && lastFocusedProp && hoverFade > 0.01) {
@@ -813,7 +1035,7 @@ export function createShopInteractController() {
       ctx.save();
       if (sw.kind === 'warmth') {
         ctx.globalCompositeOperation = 'screen';
-        const [kx, ky] = backdropToScreen(0.88, 0.78, viewW, viewH);
+        const [kx, ky] = backdropToScreen(KEROSENE_WICK_BX, KEROSENE_BULB_BY + 0.015, viewW, viewH);
         const g = ctx.createRadialGradient(kx, ky, 16, kx, ky, Math.max(viewW, viewH) * 0.85);
         g.addColorStop(0, `rgba(248, 186, 98, ${(0.18 * env).toFixed(3)})`);
         g.addColorStop(0.5, `rgba(218, 128, 56, ${(0.07 * env).toFixed(3)})`);
@@ -977,6 +1199,7 @@ export function createShopInteractController() {
     clearPointer,
     setLinkedProp,
     getPointerWake,
+    isNightLampLit: () => nightLampLit,
     triggerPropFx,
     triggerTapRipple,
     triggerActionFx,

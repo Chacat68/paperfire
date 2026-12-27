@@ -1,4 +1,4 @@
-import { getEndlessWave, hasEndlessEdict } from '../data/endless';
+import { getEndlessWave, hasEndlessBlessing, hasEndlessEdict } from '../data/endless';
 import type { GameState, NightOrderDef } from '../data/types';
 import { hasSkill, hasToken } from './stateHelpers';
 
@@ -28,8 +28,11 @@ export function computeThreatBreakdown(state: GameState, order: NightOrderDef): 
     hasToken(state, 'bridge_lantern_oar')
       ? 1
       : 0;
+  const mirrorBonus =
+    !order.isTrap && Boolean(state.inspectedNightOrderIds?.[order.id]?.includes('bronze_mirror')) ? 1 : 0;
+  const emberLanternBonus = hasEndlessBlessing(state, 'blessing_ember_lantern') ? 1 : 0;
   const genericReduction = Math.min(2, bellBonus + plaqueBonus + eyeBonus + truthBonus);
-  const totalReduction = genericReduction + maskBonus + oarBonus;
+  const totalReduction = genericReduction + maskBonus + oarBonus + mirrorBonus + emberLanternBonus;
   const maxThreat = order.peak || state.endless || secondOrderBonus > 0 ? 6 : 5;
   const threat = Math.max(
     1,
@@ -62,6 +65,8 @@ export function computeThreatBreakdown(state: GameState, order: NightOrderDef): 
   if (bellBonus + plaqueBonus + eyeBonus + truthBonus > 2) parts.push('减压上限 −2');
   if (maskBonus > 0) parts.push(`残玉 −${maskBonus}`);
   if (oarBonus > 0) parts.push(`船桨 −${oarBonus}`);
+  if (mirrorBonus > 0) parts.push(`铜镜破执 −${mirrorBonus}`);
+  if (emberLanternBonus > 0) parts.push(`长明灯芯 −${emberLanternBonus}`);
 
   return { threat, parts };
 }

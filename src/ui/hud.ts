@@ -1,8 +1,8 @@
-import { NIGHT_ORDERS, getDayMeta, getScheduledNightOrder } from '../data/night';
+import { NIGHT_ORDERS, getScheduledNightOrder } from '../data/night';
 import type { GameState, StageView } from '../data/types';
 import {
+  ENDLESS_EDICTS,
   computeSystemLevel,
-  formatEndlessEdictsSummary,
   getEndlessWave,
   getWeatherEffect,
   isEndlessPeakDay,
@@ -303,6 +303,11 @@ export function createHudController(): HudController {
         isMaxLevel: computeSystemLevel(state).isMax
       });
     const maxTurns = Math.max(activeOrder.turns, state.turns);
+    const maxThreat = Math.max(
+      5,
+      activeOrder.peak || state.endless || (state.completedNightOrderIdsTonight?.length ?? 0) >= 1 ? 6 : 5,
+      state.threat
+    );
     const remainingSteps = screen.steps
       ? screen.steps.filter(({ key }) => !state.steps.includes(key)).length
       : 1;
@@ -312,7 +317,7 @@ export function createHudController(): HudController {
         : state.turns === remainingSteps && state.threat > 0
           ? `<span class="turn-alert warn">余 ${state.turns} 回合吃紧 · 须速压零交付</span>`
           : '';
-    hud.innerHTML = `<div class="encounter-row">${meter('局面', state.threat, 5, 'threat')}${meter('剩余回合', state.turns, maxTurns, 'turns')}${turnAlert}</div>
+    hud.innerHTML = `<div class="encounter-row">${meter('局面', state.threat, maxThreat, 'threat')}${meter('剩余回合', state.turns, maxTurns, 'turns')}${turnAlert}</div>
       <div class="encounter-taboo">
         ${screen.notice ? `<span class="taboo-tag"><b>忌</b>${escapeHtml(screen.notice)}</span>` : ''}
         ${stepsHtml ? `<ol class="encounter-steps" aria-label="履约步骤">${stepsHtml}</ol>` : ''}
@@ -363,14 +368,35 @@ export function createHudController(): HudController {
     showTransition,
     hideTransition,
     renderClock(clock: ClockView) {
-      const label = clock.paused ? `${clock.countdownLabel} · ${clock.pauseTag ?? '暂停'}` : clock.countdownLabel;
+      const compactPeriod = clock.periodText
+        .replace(/^(?:白天|夜里|将晓|天明)\s*·\s*/, '')
+        .replace(/\s+\d{2}:\d{2}$/, '')
+        .trim();
+      const compactLabel = clock.paused
+        ? clock.pauseTag === '履约暂停'
+          ? '履约暂停'
+          : `${clock.countdownLabel.replace(/落锁|五更/, '')} · ${clock.pauseTag ?? '暂停'}`
+        : clock.countdownLabel === '距入夜落锁'
+          ? '距入夜'
+          : clock.countdownLabel === '距五更天明'
+            ? '距天明'
+            : clock.countdownLabel === '五更已尽 · 待迎天明'
+              ? '待迎天明'
+              : clock.countdownLabel === '阴阳合账已定'
+                ? '已合账'
+                : clock.countdownLabel;
+      const hideTimeVal = clock.countdownText === '00:00' && !clock.urgent;
       const pct = Math.max(0, Math.min(100, clock.progressPct));
-      const key = `${clock.periodText}|${label}|${clock.countdownText}|${pct.toFixed(1)}|${clock.urgent ? 1 : 0}`;
+      const key = `${compactPeriod}|${compactLabel}|${hideTimeVal ? '' : clock.countdownText}|${pct.toFixed(1)}|${clock.urgent ? 1 : 0}`;
       if (key === lastClockKey) return;
       lastClockKey = key;
-      byId('period').textContent = clock.periodText;
-      byId('countdown-label').textContent = label;
-      byId('countdown-value').textContent = clock.countdownText;
+      const periodEl = byId('period');
+      periodEl.textContent = compactPeriod || clock.periodText;
+      const labelEl = byId('countdown-label');
+      labelEl.textContent = compactLabel;
+      const valEl = byId('countdown-value');
+      valEl.textContent = clock.countdownText;
+      valEl.hidden = hideTimeVal;
       byId('countdown-fill').style.width = `${pct}%`;
       byId('clock-countdown').classList.toggle('urgent', clock.urgent);
       document.getElementById('clock-countdown-track')?.classList.toggle('urgent', clock.urgent);
@@ -403,7 +429,7 @@ export function createHudController(): HudController {
           ]
             .filter(Boolean)
             .join(' ');
-          return `<div data-stat="${escapeHtml(key)}" class="${classes}" title="${escapeHtml(name)}"><span class="stat-text"><dt>${escapeHtml(name)}</dt><dd>${escapeHtml(value)}</dd></span></div>`;
+          return `<div data-stat="${escapeHtml(key)}" class="${classes}"><span class="stat-text"><dt>${escapeHtml(name)}</dt><dd>${escapeHtml(value)}</dd></span></div>`;
         })
         .join('');
       if (html !== lastLedgerResourcesHtml) {
@@ -414,10 +440,6 @@ export function createHudController(): HudController {
     render(state: GameState, screen: StageView) {
       const nighttime = isNightPhase(state.phase);
       const inSite = state.phase === 'site';
-      const meta = getDayMeta(state.day, {
-        endless: Boolean(state.endless),
-        isMaxLevel: computeSystemLevel(state).isMax
-      });
       const isPeakDay = state.day === 6 || state.day === 10 || state.day === 13 || isEndlessPeakDay(state.day);
 
       document.body.classList.toggle('night', nighttime);
@@ -435,7 +457,7 @@ export function createHudController(): HudController {
         const strictTag = state.difficulty === 'strict' ? ' · 严' : '';
         const wave = state.endless ? state.endlessWave ?? getEndlessWave(state.day) : 0;
         dayEl.textContent = state.endless
-          ? `第 ${state.day} 日 · 第${wave}旬${isPeakDay ? '大煞' : ''}${strictTag}`
+          ? `第 ${state.day} 日 · ${wave}旬${isPeakDay ? '大煞' : ''}${strictTag}`
           : isPeakDay
             ? `第 ${state.day} 日 · 顶格${strictTag}`
             : `第 ${state.day} 日${strictTag}`;
@@ -451,29 +473,19 @@ export function createHudController(): HudController {
             : `Lv.${sysLv.level}`;
       }
 
-      const rawYi = state.phase === 'end' ? '宜 盘账·休业' : nighttime ? meta.yiNight : meta.yiDay;
       const yiEl = byId('almanac-yi');
-      const nightVerified = state.informedDays.includes(state.day) || (state.scannedTrapDays ?? []).includes(state.day);
-      if (nighttime && !nightVerified) {
-        yiEl.hidden = true;
-      } else {
-        yiEl.hidden = false;
-        const cleanedYi = rawYi.replace(/^【[^】]+】\s*/, '').trim();
-        const firstChar = cleanedYi.slice(0, 1);
-        if (firstChar === '宜' || firstChar === '忌') {
-          const rest = cleanedYi.slice(1).trim();
-          yiEl.innerHTML = `<b class="${firstChar === '忌' ? 'ji' : 'yi'}">${escapeHtml(firstChar)}</b><span>${escapeHtml(rest)}</span>`;
-        } else {
-          yiEl.textContent = cleanedYi;
-        }
-      }
+      yiEl.hidden = true;
 
       const weatherEl = document.getElementById('almanac-weather');
       if (weatherEl) {
         const weather = getWeatherEffect(state.day);
-        const edictSummary = state.endless ? formatEndlessEdictsSummary(state.endlessEdicts) : '';
-        weatherEl.textContent = state.endless ? `${weather.label} · ${edictSummary}` : weather.label;
-        weatherEl.title = weather.detail;
+        const edictShort = state.endless
+          ? (state.endlessEdicts ?? []).map((id) => ENDLESS_EDICTS[id]?.name ?? id).join('·')
+          : '';
+        const blessCount = state.endless ? (state.endlessBlessings?.length ?? 0) : 0;
+        weatherEl.textContent = state.endless
+          ? `${weather.label}${edictShort ? ` · ${edictShort}` : ''}${blessCount > 0 ? ` · 福×${blessCount}` : ''}`
+          : weather.label;
       }
 
       const phaseHeading =
@@ -539,7 +551,7 @@ export function createHudController(): HudController {
         ]
           .filter(Boolean)
           .join(' ');
-        return `<div data-stat="${escapeHtml(key)}" class="${classes}" title="${escapeHtml(metaInfo.tip)}">${withIcon ? (STAT_ICONS[key] ?? '') : ''}<span class="stat-text"><dt>${escapeHtml(name)}</dt><dd>${escapeHtml(value)}</dd></span></div>`;
+        return `<div data-stat="${escapeHtml(key)}" class="${classes}">${withIcon ? (STAT_ICONS[key] ?? '') : ''}<span class="stat-text"><dt>${escapeHtml(name)}</dt><dd>${escapeHtml(value)}</dd></span></div>`;
       };
 
       const ledgerDlg = document.getElementById('ledger') as HTMLDialogElement | null;
@@ -588,6 +600,68 @@ export function createHudController(): HudController {
       });
 
       renderEncounterHud(state, screen);
+
+      // 右上角常驻状态微标：仅在身负暗债、不对劲、断供、抽查、传闻或小栓怯夜时显露，点击直达账本
+      const flagsEl = document.getElementById('hud-status-flags');
+      if (flagsEl) {
+        const isEnded = state.phase === 'end' || state.phase === 'bad_end';
+        const flags: Array<{ label: string; tip: string; tone: 'warn' | 'danger' }> = [];
+        if (!isEnded) {
+          if (state.uneasy) {
+            flags.push({
+              label: '不对劲',
+              tip: `顶格失守遗留：再次顶格失败将崩盘！当前消煞进度 ${state.uneasyCleanDays}/1（需稳过常规夜或城隍堂上香后收尾净铺）`,
+              tone: 'danger'
+            });
+          }
+          if (state.starveStreak > 0) {
+            flags.push({
+              label: `断供 ${state.starveStreak}/2`,
+              tip: '生存口粮已断供，明晨仍缺粮将触发规则清算坏结局！请立即按 S 兑换口粮。',
+              tone: 'danger'
+            });
+          }
+          if (state.handle > 0) {
+            flags.push({
+              label: `把柄 ×${state.handle}`,
+              tip: '账上暗债把柄：D5/终审初始局面 +1，且锁定真结局与宿命结局（收尾可托人洗除）。',
+              tone: 'warn'
+            });
+          }
+          if (state.audit && state.day === 3) {
+            flags.push({
+              label: '镇府抽查',
+              tip: '吴支书失约余波：今日普通活人单回款降低。',
+              tone: 'warn'
+            });
+          }
+          if (state.rumor && state.day === 4) {
+            flags.push({
+              label: '镇群传闻',
+              tip: '阿杰余波：今日普通活人单减少 1 笔，可去深街老槐巷圆场。',
+              tone: 'warn'
+            });
+          }
+          if (state.helper.hired && state.helper.nerve <= 2) {
+            flags.push({
+              label: '小栓怯夜',
+              tip: `伙计小栓胆量 ${state.helper.nerve}/10，拒上夜班（收尾热汤或清心丸/城隍堂可安抚）。`,
+              tone: 'warn'
+            });
+          }
+        }
+        flagsEl.hidden = flags.length === 0;
+        if (flags.length > 0) {
+          flagsEl.innerHTML = flags
+            .map(
+              (f) =>
+                `<button type="button" class="hud-flag tone-${f.tone}">${escapeHtml(f.label)}</button>`
+            )
+            .join('');
+        } else {
+          flagsEl.textContent = '';
+        }
+      }
 
       // 主屏顶部中央系统对白条：危急告警优先，其次由 main.ts 注入首日阿契系统指引对白
       const aqiStrip = document.getElementById('aqi-live-strip');

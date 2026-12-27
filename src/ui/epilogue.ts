@@ -804,7 +804,7 @@ export function createEpilogueController(sfx: SfxEngine): EpilogueController {
         (b, i) =>
           `<button type="button" class="p-dot-btn" data-beat="${i}" role="tab" aria-selected="${
             i === beatIdx ? 'true' : 'false'
-          }" aria-label="${b.chapter}：${b.title}" title="${b.chapter} · ${b.title}"><i class="p-dot${
+          }" aria-label="${b.chapter}：${b.title}"><i class="p-dot${
             i === beatIdx ? ' active' : i < beatIdx ? ' done' : ''
           }"></i></button>`
       )

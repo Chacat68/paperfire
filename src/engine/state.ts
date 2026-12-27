@@ -1,7 +1,14 @@
 import { DAY_ORDERS } from '../data/orders';
 import { buildDailyQuests } from '../data/systemShop';
 import type { GameState, Phase, RunDifficulty, ScenarioId, SkillId, VisitRecord } from '../data/types';
-import { formatEndlessEdictsSummary, getEndlessWave, isEndlessPeakDay, rollEndlessEdicts } from './endless';
+import {
+  ENDLESS_BLESSINGS,
+  formatEndlessEdictsSummary,
+  getEndlessWave,
+  isEndlessPeakDay,
+  rollEndlessBlessingChoices,
+  rollEndlessEdicts
+} from './endless';
 import {
   getTokenById,
   loadMetaArchive,
@@ -496,6 +503,8 @@ export function createRun(mode: ScenarioId = 'd1_full', options: CreateRunOption
       endless: true,
       endlessWave: wave,
       endlessEdicts: edicts,
+      endlessBlessings: [],
+      pendingEndlessBlessingChoices: rollEndlessBlessingChoices(wave, []),
       endlessScore: 0,
       endlessRetired: false,
       ap: 7,
@@ -627,6 +636,13 @@ function validateSavedState(candidate: unknown): GameState | null {
   if (parsed.endless) {
     parsed.endlessWave ??= getEndlessWave(parsed.day);
     parsed.endlessEdicts ??= rollEndlessEdicts(parsed.endlessWave);
+    const validBlessings = new Set(Object.keys(ENDLESS_BLESSINGS));
+    parsed.endlessBlessings = safeStringArray(parsed.endlessBlessings).filter((id) =>
+      validBlessings.has(id)
+    ) as GameState['endlessBlessings'];
+    parsed.pendingEndlessBlessingChoices = safeStringArray(parsed.pendingEndlessBlessingChoices).filter((id) =>
+      validBlessings.has(id)
+    ) as GameState['pendingEndlessBlessingChoices'];
     parsed.endlessScore = finiteNum(parsed.endlessScore, 0, 0);
     parsed.maxDay = Math.max(parsed.maxDay, parsed.day, 16);
   }
@@ -763,6 +779,18 @@ function validateSavedState(candidate: unknown): GameState | null {
   parsed.streetVisitedToday = safeStringArray(parsed.streetVisitedToday) as GameState['streetVisitedToday'];
   parsed.bookstoreVisitsTotal = Math.floor(finiteNum(parsed.bookstoreVisitsTotal, 0, 0));
   parsed.finalAuditDone = Boolean(parsed.finalAuditDone);
+  const validEndingIds = new Set([
+    'true_ending',
+    'street_patron',
+    'folklore_warden',
+    'steady_foot',
+    'barely_open',
+    'debt_left'
+  ]);
+  parsed.chosenEndingId =
+    typeof parsed.chosenEndingId === 'string' && validEndingIds.has(parsed.chosenEndingId)
+      ? (parsed.chosenEndingId as GameState['chosenEndingId'])
+      : undefined;
   parsed.seenAnomalyDays = Array.isArray(parsed.seenAnomalyDays)
     ? parsed.seenAnomalyDays.filter((n): n is number => typeof n === 'number' && Number.isFinite(n))
     : [];

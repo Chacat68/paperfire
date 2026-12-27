@@ -7,6 +7,15 @@ export type EndlessEdictId =
   | 'damp_paper'
   | 'hungry_yin'
   | 'sealed_tongue';
+export type EndlessBlessingId =
+  | 'blessing_ember_lantern'
+  | 'blessing_cinnabar_hand'
+  | 'blessing_ward_craft'
+  | 'blessing_iron_nerve'
+  | 'blessing_spirit_well'
+  | 'blessing_eye_of_yin'
+  | 'blessing_merit_bell'
+  | 'blessing_blood_pact';
 export type DayTab = 'orders' | 'street';
 export type StreetZone = 'front' | 'back';
 export type StreetSpotKey =
@@ -350,6 +359,7 @@ export interface ActionOption {
   detail: string;
   primary?: boolean;
   skill?: boolean;
+  visited?: boolean;
   danger?: string;
   reason?: string;
   badge?: string;
@@ -483,6 +493,8 @@ export interface GameState {
   endless?: boolean;
   endlessWave?: number;
   endlessEdicts?: EndlessEdictId[];
+  endlessBlessings?: EndlessBlessingId[];
+  pendingEndlessBlessingChoices?: EndlessBlessingId[];
   endlessScore?: number;
   endlessRetired?: boolean;
   phase: Phase;
@@ -601,6 +613,7 @@ export interface GameState {
   bookstoreVisitsTotal?: number;
   triggeredEchoIds?: string[];
   finalAuditDone?: boolean;
+  chosenEndingId?: 'true_ending' | 'street_patron' | 'folklore_warden' | 'steady_foot' | 'barely_open' | 'debt_left';
   seenAnomalyDays?: number[];
   /** 今夜已进入现场并结算的真实夜单 ID 列表（最多 2 单） */
   completedNightOrderIdsTonight?: string[];

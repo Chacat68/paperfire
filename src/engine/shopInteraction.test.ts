@@ -22,7 +22,6 @@ import {
   flipToNight,
   getStageView,
   getWeatherEffect,
-  leaveStreetShop,
   openStreetShop,
   settleNight
 } from './index';
@@ -58,6 +57,14 @@ describe('Shop Props FX & Interactive Street Shopkeeper Conversations', () => {
     const apBefore = state.ap;
     const cashBefore = state.m;
 
+    // Street overview only lists independent storefronts (never mixes shop goods or lingering NPCs)
+    const initialOverview = getStageView(state, () => {});
+    expect(initialOverview.dialogue).toBeUndefined();
+    expect(initialOverview.moves.some((m) => m.id === 'enter_shop_grocery')).toBe(true);
+    expect(initialOverview.moves.some((m) => m.id === 'enter_shop_tailor')).toBe(true);
+    expect(initialOverview.moves.some((m) => m.id === 'supply_small')).toBe(false);
+    expect(initialOverview.moves.some((m) => m.id === 'inquire_liu')).toBe(false);
+
     openStreetShop(state, 'grocery');
     expect(state.activeStreetShop).toBe('grocery');
     expect(state.metCharacterIds).toContain('grocer_zhou');
@@ -68,6 +75,7 @@ describe('Shop Props FX & Interactive Street Shopkeeper Conversations', () => {
     expect(greetView.dialogue?.speaker).toBe('杂货铺周掌柜');
     expect(greetView.dialogue?.line.length).toBeGreaterThan(5);
     expect(greetView.moves.some((m) => m.id === 'supply_small')).toBe(true);
+    expect(greetView.moves.some((m) => m.id === 'inquire_liu')).toBe(false);
     expect(greetView.moves.some((m) => m.id === 'leave_street_shop')).toBe(true);
 
     // Click first zero-cost interactive chat topic
@@ -85,6 +93,9 @@ describe('Shop Props FX & Interactive Street Shopkeeper Conversations', () => {
     const chatView = getStageView(state, () => {});
     expect(chatView.dialogue?.playerLine).toBe(state.streetShopReply?.playerLine);
     expect(chatView.dialogue?.line).toBe(state.streetShopReply?.line);
+    const askedChatCard = chatView.moves.find((m) => m.id === chatMove!.id);
+    expect(askedChatCard?.visited).toBe(true);
+    expect(askedChatCard?.badge).toBe('已聊过');
 
     // Execute trade inside booth -> shopkeeper stays and replies in character
     const buyMove = chatView.moves.find((m) => m.id === 'supply_small');
@@ -95,13 +106,26 @@ describe('Shop Props FX & Interactive Street Shopkeeper Conversations', () => {
     expect(state.streetShopReply?.topicId).toBe('supply_small');
     expect(state.streetShopReply?.playerLine).toBeTruthy();
 
-    // Exit booth -> farewell message and street overview restored
-    leaveStreetShop(state);
+    // Exit booth via leave_street_shop -> returns cleanly to street overview so player can enter another shop
+    const leaveBtn = getStageView(state, () => {}).moves.find((m) => m.id === 'leave_street_shop');
+    expect(leaveBtn).toBeDefined();
+    leaveBtn!.run();
     expect(state.activeStreetShop).toBeNull();
     expect(state.streetShopReply).toBeNull();
     expect(state.message).toContain('周掌柜');
     const overview = getStageView(state, () => {});
-    expect(overview.moves.some((m) => m.id === 'inquire_liu')).toBe(true);
+    expect(overview.dialogue).toBeUndefined();
+    expect(overview.moves.some((m) => m.id === 'enter_shop_tailor')).toBe(true);
+    expect(overview.moves.some((m) => m.id === 'inquire_liu')).toBe(false);
+
+    // Immediately switch to Tailor Shop from street overview -> only Tailor Shop content appears
+    overview.moves.find((m) => m.id === 'enter_shop_tailor')!.run();
+    const tailorView = getStageView(state, () => {});
+    expect(state.activeStreetShop).toBe('tailor');
+    expect(tailorView.dialogue?.characterId).toBe('liu_tailor');
+    expect(tailorView.moves.some((m) => m.id === 'inquire_liu')).toBe(true);
+    expect(tailorView.moves.some((m) => m.id === 'supply_small')).toBe(false);
+    expect(tailorView.moves.some((m) => m.id === 'leave_street_shop')).toBe(true);
   });
 
   it('enforces day unlock gates for incense rival and back-street shops and resets on night/dawn', () => {
@@ -187,6 +211,59 @@ describe('Shop Props FX & Interactive Street Shopkeeper Conversations', () => {
     const mod = ctrl.update(0.016, 1.0, 1280, 800, false, true, false);
     expect(mod.candleBoost).toBeGreaterThan(0);
     expect(mod.l1Boost).toBeGreaterThan(0);
+
+    // Night kerosene lamp starts unlit, lights up persistently on click or candle action, and resets on daytime
+    const lampCtrl = createShopInteractController();
+    expect(lampCtrl.isNightLampLit()).toBe(false);
+    const unlitHover = lampCtrl.updatePointer(
+      ...backdropToScreen(0.781, 0.75, 1280, 800),
+      lampCtrl.hitTestProp(
+        backdropToScreen(0.781, 0.75, 1280, 800)[0],
+        backdropToScreen(0.781, 0.75, 1280, 800)[1],
+        { left: 0, top: 0 } as DOMRect,
+        1280,
+        800
+      ),
+      1280,
+      800,
+      state,
+      true,
+      1
+    );
+    expect(unlitHover?.propId).toBe('candle_lamp');
+    expect(unlitHover?.label).toBe('点亮柜角煤油灯');
+
+    const igniteRes = lampCtrl.triggerPropFx('candle_lamp', 1000, 600, 1280, 800, state, true, 1);
+    expect(igniteRes.whisper).toContain('燃起');
+    expect(lampCtrl.isNightLampLit()).toBe(true);
+    const litMod = lampCtrl.update(0.3, 1.0, 1280, 800, false, true, false);
+    expect(litMod.nightLampLitAlpha).toBeGreaterThan(0.9);
+
+    const litHover = lampCtrl.updatePointer(
+      ...backdropToScreen(0.781, 0.75, 1280, 800),
+      lampCtrl.hitTestProp(
+        backdropToScreen(0.781, 0.75, 1280, 800)[0],
+        backdropToScreen(0.781, 0.75, 1280, 800)[1],
+        { left: 0, top: 0 } as DOMRect,
+        1280,
+        800
+      ),
+      1280,
+      800,
+      state,
+      true,
+      1
+    );
+    expect(litHover?.label).toBe('挑亮煤油灯芯');
+
+    // Returning to day resets nightLampLit so the next night starts ready to light again
+    const dayResetMod = lampCtrl.update(0.016, 2.0, 1280, 800, false, false, false);
+    expect(lampCtrl.isNightLampLit()).toBe(false);
+    expect(dayResetMod.nightLampLitAlpha).toBe(0);
+
+    // Night candle gameplay action also lights the kerosene lamp
+    lampCtrl.triggerActionFx('candle', 1280, 800, true);
+    expect(lampCtrl.isNightLampLit()).toBe(true);
   });
 
   it('resolves live weather visuals across D1-D15 and updates street living storefront FX', () => {

@@ -13,6 +13,7 @@ export interface LedgerDialogController {
 }
 
 function classifyLogEntry(text: string): { tag: string; cls: string } {
+  if (text.includes('纸身异感')) return { tag: '异感', cls: 'eerie' };
   if (text.includes('识破') || text.includes('诱杀')) return { tag: '诡破', cls: 'eerie' };
   if (text.includes('阿契') || text.includes('系统') || text.includes('功德') || text.includes('兑换') || text.includes('指标')) {
     return { tag: '系统', cls: 'sys' };
@@ -68,7 +69,6 @@ export function createLedgerDialogController(onFlipSound?: () => void): LedgerDi
       tab.setAttribute('aria-selected', String(d === ledgerViewDay));
       tab.dataset.day = String(d);
       tab.textContent = d === state.day ? `${CN_NUM[d] ?? d} · 今` : `${CN_NUM[d] ?? d}`;
-      tab.title = `${toChineseVol(d)} · ${getDayMeta(d, metaOpts).title}`;
       bmEl.append(tab);
     }
 
@@ -81,9 +81,9 @@ export function createLedgerDialogController(onFlipSound?: () => void): LedgerDi
       : '往日归档老账';
     byId('ledger-sub').textContent = isToday
       ? nighttime
-        ? '阴页 · 今夜诡异需求、禁忌与系统奖惩'
-        : '阳页 · 今日活人收支、口粮与铺面盘点'
-      : `封存页 · ${meta.title} 经营记录`;
+        ? '阴页 · 子夜忌讳与铺面盘点'
+        : '阳页 · 白昼收支与铺面盘点'
+      : `封存旧页 · ${meta.title}`;
 
     const sealText = outcome
       ? OUTCOME_LABELS[outcome] ?? '已结'
@@ -96,17 +96,43 @@ export function createLedgerDialogController(onFlipSound?: () => void): LedgerDi
     sealEl.textContent = sealText;
     sealEl.classList.toggle('settled', Boolean(outcome));
 
+    const nightVerified =
+      state.informedDays.includes(state.day) || (state.scannedTrapDays ?? []).includes(state.day);
     byId('ledger-day-name').textContent = meta.title;
-    byId('ledger-day-yi').textContent = isToday && nighttime ? meta.yiNight : meta.yiDay;
+    byId('ledger-day-yi').textContent =
+      isToday && nighttime
+        ? nightVerified
+          ? meta.yiNight
+          : '忌 未明'
+        : meta.yiDay;
 
     // 左页主体切换：今日实时盘点 vs 往日归档摘要
     byId('ledger-today-panel').hidden = !isToday;
     byId('ledger-archive-panel').hidden = isToday;
 
     if (isToday) {
-      const lines = buildLedgerNotes(state);
+      const lines = buildLedgerNotes(state).filter(([label]) => label !== '生存');
       byId('notes').innerHTML = lines
-        .map(([label, detail]) => `<li><b>${escapeHtml(label)}</b>${escapeHtml(detail)}</li>`)
+        .map(([label, detail]) => {
+          const isQuestDone = label === '指标✓';
+          const isQuest = label === '指标' || isQuestDone;
+          const isWarn =
+            label === '把柄' || label === '不对劲' || label === '余波' || label === '今夜忌' || label === '已承诺';
+          if (isQuest) {
+            const rewardMatch = detail.match(/（(\+\d+\s*功德)）/);
+            const reward = rewardMatch ? rewardMatch[1] : '';
+            const cleanBody = detail
+              .replace(/（\+\d+\s*功德）/, '')
+              .replace(/^[^·]+·\s*/, '')
+              .trim();
+            return `<li class="ln-quest${isQuestDone ? ' done' : ''}">
+              <span class="ln-check" aria-hidden="true">${isQuestDone ? '✓' : '○'}</span>
+              <span class="ln-body">${escapeHtml(cleanBody)}</span>
+              ${reward ? `<em class="ln-reward">${escapeHtml(reward)}</em>` : ''}
+            </li>`;
+          }
+          return `<li class="ln-row${isWarn ? ' warn' : ''}"><b>${escapeHtml(label)}</b><span class="ln-body">${escapeHtml(detail)}</span></li>`;
+        })
         .join('');
     } else {
       byId('ledger-archive-dayline').textContent = `【白昼】${meta.dayLine}`;
@@ -158,7 +184,7 @@ export function createLedgerDialogController(onFlipSound?: () => void): LedgerDi
     }
 
     byId('ledger-page-num').textContent = `第 ${ledgerViewDay} / ${maxPage} 页`;
-    byId('ledger-pager-info').textContent = `当前翻阅：${toChineseVol(ledgerViewDay)} · ${meta.title}`;
+    byId('ledger-pager-info').textContent = `${toChineseVol(ledgerViewDay)} · ${meta.title}`;
     (byId('ledger-prev') as HTMLButtonElement).disabled = ledgerViewDay <= 1;
     (byId('ledger-next') as HTMLButtonElement).disabled = ledgerViewDay >= maxPage;
   }

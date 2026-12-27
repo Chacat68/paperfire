@@ -57,14 +57,15 @@ export function buildClockView(state: GameState, paused: boolean, pauseTag?: str
   if (state.phase === 'board' || state.phase === 'site') {
     const elapsed = Math.max(0, Math.min(1, 1 - remSec / totalSec));
     const { shichen, hhmm } = formatHHMM(1110 + elapsed * 690); // 18:30 → 06:00
+    const inSite = state.phase === 'site';
     return {
       periodText: `夜里 · ${shichen} ${hhmm}`,
-      countdownLabel: state.phase === 'site' ? '距时辰失控' : '距五更天明',
+      countdownLabel: inSite ? '回合履约中' : '距五更天明',
       countdownText: formatMMSS(remSec),
       progressPct: (remSec / totalSec) * 100,
-      urgent: remSec <= 30,
-      paused,
-      pauseTag
+      urgent: !inSite && remSec <= 30,
+      paused: inSite ? true : paused,
+      pauseTag: inSite ? pauseTag ?? '履约暂停' : pauseTag
     };
   }
   if (state.phase === 'settle') {

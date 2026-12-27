@@ -29,6 +29,7 @@ import {
   getInheritableTokens,
   getSystemProgressUnlocks,
   getWardDollCost,
+  hasEndlessBlessing,
   listSaveSlots,
   loadMetaArchive,
   type CreateRunOptions,
@@ -261,6 +262,12 @@ export function createDialogsController(
 
   systemDialog.addEventListener('click', (event) => {
     const target = event.target as HTMLElement;
+
+    if (target.closest('.sys-close-btn')) {
+      event.preventDefault();
+      systemDialog.close();
+      return;
+    }
 
     const lvToggle = target.closest<HTMLButtonElement>('#sys-level-toggle');
     if (lvToggle) {
@@ -527,7 +534,6 @@ export function createDialogsController(
           loadBtn.type = 'button';
           loadBtn.className = `quiet slot-act-btn${isCurrent ? '' : ' accent-txt'}`;
           loadBtn.textContent = isCurrent ? '重读' : s.empty ? '开新局' : '载入';
-          loadBtn.title = isCurrent ? '重新读取当前槽存档' : s.empty ? '切至此槽开启新局' : '切换并载入此槽进度';
           loadBtn.addEventListener('click', () => {
             settingsDialog.close();
             systemHooks.onSwitchSaveSlot?.(s.slot);
@@ -538,7 +544,6 @@ export function createDialogsController(
           saveBtn.className = 'quiet slot-act-btn';
           saveBtn.textContent = '存入';
           saveBtn.disabled = Boolean(current && current.phase === 'site');
-          saveBtn.title = current?.phase === 'site' ? '夜履约现场内禁止存盘' : '将当前进度复制到此槽';
           saveBtn.addEventListener('click', () => {
             systemHooks.onSaveToSlot?.(s.slot);
             renderSettingsPanel(lastSettingsState);
@@ -549,7 +554,6 @@ export function createDialogsController(
           clearBtn.className = 'quiet slot-act-btn danger-txt';
           clearBtn.textContent = '清空';
           clearBtn.disabled = s.empty;
-          clearBtn.title = '清空该槽位存档';
           clearBtn.addEventListener('click', () => {
             systemHooks.onClearSaveSlot?.(s.slot);
             renderSettingsPanel(lastSettingsState);
@@ -745,11 +749,8 @@ export function createDialogsController(
           : state.h >= 8
             ? '躁动'
             : '平静';
-      const moodTitle = unlocks.recognitionRevealed
-        ? `阿契情绪与反噬监测（承认度 ${recog.pct}%）：${recog.glitchWhisper ?? recog.comment}`
-        : `阿契情绪监测（防系统反噬）：${recog.comment}`;
       moodEl.innerHTML = `
-        <div class="shm-cell shm-recog${recogLevel === 'danger' ? ' danger' : ''}" title="${escapeHtml(moodTitle)}">
+        <div class="shm-cell shm-recog${recogLevel === 'danger' ? ' danger' : ''}">
           <div class="shm-row">
             <b>${unlocks.recognitionRevealed ? '契灵反噬' : '情绪监测'}</b>
             <strong>${escapeHtml(moodStateText)}</strong>
@@ -762,7 +763,7 @@ export function createDialogsController(
     if (hostMetaEl) {
       const onLevelTab = activeSystemTab === 'level';
       hostMetaEl.innerHTML = `
-        <button type="button" class="shm-level-btn${onLevelTab ? ' open' : ''}${lv.isMax ? ' max' : ''}" id="sys-level-toggle" aria-pressed="${onLevelTab}" title="点击切换至阿契等阶">
+        <button type="button" class="shm-level-btn${onLevelTab ? ' open' : ''}${lv.isMax ? ' max' : ''}" id="sys-level-toggle" aria-pressed="${onLevelTab}">
           <div class="shm-row">
             <span class="shm-lv-tag">Lv.${lv.level}</span>
             <strong class="shm-lv-title">${escapeHtml(lv.title)}</strong>
@@ -777,6 +778,16 @@ export function createDialogsController(
     const tabNumerals = ['壹', '贰', '叁', '肆'];
     const tabsEl = byId('system-tabs');
     let visibleTabIdx = 0;
+    const levelCountEl = document.getElementById('sys-count-level');
+    if (levelCountEl) {
+      levelCountEl.textContent = lv.isMax ? '满阶' : `Lv.${lv.level}`;
+    }
+    const levelTabBtn = document.getElementById('sys-tab-level');
+    if (levelTabBtn) {
+      const nudgeInfuse = !state.endless && state.day >= 14 && !lv.isMax && state.pts >= SYSTEM_EXP_INFUSE.costPts;
+      levelTabBtn.classList.toggle('sys-just-unlocked', nudgeInfuse);
+    }
+
     tabsEl.querySelectorAll<HTMLButtonElement>('button[data-sys-tab]').forEach((btn) => {
       const tabId = btn.dataset.sysTab as SystemTabId | undefined;
       if (!tabId) return;
@@ -867,10 +878,13 @@ export function createDialogsController(
         drawerEl.innerHTML = `
           ${
             lv.isMax
-              ? ''
+              ? `<div class="sld-head sld-head-compact">
+                  <span class="sld-progress-note">已臻满阶 Lv.${lv.level}「${escapeHtml(lv.title)}」 · 累计历练 ${lv.exp}</span>
+                </div>`
               : `<div class="sld-head sld-head-compact">
+                  <span class="sld-progress-note">当前 Lv.${lv.level}「${escapeHtml(lv.title)}」 · 历练 ${lv.exp}/${lv.nextDef?.minExp ?? lv.exp}（距 Lv.${lv.nextDef?.level ?? lv.level} 差 ${lv.expToNext}）</span>
                   <button type="button" class="sld-infuse-btn" data-action="sys_infuse_exp" data-card-title="凝火升阶" ${infuseDisabled ? 'disabled' : ''}>
-                    ${escapeHtml(infuseDisabled || `凝火升阶 · ${SYSTEM_EXP_INFUSE.costPts} 功德`)}
+                    ${escapeHtml(infuseDisabled || `凝火升阶 · ${SYSTEM_EXP_INFUSE.costPts} 功德 (+${SYSTEM_EXP_INFUSE.gainExp} 历练)`)}
                   </button>
                 </div>`
           }
@@ -884,7 +898,7 @@ export function createDialogsController(
       byId('system-quests').innerHTML = state.dailyQuests
         .map(
           (q) =>
-            `<li class="${q.done ? 'quest-done' : ''}" title="${escapeHtml(q.detail)}">
+            `<li class="${q.done ? 'quest-done' : ''}">
               <span class="sq-mark">${q.done ? '✓' : '○'}</span>
               <strong>${escapeHtml(q.title.replace(/^[^·]+·\s*/, ''))}</strong>
               ${q.done ? '' : `<b>+${escapeHtml(q.rewardPts)}</b>`}
@@ -921,7 +935,6 @@ export function createDialogsController(
           .join(' ');
         btn.dataset.action = opts.actionId;
         btn.dataset.cardTitle = opts.title;
-        btn.title = opts.detail;
         btn.disabled = Boolean(opts.disabledReason);
 
         const shortEffect = opts.effectTags.slice(0, 2).join(' · ');
@@ -948,11 +961,17 @@ export function createDialogsController(
         const costM = sup.costM ?? 0;
         const reason = inSite
           ? '现场禁用'
-          : state.pts < sup.costPts
+          : sup.costPts > 0 && state.pts < sup.costPts
             ? '功德不足'
             : costM > 0 && state.m < costM
               ? '现金不足'
               : '';
+        const priceText =
+          sup.costPts === 0 && costM > 0
+            ? `${costM} 现金`
+            : costM > 0
+              ? `${sup.costPts}功德 + ${costM}现`
+              : `${sup.costPts} 功德`;
         return buildShopCard({
           actionId: sup.id,
           categoryClass: 'survival',
@@ -962,9 +981,9 @@ export function createDialogsController(
           icon: sup.icon,
           levelTag: sup.minLevel > 1 ? `Lv.${sup.minLevel}` : undefined,
           justUnlocked: freshUnlockLevels.has(sup.minLevel),
-          priceText: costM > 0 ? `${sup.costPts}功德 + ${costM}现` : `${sup.costPts} 功德`,
-          ctaText: sup.endlessOnly ? '供奉' : '兑换',
-          highlight: sup.id === 'sys_ration_1' && state.ration === 0 && !reason,
+          priceText,
+          ctaText: sup.endlessOnly || sup.id === 'sys_cash_incense' ? '供奉' : sup.costPts === 0 ? '采买' : '兑换',
+          highlight: (sup.id === 'sys_ration_1' || sup.id === 'sys_cash_ration') && state.ration === 0 && !reason,
           disabledReason: reason
         });
       });
@@ -973,20 +992,30 @@ export function createDialogsController(
         (s) => s.category === 'talisman' && (!s.endlessOnly || state.endless) && lv.level >= s.minLevel
       ).map((sup) => {
         const actualCostPts = sup.id === 'sys_ward_doll' ? getWardDollCost(state) : sup.costPts;
+        const costM = sup.costM ?? 0;
         const count =
-          sup.id === 'sys_talisman'
+          sup.id === 'sys_talisman' || sup.id === 'sys_cash_cinnabar'
             ? state.items.talisman
             : sup.id === 'sys_extra_turn'
               ? state.items.extraTurnCharm ?? 0
               : state.items.wardDoll;
-        const atCap = sup.id === 'sys_extra_turn' && count >= 2;
+        const extraTurnCap = hasEndlessBlessing(state, 'blessing_blood_pact') ? 3 : 2;
+        const atCap = sup.id === 'sys_extra_turn' && count >= extraTurnCap;
         const reason = atCap
-          ? '已满 2 张'
+          ? `已满 ${extraTurnCap} 张`
           : inSite
             ? '现场禁用'
-            : state.pts < actualCostPts
+            : actualCostPts > 0 && state.pts < actualCostPts
               ? '功德不足'
-              : '';
+              : costM > 0 && state.m < costM
+                ? '现金不足'
+                : '';
+        const priceText =
+          actualCostPts === 0 && costM > 0
+            ? `${costM} 现金`
+            : costM > 0
+              ? `${actualCostPts}功德 + ${costM}现`
+              : `${actualCostPts} 功德`;
         return buildShopCard({
           actionId: sup.id,
           categoryClass: 'talisman',
@@ -996,9 +1025,9 @@ export function createDialogsController(
           icon: sup.icon,
           levelTag: sup.minLevel > 1 ? `Lv.${sup.minLevel}` : undefined,
           justUnlocked: freshUnlockLevels.has(sup.minLevel),
-          priceText: `${actualCostPts} 功德`,
-          ownedText: sup.id === 'sys_extra_turn' ? `${count}/2` : `×${count}`,
-          ctaText: '兑换',
+          priceText,
+          ownedText: sup.id === 'sys_extra_turn' ? `${count}/${extraTurnCap}` : `×${count}`,
+          ctaText: actualCostPts === 0 ? '采办' : '兑换',
           disabledReason: reason
         });
       });

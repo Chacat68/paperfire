@@ -20,7 +20,6 @@ export function getDayOneGuideTip(state: GameState): DayOneGuideTip | null {
 
   if (state.phase === 'day') {
     const hasDoneOrder = state.completedOrders.length > 0;
-    const informed = state.informedDays.includes(1);
 
     if (!hasDoneOrder) {
       if (state.dayTab === 'street') {
@@ -28,8 +27,8 @@ export function getDayOneGuideTip(state: GameState): DayOneGuideTip | null {
           step: 1,
           total,
           badge: '开铺指引 1/5',
-          text: '可先点「返回纸扎铺 (G)」接下第 1 笔活人纸扎单赚现钱与功德，或先向柳裁缝打听今夜禁忌。',
-          highlightSelector: '[data-action="inquire_liu"], [data-action="open_street_shop:tailor"], [data-action="return_to_shop"]'
+          text: '老街各家商铺独立经营，可按需进店补货或闲聊；点「返回纸扎铺 (G)」即可回柜台接单。',
+          highlightSelector: '[data-action="return_to_shop"]'
         };
       }
       if (state.selectedOrderId) {
@@ -39,14 +38,14 @@ export function getDayOneGuideTip(state: GameState): DayOneGuideTip | null {
               step: 1,
               total,
               badge: '开铺指引 1/5',
-              text: '已听清街坊要求：择一项工艺交付（标准稳妥，精工可额外降阴气与加功德）。',
+              text: '听完诉求后，可择一项工艺交货，或先挂账 / 放回柜台。',
               highlightSelector: '#normal-actions .move.main:not(:disabled)'
             }
           : {
               step: 1,
               total,
               badge: '开铺指引 1/5',
-              text: '点击人物身侧气泡或按 1 听完来意，再决定接单工艺或退回柜台。',
+              text: '点击气泡或下方回话卡（或按 1）听完来意，再决定如何处置。',
               highlightSelector: '#speech-bubble'
             };
       }
@@ -54,36 +53,26 @@ export function getDayOneGuideTip(state: GameState): DayOneGuideTip | null {
         step: 1,
         total,
         badge: '开铺指引 1/5',
-        text: '先点选左侧任意一张活人委托卡（或按 1），听完来意再接单攒现钱与功德。',
+        text: '先点选左侧任意一张活人委托卡（或按 1），听完来意再择工艺交货，赚取现钱与功德。',
         highlightSelector: '.card-hand .order-card:not(:disabled)'
       };
     }
 
-    if (!informed) {
-      if (state.dayTab === 'street') {
+    if (state.dayTab === 'street') {
+      if (state.activeStreetShop) {
         return {
           step: 2,
           total,
           badge: '开铺指引 2/5',
-          text: '点击「柳记裁缝铺」向柳裁缝打听今夜禁忌，问清破绽后再回铺面落锁入夜。',
-          highlightSelector: '[data-action="inquire_liu"], [data-action="open_street_shop:tailor"]'
+          text: '店内左侧为本店买卖/正事，右侧可免费搭话；点「走出店铺」可回街换店，或直接返回纸扎铺。',
+          highlightSelector: '[data-action="leave_street_shop"]'
         };
       }
       return {
         step: 2,
         total,
         badge: '开铺指引 2/5',
-        text: '首单已办妥！点击画面中央木门「推门外出街巷」（或按 G 键），去柳记裁缝铺问清今夜禁忌。',
-        highlightSelector: '[data-action="open_street"]'
-      };
-    }
-
-    if (state.dayTab === 'street') {
-      return {
-        step: 2,
-        total,
-        badge: '开铺指引 2/5',
-        text: '今夜禁忌已探明！按 G 或点右侧「返回纸扎铺」，准备落锁翻开夜账。',
+        text: '点击街边店铺卡可独立入店补货或闲聊；办妥后按 G 或点右侧「返回纸扎铺」即可落锁入夜。',
         highlightSelector: '[data-action="return_to_shop"]'
       };
     }
@@ -91,8 +80,8 @@ export function getDayOneGuideTip(state: GameState): DayOneGuideTip | null {
       step: 2,
       total,
       badge: '开铺指引 2/5',
-      text: '禁忌已记入账本。可趁余下工时再接一单，或点右侧「落锁入夜」开启诡异营业。',
-      highlightSelector: '[data-action="night"]'
+      text: '首单已办妥！可趁工时继续接单、点铺门（或按 G）去老街逛铺补货，也可直接点「落锁入夜」翻开夜账。',
+      highlightSelector: '[data-action="open_street"], [data-action="night"]'
     };
   }
 
@@ -101,7 +90,7 @@ export function getDayOneGuideTip(state: GameState): DayOneGuideTip | null {
       step: 3,
       total,
       badge: '开铺指引 3/5',
-      text: '门外叩门声不止一处，有人或许意不在买纸活——逐张点卡听清来意，听出破绽果断拒接奖 +6 功德，守规来客再开门履约。',
+      text: '入夜翻开夜账：点卡可听清门外来客的诉求，听完后可选择接单履约、延办或拒接。',
       highlightSelector: state.selectedNightOrderId ? undefined : '.card-hand .order-card:not(:disabled)'
     };
   }
