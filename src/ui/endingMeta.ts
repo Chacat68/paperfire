@@ -1,4 +1,5 @@
 import type { GameState } from '../data/types';
+import { getLocale } from '../i18n';
 import { evaluateEnding, type EndingId } from '../engine/meta';
 
 export type EpilogueKind = EndingId | 'endless_retired' | 'bad_end_trap' | 'bad_end_collapse';
@@ -18,7 +19,7 @@ export const ENDING_ART_SRC: Record<EpilogueKind, string> = {
 export function resolveEpilogueKind(state: GameState): EpilogueKind {
   if (state.phase === 'bad_end') {
     const reason = state.badEndReason || '';
-    if (reason.includes('诱杀') || reason.includes('骗出') || reason.includes('跨出') || reason.includes('出门')) {
+    if (/诱杀|骗出|跨出|出门|lured|trap|threshold/i.test(reason)) {
       return 'bad_end_trap';
     }
     return 'bad_end_collapse';
@@ -27,4 +28,8 @@ export function resolveEpilogueKind(state: GameState): EpilogueKind {
     return 'endless_retired';
   }
   return evaluateEnding(state);
+}
+
+export function isNonSourceLocale(): boolean {
+  return getLocale() !== 'zh-CN';
 }

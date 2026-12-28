@@ -1,3 +1,5 @@
+import { t } from '../i18n';
+import { getStreetShopOverlay, localizeDayOrder, localizeStreetSupply } from '../i18n/data';
 import { getCharacterForDayOrder } from '../data/characters';
 import { getNightOrderById, getScheduledNightOrder } from '../data/night';
 import { ORDER_BY_ID } from '../data/orders';
@@ -681,53 +683,53 @@ export function buildDayOrderMoves(state: GameState): ActionOption[] {
     const heard = Boolean(pendingRec) || state.listenedOrderIds.includes(order.id);
     const { basePay: payVal } = computeDayOrderBasePay(state, order);
     const tag = pendingRec
-      ? '待办委托'
+      ? t('card.tagPending')
       : order.dayToNight
-        ? '日接夜交'
+        ? t('card.tagDayToNight')
         : order.reliefOnly
-          ? '止损单'
-          : '活人委托';
+          ? t('card.tagRelief')
+          : t('card.tagLiving');
     const displayAp = hasSkill(state, 'craft_master') ? Math.max(1, order.apCost - 1) : order.apCost;
     const dueDays = getDayOrderDueDays(order, state.day, state.maxDay, state.endless);
     const remDays = pendingRec ? pendingRec.deadlineDay - state.day : dueDays - 1;
     const duePill: { text: string; tone?: 'time' | 'pts' | 'warn' } = pendingRec
       ? remDays <= 0
-        ? { text: '今日截止', tone: 'warn' }
-        : { text: `余${remDays + 1}日`, tone: 'pts' }
+        ? { text: t('card.dueToday'), tone: 'warn' }
+        : { text: t('card.dueRemDays', { n: remDays + 1 }), tone: 'pts' }
       : dueDays > 1
-        ? { text: `${dueDays}日内`, tone: 'pts' }
-        : { text: '当日', tone: 'time' };
+        ? { text: t('card.dueWithinDays', { n: dueDays }), tone: 'pts' }
+        : { text: t('card.dueSameDay'), tone: 'time' };
 
     // 工时与工期独立置于卡头，底部资源条精简为「1 负增益 + 2 正增益」
     const timeMeta: Array<{ text: string; tone?: 'time' | 'pts' | 'warn' }> = [
-      { text: `${displayAp}工时`, tone: 'time' },
+      { text: t('card.apCost', { n: displayAp }), tone: 'time' },
       duePill
     ];
     const cardStats: Array<{ label: string; value: string; tone?: 'cost' | 'gain' | 'pts' | 'warn' }> = [
-      { label: '纸料', value: order.needS ? `−${order.needS}` : '自带', tone: order.needS ? 'cost' : 'gain' },
-      { label: order.dayToNight ? '订金' : '现金', value: `+${payVal}`, tone: 'gain' },
-      { label: '功德', value: `+${order.ptsReward ?? 4}`, tone: 'pts' }
+      { label: t('card.statPaper'), value: order.needS ? `−${order.needS}` : t('card.statOwnPaper'), tone: order.needS ? 'cost' : 'gain' },
+      { label: order.dayToNight ? t('card.statDeposit') : t('card.statCash'), value: `+${payVal}`, tone: 'gain' },
+      { label: t('card.statMerit'), value: `+${order.ptsReward ?? 4}`, tone: 'pts' }
     ];
     const clientLine = order.maxH !== undefined
-      ? `${shortClientName(order.client)} · 忌阴气>${order.maxH}`
+      ? `${shortClientName(order.client)} · ${t('card.tabooMaxYin', { n: order.maxH })}`
       : shortClientName(order.client);
     const stamp = done
-      ? '已办'
+      ? t('card.stampDone')
       : declined
-        ? '已婉拒'
+        ? t('card.stampDeclined')
         : pendingRec
           ? remDays <= 0
-            ? '今日截止'
-            : '待办'
+            ? t('card.dueToday')
+            : t('card.stampPending')
           : heard
-            ? '已听'
+            ? t('card.stampHeard')
             : undefined;
     moves.push({
       id: `pick_${order.id}`,
       title: order.title,
-      detail: `${shortClientName(order.client)} · ${done ? '已交货' : declined ? '今日已婉拒' : pendingRec ? `待办（第${pendingRec.deadlineDay}日截止）` : heard ? '已听经过' : '点卡听讲述'}`,
+      detail: `${shortClientName(order.client)} · ${done ? t('card.detailDone') : declined ? t('card.detailDeclined') : pendingRec ? t('card.detailPendingDue', { day: pendingRec.deadlineDay }) : heard ? t('card.detailHeard') : t('card.detailListen')}`,
       primary: Boolean(pendingRec && remDays <= 0 && !done),
-      reason: done ? '今日已交货' : declined ? '今日已婉拒' : '',
+      reason: done ? t('card.reasonDone') : declined ? t('card.reasonDeclined') : '',
       presentation: 'card',
       card: {
         kind: 'day_order',
@@ -753,13 +755,13 @@ export function buildDayOrderMoves(state: GameState): ActionOption[] {
 
   // 先展示跨日挂账待办，再展示今日新登门委托
   for (const pending of activePendingList) {
-    const order = ORDER_BY_ID[pending.orderId];
-    if (order) pushDayOrderCard(order, pending);
+    const raw = ORDER_BY_ID[pending.orderId];
+    if (raw) pushDayOrderCard(localizeDayOrder(raw), pending);
   }
   for (const orderId of state.todayOrders) {
     if (pendingIds.has(orderId)) continue;
-    const order = ORDER_BY_ID[orderId];
-    if (order) pushDayOrderCard(order);
+    const raw = ORDER_BY_ID[orderId];
+    if (raw) pushDayOrderCard(localizeDayOrder(raw));
   }
 
   const urgentDayDeadlines = activePendingList.filter((p) => p.deadlineDay <= state.day);
@@ -788,7 +790,7 @@ export function buildDayOrderMoves(state: GameState): ActionOption[] {
   const backStreetOpen = state.day >= GAMEPLAY_UNLOCK_DAYS.backStreet;
   moves.push({
     id: 'open_street',
-    title: '外出老街 (G)',
+    title: t('engine.action.openStreet'),
     detail: hasAnyPendingEcho
       ? '街上有待触发因果回响 · 进货问忌'
       : backStreetOpen
@@ -822,7 +824,7 @@ export function buildDayOrderMoves(state: GameState): ActionOption[] {
 
   moves.push({
     id: 'night',
-    title: '落锁入夜',
+    title: t('engine.action.flipToNight'),
     detail: nightDetail,
     primary: state.endless || !sysLv.isMax || !state.finalAuditDone,
     presentation: 'control',
@@ -848,14 +850,14 @@ export function buildDayOrderMoves(state: GameState): ActionOption[] {
   const endlessPeakLock = Boolean(state.endless && state.day > 15 && (state.day - 15) % 5 === 0);
   moves.push({
     id: 'pass_day',
-    title: '静度此日 · 明日',
+    title: t('day.passDayTitle'),
     detail: endlessPeakLock
-      ? '无尽旬末大煞夜须亲身守关'
+      ? t('day.passDayDetailEndless')
       : state.ration > 0
-        ? '略过今日杂务 · 直接进入明日'
-        : '口粮为 0 · 跳日将断供',
+        ? t('day.passDayDetailNormal')
+        : t('day.passDayDetailStarve'),
     presentation: 'control',
-    reason: endlessPeakLock ? '旬末大煞夜不可跳过' : '',
+    reason: endlessPeakLock ? t('day.passDayReasonEndless') : '',
     danger:
       passDayWarnings.length > 0
         ? `直接跳过今日将面临以下后果：${passDayWarnings.join('；')}。确定静度此日？`
@@ -893,7 +895,14 @@ export function openStreetShop(state: GameState, shopId: StreetShopId): void {
   state.streetZone = meta.zone;
   state.activeStreetShop = shopId;
   markCharacterMet(state, meta.characterId);
-  const g = meta.greet(state);
+  const ov = getStreetShopOverlay(shopId);
+  const g = ov
+    ? state.s <= 2 && ov.greetLowPaper
+      ? { ...ov.greetLowPaper, mood: 'pleased' as const, eerie: false }
+      : state.h >= 8 && ov.greetHighYin
+        ? { ...ov.greetHighYin, mood: 'wary' as const, eerie: false }
+        : { ...ov.greetDefault, mood: 'warm' as const, eerie: false }
+    : meta.greet(state);
   state.streetShopReply = {
     shopId,
     topicId: 'greet',
@@ -911,7 +920,8 @@ export function leaveStreetShop(state: GameState): void {
   state.activeStreetShop = null;
   state.streetShopReply = null;
   if (prev && STREET_SHOP_META[prev]) {
-    state.message = STREET_SHOP_META[prev].farewell(state);
+    const ov = getStreetShopOverlay(prev);
+    state.message = ov ? ov.farewell : STREET_SHOP_META[prev].farewell(state);
   }
 }
 
@@ -934,7 +944,7 @@ export function buildStreetMoves(state: GameState): ActionOption[] {
 
   const returnToShopControl = (primary: boolean): ActionOption => ({
     id: 'return_to_shop',
-    title: '返回纸扎铺',
+    title: t('engine.action.returnToShop'),
     detail: '回柜台接单或落锁',
     primary,
     presentation: 'control',
@@ -973,7 +983,7 @@ export function buildStreetMoves(state: GameState): ActionOption[] {
       storefrontCards.push(
         {
           id: 'enter_shop_teahouse',
-          title: '德昌茶楼',
+          title: getStreetShopOverlay('teahouse')?.shopName ?? STREET_SHOP_META.teahouse.shopName,
           detail: '推门入茶楼：可沏茶叙旧增人情降阴气，也可与老板娘免费搭话。',
           presentation: 'card',
           card: {
@@ -998,7 +1008,7 @@ export function buildStreetMoves(state: GameState): ActionOption[] {
         },
         {
           id: 'enter_shop_bookstore',
-          title: '墨香书肆',
+          title: getStreetShopOverlay('bookstore')?.shopName ?? STREET_SHOP_META.bookstore.shopName,
           detail: '推门入书肆：可翻检旧县志赚功德解密档，也可向老学究免费讨教。',
           presentation: 'card',
           card: {
@@ -1017,7 +1027,7 @@ export function buildStreetMoves(state: GameState): ActionOption[] {
         },
         {
           id: 'enter_shop_shrine',
-          title: '城隍香火堂',
+          title: getStreetShopOverlay('shrine')?.shopName ?? STREET_SHOP_META.shrine.shopName,
           detail: '踏入城隍古庙：可敬三炷清香强效压阴，也可与庙祝免费叙话。',
           presentation: 'card',
           card: {
@@ -1042,7 +1052,7 @@ export function buildStreetMoves(state: GameState): ActionOption[] {
         },
         {
           id: 'enter_shop_alley',
-          title: '老槐巷口',
+          title: getStreetShopOverlay('alley')?.shopName ?? STREET_SHOP_META.alley.shopName,
           detail: hasRumorToday
             ? '去老槐巷口找阿杰：可巡查拾遗，也可递话压平镇群谣言。'
             : '去老槐巷口找阿杰：可免费巡查石牌坊奇遇，也可与阿杰闲聊镇情。',
@@ -1097,74 +1107,74 @@ export function buildStreetMoves(state: GameState): ActionOption[] {
     storefrontCards.push(
       {
         id: 'enter_shop_grocery',
-        title: '镇集杂货铺',
-        detail: '推门入杂货铺：向周掌柜进小捆/大捆普通纸料，或免费打听行情。',
+        title: getStreetShopOverlay('grocery')?.shopName ?? STREET_SHOP_META.grocery.shopName,
+        detail: t('street.card.groceryDetail'),
         presentation: 'card',
         card: {
           kind: 'street_spot',
-          tag: '纸料进货',
-          client: '周掌柜 · 大小捆宣纸补货',
+          tag: t('street.card.groceryTag'),
+          client: t('street.card.groceryClient'),
           icon: 'supply',
-          timeMeta: [{ text: `余${supplyLeft}/2次`, tone: supplyLeft > 0 ? 'time' : 'warn' }],
+          timeMeta: [{ text: t('street.card.supplyLeft', { left: supplyLeft }), tone: supplyLeft > 0 ? 'time' : 'warn' }],
           stats: [
-            { label: '现起', value: `−${smallCostM}`, tone: 'cost' },
-            { label: '纸料', value: '+4/+10', tone: 'gain' }
+            { label: t('card.statCashFrom'), value: `−${smallCostM}`, tone: 'cost' },
+            { label: t('card.statPaper'), value: '+4/+10', tone: 'gain' }
           ],
-          statusStamp: supplyLimitReached ? '今日限额' : hasCourierDiscount ? '减3现' : undefined
+          statusStamp: supplyLimitReached ? t('street.card.limitReached') : hasCourierDiscount ? t('street.card.courierDiscount') : undefined
         },
         run: () => openStreetShop(state, 'grocery')
       },
       {
         id: 'enter_shop_clinic',
-        title: '林氏诊所',
-        detail: '推门入诊所：向林医生买药香防潮纸料包（顺带清阴气），或免费问诊闲聊。',
+        title: getStreetShopOverlay('clinic')?.shopName ?? STREET_SHOP_META.clinic.shopName,
+        detail: t('street.card.clinicDetail'),
         presentation: 'card',
         card: {
           kind: 'street_spot',
-          tag: '净纸清气',
-          client: '林医生 · 药香防潮净纸',
+          tag: t('street.card.clinicTag'),
+          client: t('street.card.clinicClient'),
           icon: 'clinic',
-          timeMeta: [{ text: `余${supplyLeft}/2次`, tone: supplyLeft > 0 ? 'time' : 'warn' }],
+          timeMeta: [{ text: t('street.card.supplyLeft', { left: supplyLeft }), tone: supplyLeft > 0 ? 'time' : 'warn' }],
           stats: [
-            { label: '现金', value: `−${clinicCostM}`, tone: 'cost' },
-            { label: '纸料', value: '+3', tone: 'gain' },
-            { label: '阴气', value: '−1', tone: 'pts' }
+            { label: t('card.statCash'), value: `−${clinicCostM}`, tone: 'cost' },
+            { label: t('card.statPaper'), value: '+3', tone: 'gain' },
+            { label: t('card.statYin'), value: '−1', tone: 'pts' }
           ],
-          statusStamp: supplyLimitReached ? '今日限额' : hasCourierDiscount ? '减3现' : undefined
+          statusStamp: supplyLimitReached ? t('street.card.limitReached') : hasCourierDiscount ? t('street.card.courierDiscount') : undefined
         },
         run: () => openStreetShop(state, 'clinic')
       },
       {
         id: 'enter_shop_tailor',
-        title: '柳记裁缝铺',
+        title: getStreetShopOverlay('tailor')?.shopName ?? STREET_SHOP_META.tailor.shopName,
         detail:
           state.day === 3
-            ? '推门入裁缝铺：向柳裁缝打听今夜禁忌、裁窄纸带，或免费探听旧闻。'
+            ? t('street.card.tailorDetailStrip')
             : state.day >= GAMEPLAY_UNLOCK_DAYS.craftTalisman
-              ? '推门入裁缝铺：向柳裁缝打听今夜禁忌、预折安神纸符，或免费探听旧闻。'
-              : '推门入裁缝铺：向柳裁缝打听今夜诡异禁忌，或免费探听老镇旧闻。',
+              ? t('street.card.tailorDetailTalisman')
+              : t('street.card.tailorDetailDefault'),
         primary: !informedToday && state.day <= 3,
         presentation: 'card',
         card: {
           kind: 'street_spot',
-          tag: '问忌备料',
+          tag: t('street.card.tailorTag'),
           client:
             state.day === 3
-              ? '柳裁缝 · 问忌 · 裁窄纸带'
+              ? t('street.card.tailorClientStrip')
               : state.day >= GAMEPLAY_UNLOCK_DAYS.craftTalisman
-                ? '柳裁缝 · 问忌 · 折安神纸符'
-                : '柳裁缝 · 打听今夜诡异禁忌',
+                ? t('street.card.tailorClientTalisman')
+                : t('street.card.tailorClientDefault'),
           icon: 'tailor',
-          timeMeta: [{ text: informedToday ? '已问忌' : '待问忌', tone: informedToday ? 'time' : 'pts' }],
+          timeMeta: [{ text: informedToday ? t('street.card.informed') : t('street.card.notInformed'), tone: informedToday ? 'time' : 'pts' }],
           stats: [
-            { label: '旧忌', value: informedToday ? '已问清' : '可打听', tone: 'pts' },
+            { label: t('street.card.oldTaboo'), value: informedToday ? t('street.card.tabooKnown') : t('street.card.tabooCanAsk'), tone: 'pts' },
             ...(state.day === 3
-              ? [{ label: '备料', value: state.items.strip > 0 ? '已备纸带' : '可裁纸带', tone: 'gain' as const }]
+              ? [{ label: t('street.card.prepLabel'), value: state.items.strip > 0 ? t('street.card.stripReady') : t('street.card.stripCanCut'), tone: 'gain' as const }]
               : state.day >= GAMEPLAY_UNLOCK_DAYS.craftTalisman
-                ? [{ label: '纸符', value: `现有×${state.items.talisman}`, tone: 'gain' as const }]
+                ? [{ label: t('street.card.talismanLabel'), value: t('street.card.talismanCount', { n: state.items.talisman }), tone: 'gain' as const }]
                 : [])
           ],
-          statusStamp: informedToday ? '已问' : tailorEcho ? '因果回响' : undefined
+          statusStamp: informedToday ? t('street.card.askedStamp') : tailorEcho ? t('street.card.echoStamp') : undefined
         },
         run: () => openStreetShop(state, 'tailor')
       }
@@ -1175,20 +1185,20 @@ export function buildStreetMoves(state: GameState): ActionOption[] {
       const canShift = state.handle > 0 || state.h >= 8;
       storefrontCards.push({
         id: 'enter_shop_incense',
-        title: '对门香火店',
-        detail: '推门入对门香火店：王老三兜售低价脏纸料，也能花钱借炉转嫁暗债或阴气。',
+        title: getStreetShopOverlay('incense')?.shopName ?? STREET_SHOP_META.incense.shopName,
+        detail: t('street.card.incenseDetail'),
         presentation: 'card',
         card: {
           kind: 'street_spot',
-          tag: '灰色同行',
-          client: canShift ? '王老三 · 脏料 · 转嫁把柄/阴气' : '王老三 · 低价脏料灰色渠道',
+          tag: t('street.card.incenseTag'),
+          client: canShift ? t('street.card.incenseClientShift') : t('street.card.incenseClientDefault'),
           icon: 'wash',
-          timeMeta: [{ text: dirtyDone ? '已交易' : '同行博弈', tone: 'warn' }],
+          timeMeta: [{ text: dirtyDone ? t('street.card.incenseDone') : t('street.card.incenseRival'), tone: 'warn' }],
           stats: [
-            { label: '脏料', value: '8现得6料', tone: 'gain' },
-            { label: '代价', value: '阴气+2', tone: 'warn' }
+            { label: t('street.card.incenseDirtyLabel'), value: t('street.card.incenseDirtyVal'), tone: 'gain' },
+            { label: t('street.card.incenseCostLabel'), value: t('street.card.incenseCostVal'), tone: 'warn' }
           ],
-          statusStamp: dirtyDone ? '已交易' : '灰色渠道'
+          statusStamp: dirtyDone ? t('street.card.incenseDone') : t('street.card.incenseGreyStamp')
         },
         run: () => openStreetShop(state, 'incense')
       });
@@ -1198,7 +1208,7 @@ export function buildStreetMoves(state: GameState): ActionOption[] {
     if (backUnlocked) {
       storefrontCards.push({
         id: 'street_go_back',
-        title: '往深街旧坊走',
+        title: t('street.goBackTitle'),
         detail:
           state.rumor && state.day === 4 && !state.calmDone
             ? '阿杰在老槐巷 · 另有茶楼/书肆/香火堂'
@@ -1228,7 +1238,8 @@ export function buildStreetMoves(state: GameState): ActionOption[] {
     const supplies = STREET_SUPPLIES.filter((sup) =>
       activeShop === 'clinic' ? sup.id === 'supply_lin_clean' : sup.id !== 'supply_lin_clean'
     );
-    for (const sup of supplies) {
+    for (const rawSup of supplies) {
+      const sup = localizeStreetSupply(rawSup);
       const isClinic = sup.id === 'supply_lin_clean';
       const actualCostM = Math.max(4, sup.costM - (hasCourierDiscount ? 3 : 0) + dampPaperSurcharge);
       shopBusinessMoves.push({
@@ -1562,15 +1573,26 @@ export function buildStreetMoves(state: GameState): ActionOption[] {
   }
 
   const chatDone = state.streetChatDoneToday ?? [];
+  const shopOv = getStreetShopOverlay(activeShop);
+  const useLateChatReply = (shopId: StreetShopId, topicId: string, day: number): boolean => {
+    if (shopId === 'grocery' && topicId === 'abacus') return day >= 5;
+    if (shopId === 'clinic' && topicId === 'former') return day >= 4;
+    if (shopId === 'tailor' && topicId === 'red_thread') return day >= 8;
+    if (shopId === 'bookstore' && topicId === 'ledger_lore') return day >= 6;
+    if (shopId === 'alley' && topicId === 'camera') return day >= 3;
+    return false;
+  };
   const chatMoves: ActionOption[] = meta.chatTopics.map((topic) => {
     const chatKey = `${activeShop}:${topic.id}`;
     const asked = chatDone.includes(chatKey);
-    const baseTopicHint = topic.buttonDetail.replace(/\s*·\s*免工时/, '').trim();
+    const chatOv = shopOv?.chats?.[topic.id];
+    const rawDetail = chatOv?.buttonDetail ?? topic.buttonDetail;
+    const baseTopicHint = rawDetail.replace(/\s*·\s*(?:免工时|免工時|Free|無料|무료)/i, '').trim();
     return {
       id: `chat_street_${activeShop}_${topic.id}`,
-      title: topic.buttonTitle,
-      detail: asked ? `${baseTopicHint} · 点击可重听` : topic.buttonDetail,
-      badge: asked ? '已聊过' : undefined,
+      title: chatOv?.buttonTitle ?? topic.buttonTitle,
+      detail: asked ? `${baseTopicHint} · ${t('street.replayHint')}` : rawDetail,
+      badge: asked ? t('street.chattedBadge') : undefined,
       visited: asked,
       run: () => {
         state.streetChatDoneToday ??= [];
@@ -1578,12 +1600,17 @@ export function buildStreetMoves(state: GameState): ActionOption[] {
           state.streetChatDoneToday.push(chatKey);
         }
         const ans = topic.reply(state);
+        const ovReply = chatOv
+          ? useLateChatReply(activeShop, topic.id, state.day) && chatOv.replyLate
+            ? chatOv.replyLate
+            : chatOv.reply
+          : null;
         state.streetShopReply = {
           shopId: activeShop,
           topicId: topic.id,
-          playerLine: topic.playerLine,
-          cue: ans.cue,
-          line: ans.line,
+          playerLine: chatOv?.playerLine ?? topic.playerLine,
+          cue: ovReply?.cue ?? ans.cue,
+          line: ovReply?.line ?? ans.line,
           mood: ans.mood,
           eerie: ans.eerie,
           seq: nextStreetSeq(state)
@@ -1596,7 +1623,7 @@ export function buildStreetMoves(state: GameState): ActionOption[] {
   const controls: ActionOption[] = [
     {
       id: 'leave_street_shop',
-      title: `走出${meta.shopName}`,
+      title: shopOv ? t('engine.action.leaveStreetShop') : `走出${meta.shopName}`,
       detail: meta.zone === 'back' ? '返回深街旧坊 · 逛其他店铺' : '返回前街骑楼 · 逛其他店铺',
       primary: true,
       presentation: 'control',

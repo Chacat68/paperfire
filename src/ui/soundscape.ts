@@ -2,6 +2,7 @@ import type { GameState } from '../data/types';
 import { getScheduledNightOrder } from '../data/night';
 import { computeSystemLevel } from '../engine/systemEngine';
 import { getWeatherEffect } from '../engine/weather';
+import { t } from '../i18n';
 
 export type AmbientMode =
   | 'off'
@@ -21,6 +22,27 @@ export interface AmbientSceneSpec {
   label: string;
 }
 
+export function getAmbientModeLabel(mode: AmbientMode): string {
+  switch (mode) {
+    case 'off':
+      return t('audio.off');
+    case 'day':
+      return t('audio.day');
+    case 'street':
+      return t('audio.street');
+    case 'night':
+      return t('audio.night');
+    case 'site':
+      return t('audio.site');
+    case 'peak_bride':
+      return t('audio.peak_bride');
+    case 'peak_temple':
+      return t('audio.peak_temple');
+    case 'peak_opera':
+      return t('audio.peak_opera');
+  }
+}
+
 export const AMBIENT_MODE_LABELS: Record<AmbientMode, string> = {
   off: '已静默',
   day: '白昼老铺 · 古琴疏影',
@@ -37,7 +59,7 @@ export const AMBIENT_MODE_LABELS: Record<AmbientMode, string> = {
  */
 export function resolveAmbientScene(state: GameState, hidden = false): AmbientSceneSpec {
   if (hidden || state.phase === 'end' || state.phase === 'bad_end') {
-    return { mode: 'off', rainy: false, label: AMBIENT_MODE_LABELS.off };
+    return { mode: 'off', rainy: false, label: getAmbientModeLabel('off') };
   }
 
   const weather = getWeatherEffect(state.day);
@@ -45,10 +67,11 @@ export function resolveAmbientScene(state: GameState, hidden = false): AmbientSc
 
   if (state.phase === 'day') {
     const mode: AmbientMode = state.dayTab === 'street' ? 'street' : 'day';
+    const base = getAmbientModeLabel(mode);
     return {
       mode,
       rainy,
-      label: rainy ? `${AMBIENT_MODE_LABELS[mode]} · 细雨青瓦` : AMBIENT_MODE_LABELS[mode]
+      label: rainy ? `${base}${t('audio.rainSuffix')}` : base
     };
   }
 
@@ -63,33 +86,37 @@ export function resolveAmbientScene(state: GameState, hidden = false): AmbientSc
   // D6 / D10 / D13 顶格夜及无尽大煞夜专属中式民俗氛围音景
   if (state.phase === 'site' || state.phase === 'board') {
     if (state.day === 6 || focusNightId === 'n6_peak_bride') {
+      const base = getAmbientModeLabel('peak_bride');
       return {
         mode: 'peak_bride',
         rainy,
-        label: rainy ? `${AMBIENT_MODE_LABELS.peak_bride} · 细雨` : AMBIENT_MODE_LABELS.peak_bride
+        label: rainy ? `${base}${t('audio.rainSuffix')}` : base
       };
     }
     if (state.day === 10 || focusNightId === 'n10_temple_fair_peak') {
+      const base = getAmbientModeLabel('peak_temple');
       return {
         mode: 'peak_temple',
         rainy,
-        label: rainy ? `${AMBIENT_MODE_LABELS.peak_temple} · 细雨` : AMBIENT_MODE_LABELS.peak_temple
+        label: rainy ? `${base}${t('audio.rainSuffix')}` : base
       };
     }
     if (state.day === 13 || focusNightId === 'n13_peak_empty_chair') {
+      const base = getAmbientModeLabel('peak_opera');
       return {
         mode: 'peak_opera',
         rainy,
-        label: rainy ? `${AMBIENT_MODE_LABELS.peak_opera} · 细雨` : AMBIENT_MODE_LABELS.peak_opera
+        label: rainy ? `${base}${t('audio.rainSuffix')}` : base
       };
     }
   }
 
   const mode: AmbientMode = state.phase === 'site' ? 'site' : 'night';
+  const base = getAmbientModeLabel(mode);
   return {
     mode,
     rainy,
-    label: rainy ? `${AMBIENT_MODE_LABELS[mode]} · 雨打青瓦` : AMBIENT_MODE_LABELS[mode]
+    label: rainy ? `${base}${t('audio.rainSuffix')}` : base
   };
 }
 

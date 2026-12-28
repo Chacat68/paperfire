@@ -4657,8 +4657,39 @@ body.in-site .stage-fx-pulse{
 .ts-secondary-row{
   display: flex;
   align-items: center;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 10px 12px;
   padding-top: 6px}
+.ts-locale-picker{
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: rgba(226, 214, 194, 0.78)}
+.ts-locale-picker svg{
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  opacity: 0.8}
+.ts-locale-select{
+  appearance: none;
+  background: rgba(18, 14, 12, 0.56);
+  border: 1px solid rgba(218, 178, 124, 0.34);
+  border-radius: 3px;
+  color: rgba(242, 232, 214, 0.9);
+  font: 600 0.78rem/1.2 var(--serif);
+  letter-spacing: 0.04em;
+  padding: 4px 10px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease}
+.ts-locale-select:hover,
+.ts-locale-select:focus-visible{
+  border-color: rgba(232, 186, 126, 0.72);
+  color: #faf0de;
+  background: rgba(34, 26, 22, 0.86);
+  outline: none}
+.ts-locale-select option{
+  background: #181311;
+  color: #f4ead6}
 .ts-sub-btn{
   padding: 6px 2px;
   background: transparent;

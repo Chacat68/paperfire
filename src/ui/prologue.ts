@@ -10,14 +10,9 @@ import {
   type ComicPatterns
 } from '../scene/comic2d/textures';
 import type { SfxEngine } from './audio';
-import {
-  COMIC_CANVAS_H as CANVAS_H,
-  COMIC_CANVAS_W as CANVAS_W,
-  SERIF_FONT,
-  drawStyledLine,
-  easeOutCubic,
-  layoutStyledLines
-} from './comicCanvasText';
+import { getComicSerifFont, drawStyledLine, easeOutCubic, layoutStyledLines, COMIC_CANVAS_H as CANVAS_H, COMIC_CANVAS_W as CANVAS_W } from './comicCanvasText';
+import { t } from '../i18n';
+import { localizePrologueBeat } from '../i18n/data';
 import { handleFocusTrapKeydown } from './focusTrap';
 
 type PanelStyle = 'narrator' | 'system' | 'boy';
@@ -253,11 +248,13 @@ const PROLOGUE_BEATS: PrologueBeat[] = [
   }
 ];
 
-const HIGHLIGHT_RE = /(【[^】]+】|《[^》]+》|「(?:永安纸扎铺|纸|火)」|99%|按 S)/g;
+const HIGHLIGHT_RE =
+  /(【[^】]+】|《[^》]+》|『[^』]+』|\[[^\]]+\]|「(?:永安纸扎铺|永安紙紮鋪|永安紙細工店|纸|火|紙)」|"Yong'an Paper Craft Shop"|99%|按 S|press S|S 키|S で)/gi;
 
 export interface PrologueController {
   play(onComplete: () => void): void;
   isOpen(): boolean;
+  redraw(): void;
 }
 
 export function createPrologueController(sfx: SfxEngine): PrologueController {
@@ -292,7 +289,7 @@ export function createPrologueController(sfx: SfxEngine): PrologueController {
   function applyBeat(idx: number) {
     beatIdx = idx;
     beatStart = performance.now();
-    const beat = PROLOGUE_BEATS[idx];
+    const beat = localizePrologueBeat(PROLOGUE_BEATS[idx]);
     titleEl.textContent = `${beat.chapter} · ${beat.title}`;
     a11yEl.textContent = `${beat.speaker}：${beat.lines.join(' ')}`;
 
@@ -368,10 +365,10 @@ export function createPrologueController(sfx: SfxEngine): PrologueController {
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    const beat = PROLOGUE_BEATS[beatIdx];
+    const beat = localizePrologueBeat(PROLOGUE_BEATS[beatIdx]);
     const img = beatImages[beatIdx];
-    const t = reducedMotion.matches ? 2.4 : Math.max(0, (now - beatStart) * 0.001);
-    const fadeIn = easeOutCubic(t / 0.34);
+    const tSec = reducedMotion.matches ? 2.4 : Math.max(0, (now - beatStart) * 0.001);
+    const fadeIn = easeOutCubic(tSec / 0.34);
 
     // 1. Base sumi ink backdrop
     ctx.fillStyle = '#0c0d0e';
@@ -381,7 +378,7 @@ export function createPrologueController(sfx: SfxEngine): PrologueController {
     ctx.save();
     ctx.globalAlpha = 0.25 + fadeIn * 0.75;
     if (img && img.complete && img.naturalWidth > 0) {
-      const zoom = reducedMotion.matches ? 1.0 : 1.0 + Math.min(0.022, t * 0.0022);
+      const zoom = reducedMotion.matches ? 1.0 : 1.0 + Math.min(0.022, tSec * 0.0022);
       const dw = CANVAS_W * zoom;
       const dh = CANVAS_H * zoom;
       const dx = (CANVAS_W - dw) * 0.5;
@@ -392,7 +389,7 @@ export function createPrologueController(sfx: SfxEngine): PrologueController {
     }
 
     // 3. Restrained per-beat living atmospheric lighting (enhances artwork without obscuring it)
-    drawBeatAtmosphere(ctx, beatIdx, t);
+    drawBeatAtmosphere(ctx, beatIdx, tSec);
     ctx.restore();
 
     // 4. Subtle edge vignette so frame border feels deeply grounded
@@ -410,26 +407,26 @@ export function createPrologueController(sfx: SfxEngine): PrologueController {
     ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
 
     // 5. In-frame vertical dry-brush comic SFX
-    const sfxAlpha = easeOutCubic((t - 0.14) / 0.32);
+    const sfxAlpha = easeOutCubic((tSec - 0.14) / 0.32);
     for (const item of beat.comicSfx) {
       drawComicSfx(ctx, item.text, item.x, item.y, item.size, sfxAlpha * 0.86, item.tint, item.tilt);
     }
 
     // 6. In-frame Chapter & Title Cartouche
-    const titleAlpha = easeOutCubic((t - 0.04) / 0.28);
+    const titleAlpha = easeOutCubic((tSec - 0.04) / 0.28);
     drawTitleCartouche(ctx, beat.titlePos[0], beat.titlePos[1], beat.seal, beat.chapter, beat.title, titleAlpha);
 
     // 6b. Beat 3 signature: Chinese eerie web-novel floating System Host HUD (【叮】冥契宿主面板)
     if (beatIdx === 2) {
-      const hudProgress = easeOutCubic((t - 0.06) / 0.3);
+      const hudProgress = easeOutCubic((tSec - 0.06) / 0.3);
       if (hudProgress > 0.01) {
-        drawBeat3WebNovelSystemHud(ctx, 672, 18, 266, 128, hudProgress, t);
+        drawBeat3WebNovelSystemHud(ctx, 594, 18, 304, 128, hudProgress, tSec);
       }
     }
 
     // 7. In-frame Comic Narration Plaques, System Talisman Boxes & Paper Boy Speech Bubbles
     for (const panel of beat.panels) {
-      const progress = easeOutCubic((t - panel.delay) / 0.32);
+      const progress = easeOutCubic((tSec - panel.delay) / 0.32);
       if (progress <= 0.01) continue;
       drawComicDialoguePanel(ctx, panel, progress, paperPattern);
     }
@@ -451,16 +448,13 @@ export function createPrologueController(sfx: SfxEngine): PrologueController {
     drawRepublicanFrameCorners(ctx, CANVAS_W, CANVAS_H, 'rgba(206, 56, 42, 0.62)');
 
     // 9. Subtle bottom-center page-turn whisper hint with grounded dark ink pill
-    const hintAlpha = easeOutCubic((t - 0.6) / 0.4) * (0.76 + 0.16 * Math.sin(t * 2.4));
+    const hintAlpha = easeOutCubic((tSec - 0.6) / 0.4) * (0.76 + 0.16 * Math.sin(tSec * 2.4));
     if (hintAlpha > 0.02) {
       ctx.save();
       ctx.globalAlpha = hintAlpha;
-      ctx.font = `600 11.5px ${SERIF_FONT}`;
+      ctx.font = `600 11.5px ${getComicSerifFont()}`;
       const progress = `${beatIdx + 1}/${PROLOGUE_BEATS.length}`;
-      const hint =
-        beatIdx + 1 < PROLOGUE_BEATS.length
-          ? `${progress} · 点击画面翻阅下一幕 ▸`
-          : `${progress} · 点击画面落印开张 ▸`;
+      const hint = `${progress} · ${t('prologue.clickHint')}`;
       const tw = ctx.measureText(hint).width;
       const pw = tw + 22;
       const ph = 20;
@@ -495,6 +489,13 @@ export function createPrologueController(sfx: SfxEngine): PrologueController {
   return {
     isOpen() {
       return open;
+    },
+    redraw() {
+      if (!open) return;
+      const beat = localizePrologueBeat(PROLOGUE_BEATS[beatIdx]);
+      titleEl.textContent = `${beat.chapter} · ${beat.title}`;
+      a11yEl.textContent = `${beat.speaker}：${beat.lines.join(' ')}`;
+      drawScene(performance.now());
     },
     play(onComplete: () => void) {
       finishCb = onComplete;
@@ -569,9 +570,9 @@ function drawTitleCartouche(
   ctx.globalAlpha = alpha;
   ctx.translate(0, (1 - alpha) * -6);
 
-  ctx.font = `700 12px ${SERIF_FONT}`;
+  ctx.font = `700 12px ${getComicSerifFont()}`;
   const chapW = ctx.measureText(chapter).width;
-  ctx.font = `700 14.5px ${SERIF_FONT}`;
+  ctx.font = `700 14.5px ${getComicSerifFont()}`;
   const titleW = ctx.measureText(title).width;
 
   const h = 34;
@@ -596,7 +597,7 @@ function drawTitleCartouche(
   // Chapter label + divider + title
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.font = `700 12px ${SERIF_FONT}`;
+  ctx.font = `700 12px ${getComicSerifFont()}`;
   ctx.fillStyle = '#e56f58';
   ctx.fillText(chapter, x + 34, y + h / 2 + 0.5);
 
@@ -608,7 +609,7 @@ function drawTitleCartouche(
   ctx.lineTo(divX, y + h - 9);
   ctx.stroke();
 
-  ctx.font = `700 14.5px ${SERIF_FONT}`;
+  ctx.font = `700 14.5px ${getComicSerifFont()}`;
   ctx.fillStyle = '#f8efe0';
   ctx.fillText(title, divX + 9, y + h / 2 + 0.5);
   ctx.restore();
@@ -631,10 +632,10 @@ function drawComicDialoguePanel(
   const textMaxW = panel.width - padX * 2;
 
   ctx.save();
-  ctx.font = `600 ${leadFontSize}px ${SERIF_FONT}`;
+  ctx.font = `600 ${leadFontSize}px ${getComicSerifFont()}`;
   const leadLines = panel.leadText ? layoutStyledLines(ctx, panel.leadText, textMaxW, HIGHLIGHT_RE) : [];
 
-  ctx.font = `600 ${bodyFontSize}px ${SERIF_FONT}`;
+  ctx.font = `600 ${bodyFontSize}px ${getComicSerifFont()}`;
   const bodyLines = layoutStyledLines(ctx, panel.text, textMaxW, HIGHLIGHT_RE);
 
   const leadBlockH = leadLines.length > 0 ? leadLines.length * leadLineH + 6 : 0;
@@ -739,7 +740,7 @@ function drawComicDialoguePanel(
       if (panel.sealChar) {
         drawRedSeal(ctx, bx + 19, headerY, 17, panel.sealChar);
       }
-      ctx.font = `700 12px ${SERIF_FONT}`;
+      ctx.font = `700 12px ${getComicSerifFont()}`;
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = '#f0ba78';
@@ -753,7 +754,7 @@ function drawComicDialoguePanel(
       ctx.stroke();
     } else if (panel.style === 'boy') {
       // Slate-ink whisper tag pill
-      ctx.font = `700 11.5px ${SERIF_FONT}`;
+      ctx.font = `700 11.5px ${getComicSerifFont()}`;
       const tagW = ctx.measureText(panel.speaker).width + 14;
       ctx.fillStyle = '#243236';
       ctx.fillRect(bx + 12, by + 8, tagW, 18);
@@ -771,7 +772,7 @@ function drawComicDialoguePanel(
   // Draw optional lead stage-action text
   let cursorY = by + padTop + (leadLines.length > 0 ? leadFontSize * 0.85 : 0);
   if (leadLines.length > 0) {
-    ctx.font = `500 ${leadFontSize}px ${SERIF_FONT}`;
+    ctx.font = `500 ${leadFontSize}px ${getComicSerifFont()}`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'alphabetic';
     for (const line of leadLines) {
@@ -787,7 +788,7 @@ function drawComicDialoguePanel(
   const baseColor = panel.style === 'system' ? '#f4ead7' : '#1b1613';
   const accentColor = panel.style === 'system' ? '#ffcf86' : '#a82218';
 
-  ctx.font = `600 ${bodyFontSize}px ${SERIF_FONT}`;
+  ctx.font = `600 ${bodyFontSize}px ${getComicSerifFont()}`;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
   for (const line of bodyLines) {
@@ -876,7 +877,7 @@ function drawBeat3WebNovelSystemHud(
   w: number,
   h: number,
   progress: number,
-  t: number
+  tSec: number
 ) {
   ctx.save();
   ctx.globalAlpha = progress;
@@ -902,7 +903,7 @@ function drawBeat3WebNovelSystemHud(
   }
 
   // Subtle moving crimson scan glint
-  const scanY = y + 8 + ((t * 28) % Math.max(16, h - 16));
+  const scanY = y + 8 + ((tSec * 28) % Math.max(16, h - 16));
   const scanG = ctx.createLinearGradient(x, scanY - 8, x, scanY + 8);
   scanG.addColorStop(0, 'rgba(220, 62, 46, 0)');
   scanG.addColorStop(0.5, 'rgba(220, 62, 46, 0.14)');
@@ -941,45 +942,45 @@ function drawBeat3WebNovelSystemHud(
 
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.font = `700 11.5px ${SERIF_FONT}`;
+  ctx.font = `700 11.5px ${getComicSerifFont()}`;
   ctx.fillStyle = '#ffe5bc';
-  ctx.fillText('宿主档案 · 冥契终端', x + 29, y + 16.5);
+  ctx.fillText(t('prologue.hud.title'), x + 29, y + 16.5);
 
-  // Blinking live dot on right
-  const blink = 0.55 + 0.45 * Math.sin(t * 4.2);
+  // Blinking live dot on right (right-aligned so longer locales never clip)
+  const boundText = t('prologue.hud.bound');
+  ctx.font = `600 10.5px ${getComicSerifFont()}`;
+  const boundW = ctx.measureText(boundText).width;
+  const blink = 0.55 + 0.45 * Math.sin(tSec * 4.2);
   ctx.fillStyle = `rgba(235, 92, 72, ${blink.toFixed(2)})`;
   ctx.beginPath();
-  ctx.arc(x + w - 58, y + 16, 3, 0, Math.PI * 2);
+  ctx.arc(x + w - 12 - boundW - 7, y + 16, 3, 0, Math.PI * 2);
   ctx.fill();
-  ctx.font = `600 10.5px ${SERIF_FONT}`;
+  ctx.textAlign = 'right';
   ctx.fillStyle = '#f3b7a6';
-  ctx.fillText('已绑定', x + w - 51, y + 16.5);
+  ctx.fillText(boundText, x + w - 12, y + 16.5);
+  ctx.textAlign = 'left';
 
-  // Classic web-novel Host Attribute lines
-  const rowX = x + 13;
-  ctx.font = `600 11.5px ${SERIF_FONT}`;
+  // Classic web-novel Host Attribute lines (dynamic measure prevents CJK/Latin overlap)
+  const rowX = x + 12;
+  const colGap = 10;
+  const colW = (w - 24 - colGap) / 2;
+  const col2X = rowX + colW + colGap;
+  const drawPair = (cx: number, ry: number, label: string, val: string, valColor: string, maxW: number) => {
+    ctx.font = `600 11px ${getComicSerifFont()}`;
+    ctx.fillStyle = '#bfa686';
+    ctx.fillText(label, cx, ry);
+    const lw = ctx.measureText(label).width;
+    ctx.fillStyle = valColor;
+    ctx.fillText(val, cx + lw + 5, ry, Math.max(24, maxW - lw - 5));
+  };
 
-  // Row 1: 宿主 + 据点
-  ctx.fillStyle = '#bfa686';
-  ctx.fillText('宿主', rowX, y + 41);
-  ctx.fillStyle = '#f8efe0';
-  ctx.fillText('新任掌柜', rowX + 30, y + 41);
+  // Row 1: Host + Base
+  drawPair(rowX, y + 41, t('prologue.hud.hostLabel'), t('prologue.hud.hostVal'), '#f8efe0', colW);
+  drawPair(col2X, y + 41, t('prologue.hud.baseLabel'), t('prologue.hud.baseVal'), '#f8efe0', colW);
 
-  ctx.fillStyle = '#bfa686';
-  ctx.fillText('据点', rowX + 102, y + 41);
-  ctx.fillStyle = '#f8efe0';
-  ctx.fillText('永安纸扎铺', rowX + 132, y + 41);
-
-  // Row 2: 目标 + 每日硬耗
-  ctx.fillStyle = '#bfa686';
-  ctx.fillText('目标', rowX, y + 63);
-  ctx.fillStyle = '#ffcf86';
-  ctx.fillText('修满 12 阶', rowX + 30, y + 63);
-
-  ctx.fillStyle = '#bfa686';
-  ctx.fillText('硬耗', rowX + 102, y + 63);
-  ctx.fillStyle = '#ffb5a2';
-  ctx.fillText('口粮 ×1/日', rowX + 132, y + 63);
+  // Row 2: Goal + Upkeep
+  drawPair(rowX, y + 63, t('prologue.hud.goalLabel'), t('prologue.hud.goalVal'), '#ffcf86', colW);
+  drawPair(col2X, y + 63, t('prologue.hud.costLabel'), t('prologue.hud.costVal'), '#ffb5a2', colW);
 
   // Divider
   ctx.strokeStyle = 'rgba(218, 172, 114, 0.24)';
@@ -989,13 +990,13 @@ function drawBeat3WebNovelSystemHud(
   ctx.lineTo(x + w - 12, y + 77);
   ctx.stroke();
 
-  // Row 3: 情绪监控 segmented bar (防反噬)
+  // Row 3: Mood Monitor segmented bar
   ctx.fillStyle = '#e5a474';
-  ctx.fillText('情绪监控', rowX, y + 93);
-  ctx.font = `700 11px ${SERIF_FONT}`;
+  ctx.fillText(t('prologue.hud.moodLabel'), rowX, y + 93);
+  ctx.font = `700 11px ${getComicSerifFont()}`;
   ctx.fillStyle = '#ffcf86';
   ctx.textAlign = 'right';
-  ctx.fillText('平静 [防反噬]', x + w - 13, y + 93);
+  ctx.fillText(t('prologue.hud.moodVal'), x + w - 13, y + 93);
 
   // 10-segment eerie progress track
   const segCount = 10;

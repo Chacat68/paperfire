@@ -5,6 +5,8 @@ import {
   listSaveSlots,
   loadMetaArchive
 } from '../engine';
+import { t } from '../i18n';
+import { escapeHtml } from './html';
 import { handleFocusTrapKeydown } from './focusTrap';
 
 export interface TitleScreenCallbacks {
@@ -46,16 +48,12 @@ export function createTitleScreenController(
   function syncDiffLabel() {
     if (!diffToggleBtn) return;
     const isStrict = selectedDiff === 'strict';
-    diffToggleBtn.innerHTML = isStrict
-      ? '<span class="ts-diff-k">难度</span><strong class="ts-diff-v">加严</strong>'
-      : '<span class="ts-diff-k">难度</span><strong class="ts-diff-v">常规</strong>';
+    diffToggleBtn.innerHTML = `<span class="ts-diff-k">${escapeHtml(t('title.diffLabel'))}</span><strong class="ts-diff-v">${escapeHtml(t(isStrict ? 'title.diffStrict' : 'title.diffNormal'))}</strong>`;
     diffToggleBtn.classList.toggle('strict', isStrict);
     diffToggleBtn.setAttribute('aria-pressed', String(isStrict));
     const newGameSub = newGameBtn?.querySelector('small');
     if (newGameSub) {
-      newGameSub.textContent = isStrict
-        ? '加严守铺 · 时辰更紧 · 危局+1 · 功德+30%'
-        : '推门入铺 · 自首日清晨开张';
+      newGameSub.textContent = t(isStrict ? 'title.newGameStrictSub' : 'title.newGameSub');
     }
   }
 
@@ -87,7 +85,14 @@ export function createTitleScreenController(
       const pts = activeSummary && !activeSummary.empty ? activeSummary.pts : state.pts;
       const isEndless = activeSummary && !activeSummary.empty ? activeSummary.endless : Boolean(state.endless);
       const isStrict = (activeSummary && !activeSummary.empty ? activeSummary.difficulty : state.difficulty) === 'strict';
-      continueMeta.textContent = `存档槽 ${activeSlot} · 第 ${d} 日${isEndless ? '（无尽）' : ''}${isStrict ? ' · 加严' : ''} · 现 ${m} · 功德 ${pts}`;
+      continueMeta.textContent = t('title.continueMeta', {
+        slot: activeSlot,
+        day: d,
+        endless: isEndless ? t('title.endlessTag') : '',
+        strict: isStrict ? t('title.strictTag') : '',
+        m,
+        pts
+      });
     }
 
     const endlessUnlocked = meta.runsCompleted > 0 || meta.endingsUnlocked.length > 0 || meta.bestEndlessDay >= 16;
@@ -96,12 +101,16 @@ export function createTitleScreenController(
     }
 
     if (archiveStrip) {
-      const parts: string[] = [];
-      parts.push(`终局 ${meta.endingsUnlocked.length}/6`);
-      parts.push(`人物卷 ${meta.metCharacterIds.length}/${CHARACTER_LIST.length}`);
-      parts.push(`信物 ${meta.collectedTokenIds.length}/12`);
+      const parts: string[] = [
+        t('title.archiveStrip', {
+          endings: meta.endingsUnlocked.length,
+          chars: meta.metCharacterIds.length,
+          totalChars: CHARACTER_LIST.length,
+          tokens: meta.collectedTokenIds.length
+        })
+      ];
       if (meta.bestEndlessDay >= 16) {
-        parts.push(`无尽最高 D${meta.bestEndlessDay}`);
+        parts.push(t('title.archiveBestEndless', { day: meta.bestEndlessDay }));
       }
       archiveStrip.textContent = parts.join(' · ');
     }

@@ -13,15 +13,23 @@ import {
   drawRepublicanFrameCorners,
   type ComicPatterns
 } from '../scene/comic2d/textures';
+import { localizeCharacter } from '../i18n/data';
+import { t } from '../i18n';
 import { escapeHtml } from './html';
 
 type RosterFilter = 'all' | 'living' | 'eerie' | 'trap';
 
-const CAMP_LABELS: Record<CharacterCamp, string> = {
-  resident: '镇上常驻',
-  living: '白天活人',
-  eerie: '夜里正规诡客',
-  trap: '门外诱杀伪装'
+const getCampLabel = (camp: CharacterCamp): string => {
+  switch (camp) {
+    case 'resident':
+      return t('system.roster.camp.resident');
+    case 'living':
+      return t('system.roster.camp.living');
+    case 'eerie':
+      return t('system.roster.camp.eerie');
+    case 'trap':
+      return t('system.roster.camp.trap');
+  }
 };
 
 export interface RosterController {
@@ -285,7 +293,8 @@ export function createRosterController(onFlipSound?: () => void): RosterControll
     );
   }
 
-  function renderDetail(profile: CharacterProfile) {
+  function renderDetail(rawProfile: CharacterProfile) {
+    const profile = localizeCharacter(rawProfile);
     const sysLv = currentSysLevel();
     const unlockLv = getCharacterUnlockLevel(profile);
     const levelUnlocked = sysLv >= unlockLv;
@@ -365,7 +374,7 @@ export function createRosterController(onFlipSound?: () => void): RosterControll
 
     sealEl.textContent = profile.sealChar;
     nameEl.textContent = profile.name;
-    campEl.textContent = CAMP_LABELS[profile.camp];
+    campEl.textContent = getCampLabel(profile.camp);
     campEl.dataset.camp = profile.camp;
     titleEl.textContent = profile.title;
     metBadgeEl.textContent = status === 'archive' ? '往期卷宗已录' : '已照面';

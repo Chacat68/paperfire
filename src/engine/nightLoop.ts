@@ -1,3 +1,5 @@
+import { t } from '../i18n';
+import { localizeNightOrder } from '../i18n/data';
 import { getCharacterForNightOrder } from '../data/characters';
 import {
   NIGHT_ORDERS,
@@ -1373,7 +1375,8 @@ export function buildNightBoardMoves(state: GameState): ActionOption[] {
   // 选中了某张夜单：角色现身讲述经过，听完再决定接单、识破拒接，或先听另一位来客
   const completedTonight = state.completedNightOrderIdsTonight ?? [];
   if (state.selectedNightOrderId) {
-    const order = getNightOrderById(state.selectedNightOrderId);
+    const rawOrder = getNightOrderById(state.selectedNightOrderId);
+    const order = rawOrder ? localizeNightOrder(rawOrder) : undefined;
     if (!order || state.rejectedNightOrderIds.includes(order.id) || completedTonight.includes(order.id)) {
       state.selectedNightOrderId = null;
       state.dialogueStep = 0;
@@ -1739,7 +1742,7 @@ export function buildNightBoardMoves(state: GameState): ActionOption[] {
 
   moves.push({
     id: 'skip',
-    title: completedTonight.length >= 1 ? '结束续办 · 返回收尾' : settleQuietOnSkip ? '落闩歇夜' : '落闩收摊',
+    title: completedTonight.length >= 1 ? '结束续办 · 返回收尾' : settleQuietOnSkip ? t('engine.action.closeNightBoard') : '落闩收摊',
     detail:
       completedTonight.length >= 1
         ? urgentPendingNights.length > 0

@@ -1,5 +1,7 @@
 import type { GameState } from '../data/types';
 import { computeRecognitionState, getSystemProgressUnlocks, isNightPhase, resolveAqiPersonality } from '../engine';
+import { t } from '../i18n';
+import { getShopPropOverlay } from '../i18n/data';
 import type { ShopPropId } from '../scene/shopInteractFx';
 
 export type MascotMood = 'calm' | 'happy' | 'alert' | 'eerie' | 'night';
@@ -67,7 +69,7 @@ export function createSystemMascotController(onOpenSystem: () => void): SystemMa
   const badgeEl = document.getElementById('sys-mascot-badge') as HTMLElement | null;
 
   let lastPts = -1;
-  let defaultWhisper = '阿契 · 点我唤出 (S)';
+  let defaultWhisper = t('hud.mascotDefault');
   let chatterTimer = 0;
   let pokeTimer = 0;
 
@@ -131,18 +133,18 @@ export function createSystemMascotController(onOpenSystem: () => void): SystemMa
       let badgeTone: 'danger' | 'gold' | '' = '';
 
       if (state.ration === 0) {
-        whisper = '【急】口粮已空！天明没阳气锚定剂你会散架的，快点我兑换！(S)';
-        badgeText = '急';
+        whisper = t('hud.mascotUrgentRation');
+        badgeText = t('hud.mascotBadge.urgent');
         badgeTone = 'danger';
       } else if (state.h >= 12) {
-        whisper = `【警】铺内阴气 ${state.h}，快请符镇煞……别把铺子弄坏了。(S)`;
-        badgeText = '警';
+        whisper = t('hud.mascotUrgentYin', { h: state.h });
+        badgeText = t('hud.mascotBadge.warn');
         badgeTone = 'danger';
       } else if (aqi.stage >= 4) {
-        badgeText = aqi.stage === 5 ? '契' : '异';
+        badgeText = aqi.stage === 5 ? t('hud.mascotBadge.pact') : t('hud.mascotBadge.eerie');
         badgeTone = 'danger';
       } else if (state.pts >= 28) {
-        badgeText = '兑';
+        badgeText = t('hud.mascotBadge.redeem');
         badgeTone = 'gold';
       }
 
@@ -156,7 +158,7 @@ export function createSystemMascotController(onOpenSystem: () => void): SystemMa
         badgeEl.hidden = !badgeText;
       }
       btn.removeAttribute('title');
-      btn.setAttribute('aria-label', `阿契：${whisper}`);
+      btn.setAttribute('aria-label', t('hud.mascotAria', { whisper }));
     },
     setPaused(_paused: boolean) {
       // 精绘立绘由纯 CSS 轻量动画驱动，无需 JS rAF 循环
@@ -167,12 +169,14 @@ export function createSystemMascotController(onOpenSystem: () => void): SystemMa
     reactToShopProp(propId: ShopPropId, clickCount: number, night: boolean) {
       // 同一物件连点第 2 次起（以及后续每 2 次）阿契顺口吐一句槽，避免首次点击与物件轻语抢注意力
       if (clickCount < 2 || clickCount % 2 !== 0) return;
+      const ov = getShopPropOverlay(propId);
+      const ovList = ov ? (night ? ov.banterNight : ov.banterDay) : undefined;
       const bank = PROP_BANTER[propId];
-      if (!bank) return;
-      const list = night ? bank.night : bank.day;
+      const list = ovList && ovList.length > 0 ? ovList : bank ? (night ? bank.night : bank.day) : null;
+      if (!list || list.length === 0) return;
       const line = list[Math.floor(clickCount / 2 - 1) % list.length];
       triggerPoke();
-      triggerChatter(`阿契：「${line}」`, 3400);
+      triggerChatter(t('hud.mascotChatter', { line }), 3400);
     }
   };
 }

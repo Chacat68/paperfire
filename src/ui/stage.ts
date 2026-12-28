@@ -1,5 +1,6 @@
 import type { ActionOption, CardIconKind, GameState, StageView } from '../data/types';
 import { isNightPhase } from '../engine';
+import { t } from '../i18n';
 
 const CARD_ICONS: Record<CardIconKind, string> = {
   lantern: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M12 2v3M8 5h8M7 9c0-2.2 2.2-4 5-4s5 1.8 5 4v5c0 2.2-2.2 4-5 4s-5-1.8-5-4V9Z"/><path d="M12 5v13M9 18h6M12 18v4"/></svg>',
@@ -74,45 +75,45 @@ function isSiteSupportMove(move: ActionOption): boolean {
 function inferActionCardTag(move: ActionOption, inSite = false): string {
   if (move.badge) return move.badge;
   if (inSite) {
-    if (move.id === 'burn-five-diaries') return '破契';
-    if (move.skill && move.id.startsWith('skill-')) return move.title.startsWith('秘') ? '秘传技' : '绝技';
-    if (move.id === 'deliver' || move.id === 'seal') return '交付';
-    if (move.id === 'helper-assist') return '帮手';
-    if (move.id.startsWith('use-card-')) return '人情';
-    if (move.id === 'use-paper') return '压局';
-    if (move.id === 'use-ward-doll' || move.id === 'use-talisman' || move.id === 'use-extra-turn') return '法物';
-    if (move.danger) return '险策';
-    return '仪轨';
+    if (move.id === 'burn-five-diaries') return t('stage.tag.breakPact');
+    if (move.skill && move.id.startsWith('skill-')) return t(move.title.startsWith('秘') ? 'stage.tag.secretSkill' : 'stage.tag.skill');
+    if (move.id === 'deliver' || move.id === 'seal') return t('stage.tag.deliver');
+    if (move.id === 'helper-assist') return t('stage.tag.helper');
+    if (move.id.startsWith('use-card-')) return t('stage.tag.favor');
+    if (move.id === 'use-paper') return t('stage.tag.suppress');
+    if (move.id === 'use-ward-doll' || move.id === 'use-talisman' || move.id === 'use-extra-turn') return t('stage.tag.artifact');
+    if (move.danger) return t('stage.tag.risky');
+    return t('stage.tag.rite');
   }
-  if (move.skill) return move.title.startsWith('秘') ? '秘传技' : '绝技';
-  if (move.danger) return '险策';
-  if (move.id.startsWith('craft_ritual_')) return '匠心';
-  if (move.id.startsWith('craft_fine_')) return '精工';
-  if (move.id.startsWith('craft_rush_')) return '赶工';
-  if (move.id.startsWith('craft_std_')) return '正办';
-  if (move.id.startsWith('accept_later_')) return '挂账';
-  if (move.id.startsWith('extend_day_')) return '宽限';
-  if (move.id.startsWith('decline_day_')) return '婉拒';
-  if (move.id.startsWith('defer_night_')) return '延办';
-  if (move.id.startsWith('inspect_')) return '勘验';
-  if (move.id.startsWith('accept_night_')) return '接单';
-  if (move.id.startsWith('reject_night_')) return '拒接';
-  if (move.id === 'advance_dialogue' || move.id === 'advance_night_dialogue') return '回话';
-  if (move.id.startsWith('chat_street_')) return '搭话';
-  if (move.id.startsWith('supply_') || move.id.startsWith('incense_')) return '买卖';
-  if (move.id === 'inquire_liu') return '问忌';
-  if (move.id === 'prepare_strip' || move.id === 'craft_talisman') return '备料';
-  if (move.id.startsWith('explore_') || move.id === 'calm_rumor') return '叙事';
-  if (move.id.startsWith('use-')) return '法物';
-  if (move.primary) return '主选';
-  return '处置';
+  if (move.skill) return t(move.title.startsWith('秘') ? 'stage.tag.secretSkill' : 'stage.tag.skill');
+  if (move.danger) return t('stage.tag.risky');
+  if (move.id.startsWith('craft_ritual_')) return t('stage.tag.ritual');
+  if (move.id.startsWith('craft_fine_')) return t('stage.tag.fine');
+  if (move.id.startsWith('craft_rush_')) return t('stage.tag.rush');
+  if (move.id.startsWith('craft_std_')) return t('stage.tag.standard');
+  if (move.id.startsWith('accept_later_')) return t('stage.tag.defer');
+  if (move.id.startsWith('extend_day_')) return t('stage.tag.extend');
+  if (move.id.startsWith('decline_day_')) return t('stage.tag.decline');
+  if (move.id.startsWith('defer_night_')) return t('stage.tag.postpone');
+  if (move.id.startsWith('inspect_')) return t('stage.tag.inspect');
+  if (move.id.startsWith('accept_night_')) return t('stage.tag.accept');
+  if (move.id.startsWith('reject_night_')) return t('stage.tag.reject');
+  if (move.id === 'advance_dialogue' || move.id === 'advance_night_dialogue') return t('stage.tag.reply');
+  if (move.id.startsWith('chat_street_')) return t('stage.tag.chat');
+  if (move.id.startsWith('supply_') || move.id.startsWith('incense_')) return t('stage.tag.trade');
+  if (move.id === 'inquire_liu') return t('stage.tag.askTaboo');
+  if (move.id === 'prepare_strip' || move.id === 'craft_talisman') return t('stage.tag.prep');
+  if (move.id.startsWith('explore_') || move.id === 'calm_rumor') return t('stage.tag.story');
+  if (move.id.startsWith('use-')) return t('stage.tag.artifact');
+  if (move.primary) return t('stage.tag.primary');
+  return t('stage.tag.action');
 }
 
 function classifyDetailChipTone(text: string): 'cost' | 'gain' | 'pts' | 'warn' | '' {
-  if (/阴气[+＋]|把柄[+＋]|夜局面[+＋]|局面[+＋]|破忌|切勿误触|胆量[−\-]/.test(text)) return 'warn';
-  if (/功德|纸火|信任[+＋]|人情[+＋]/.test(text)) return 'pts';
-  if (/现[+＋]|尾款[+＋]|局面[−\-]|阴气[−\-]|免耗|免料|免扣|零消耗|自带/.test(text)) return 'gain';
-  if (/[−\-]\d|×\d|工时|纸料|料/.test(text)) return 'cost';
+  if (/阴气[+＋]|把柄[+＋]|夜局面[+＋]|局面[+＋]|破忌|切勿误触|胆量[−\-]|Yin[+＋]|Pressure[+＋]|Leverage[+＋]/i.test(text)) return 'warn';
+  if (/功德|纸火|信任[+＋]|人情[+＋]|Merit|Trust[+＋]|Favor[+＋]/i.test(text)) return 'pts';
+  if (/现[+＋]|尾款[+＋]|局面[−\-]|阴气[−\-]|免耗|免料|免扣|零消耗|自带|Cash[+＋]|Pressure[−\-]|Yin[−\-]|Free|BYO/i.test(text)) return 'gain';
+  if (/[−\-]\d|×\d|工时|纸料|料|Hrs|Paper/i.test(text)) return 'cost';
   return '';
 }
 
@@ -375,24 +376,24 @@ export function renderStage(
 
   const stampChar =
     state.phase === 'bad_end'
-      ? '终'
+      ? t('stage.stamp.badEnd')
       : state.phase === 'end'
-        ? '合'
+        ? t('stage.stamp.end')
         : state.phase === 'settle'
-          ? '结'
+          ? t('stage.stamp.settle')
           : inSite
-            ? '局'
+            ? t('stage.stamp.site')
             : inStreet
-              ? '街'
+              ? t('stage.stamp.street')
               : nighttime
-                ? '阴'
-                : '阳';
+                ? t('stage.stamp.night')
+                : t('stage.stamp.day');
 
   const hasDialogue = Boolean(screen.dialogue);
 
   const isAlertNotice = Boolean(
     screen.notice &&
-      /(系统侦测警示|听声辨影|识破破绽|崩断示警|照出破绽|口粮告急|生存警报|待办提醒|顶格高压|余波｜)/.test(
+      /(系统侦测警示|听声辨影|识破破绽|崩断示警|照出破绽|口粮告急|生存警报|待办提醒|顶格高压|余波｜|Flaw Spotted|Alert|Low Rations)/i.test(
         screen.notice
       )
   );
@@ -400,7 +401,11 @@ export function renderStage(
   // 正在逐句听客（未讲完）且尚未勘验、或履约现场（已由顶部 #encounter-hud 展示禁忌）时不占用 deck-tip；
   // 其余阶段（含对话中途弹红线/照铜镜后的即时勘验反馈）均正常展示！
   const hasMidDialogueInspect = Boolean(
-    screen.notice && (screen.notice.includes('红线墨斗') || screen.notice.includes('破旧铜镜'))
+    screen.notice &&
+      (screen.notice.includes('红线墨斗') ||
+        screen.notice.includes('破旧铜镜') ||
+        screen.notice.includes('Red Thread') ||
+        screen.notice.includes('Bronze Mirror'))
   );
   const isListeningMidDialogue = Boolean(screen.dialogue && !screen.dialogue.finished && !hasMidDialogueInspect);
   const tipText = isOutcomePhase
@@ -447,22 +452,27 @@ export function renderStage(
     state.activeStreetShop === 'grocery' ||
     state.activeStreetShop === 'clinic' ||
     state.activeStreetShop === 'incense'
-      ? '买卖'
-      : '正事';
+      ? t('stage.groupTrade')
+      : t('stage.groupBusiness');
   const riteAvailCount = siteRiteMoves.filter((m) => !m.reason).length;
   const supportAvailCount = siteSupportMoves.filter((m) => !m.reason).length;
 
   const badgeRightText = inSite
     ? useSiteGroups
-      ? `仪轨 ${riteAvailCount}/${siteRiteMoves.length} · 法物 ${supportAvailCount}/${siteSupportMoves.length}`
-      : `可用 ${availableMoves.length}`
+      ? t('stage.badgeGrouped', {
+          riteAvail: riteAvailCount,
+          riteTotal: siteRiteMoves.length,
+          supAvail: supportAvailCount,
+          supTotal: siteSupportMoves.length
+        })
+      : t('stage.badgeAvail', { count: availableMoves.length })
     : '';
 
   const stageHeading =
     screen.dialogue && !inStreet && state.phase !== 'settle'
       ? nighttime
-        ? '门外听客'
-        : '柜台听客'
+        ? t('stage.headingNightListen')
+        : t('stage.headingDayListen')
       : screen.title;
 
   stageEl.innerHTML = `<div class="deck-shell">
@@ -523,11 +533,11 @@ export function renderStage(
     };
     if (useSiteGroups) {
       const nodes: HTMLElement[] = [
-        makeGroupPill('仪轨', 'group-rite'),
+        makeGroupPill(t('stage.groupRite'), 'group-rite'),
         ...siteRiteMoves.map((move) =>
           makeActionCard(move, move.reason ? '' : String(++shortcut), onHighlight, { inSite: true })
         ),
-        makeGroupPill('法物', 'group-support'),
+        makeGroupPill(t('stage.groupSupport'), 'group-support'),
         ...siteSupportMoves.map((move) =>
           makeActionCard(move, move.reason ? '' : String(++shortcut), onHighlight, {
             inSite: true,
@@ -542,7 +552,7 @@ export function renderStage(
         ...shopBusinessMoves.map((move) =>
           makeActionCard(move, move.reason ? '' : String(++shortcut), onHighlight, { inSite: false })
         ),
-        makeGroupPill('搭话', 'group-support'),
+        makeGroupPill(t('stage.groupChat'), 'group-support'),
         ...shopChatMoves.map((move) =>
           makeActionCard(move, move.reason ? '' : String(++shortcut), onHighlight, { inSite: false })
         )

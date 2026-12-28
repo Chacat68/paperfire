@@ -28,26 +28,41 @@ import {
   hasSkill,
   loadMetaArchive
 } from '../engine';
+import { t } from '../i18n';
 import { escapeHtml } from './html';
 
 export type SystemTabId = 'exchange' | 'skills' | 'intel' | 'visitors' | 'codex' | 'level';
 export type VisitorFilterKind = 'all' | 'living' | 'eerie' | 'trap';
 
-const RESULT_META: Record<VisitResultKind, { label: string; tone: 'good' | 'eerie' | 'trap' | 'warn' | 'muted' }> = {
-  completed_standard: { label: '常规成交', tone: 'good' },
-  completed_rush: { label: '赶工成交', tone: 'warn' },
-  completed_fine: { label: '精工成交', tone: 'good' },
-  completed_ritual: { label: '匠心成交', tone: 'good' },
-  completed_proxy: { label: '替代料成交', tone: 'warn' },
-  night_success: { label: '阴单履约', tone: 'eerie' },
-  trap_exposed: { label: '识破诱杀', tone: 'trap' },
-  trap_survived: { label: '替纸保命', tone: 'warn' },
-  trap_killed: { label: '诱杀毙命', tone: 'trap' },
-  night_pressed: { label: '人情压局', tone: 'warn' },
-  night_refused: { label: '闭门谢客', tone: 'muted' },
-  night_failed: { label: '失手退场', tone: 'warn' },
-  night_fled: { label: '弃单脱身', tone: 'warn' }
+const RESULT_TONES: Record<VisitResultKind, 'good' | 'eerie' | 'trap' | 'warn' | 'muted'> = {
+  completed_standard: 'good',
+  completed_rush: 'warn',
+  completed_fine: 'good',
+  completed_ritual: 'good',
+  completed_proxy: 'warn',
+  night_success: 'eerie',
+  trap_exposed: 'trap',
+  trap_survived: 'warn',
+  trap_killed: 'trap',
+  night_pressed: 'warn',
+  night_refused: 'muted',
+  night_failed: 'warn',
+  night_fled: 'warn'
 };
+
+const getResultMeta = (kind: VisitResultKind): { label: string; tone: 'good' | 'eerie' | 'trap' | 'warn' | 'muted' } => ({
+  label: t(`system.visitResult.${kind}` as Parameters<typeof t>[0]),
+  tone: RESULT_TONES[kind]
+});
+
+const RESULT_META: Record<VisitResultKind, { label: string; tone: 'good' | 'eerie' | 'trap' | 'warn' | 'muted' }> = new Proxy(
+  {} as Record<VisitResultKind, { label: string; tone: 'good' | 'eerie' | 'trap' | 'warn' | 'muted' }>,
+  {
+    get(_target, prop: string) {
+      return getResultMeta(prop as VisitResultKind);
+    }
+  }
+);
 
 function renderDeltaBadges(rec: VisitRecord): string {
   const badges: string[] = [];
@@ -55,11 +70,11 @@ function renderDeltaBadges(rec: VisitRecord): string {
   const ptsDelta = Number(rec.ptsDelta) || 0;
   if (cashDelta !== 0) {
     const sign = cashDelta > 0 ? '+' : '';
-    badges.push(`<span class="vr-delta cash">${sign}${cashDelta} 现</span>`);
+    badges.push(`<span class="vr-delta cash">${escapeHtml(t('system.visitDeltaCash', { sign, val: cashDelta }))}</span>`);
   }
   if (ptsDelta !== 0) {
     const sign = ptsDelta > 0 ? '+' : '';
-    badges.push(`<span class="vr-delta pts">${sign}${ptsDelta} 功德</span>`);
+    badges.push(`<span class="vr-delta pts">${escapeHtml(t('system.visitDeltaPts', { sign, val: ptsDelta }))}</span>`);
   }
   return badges.join('');
 }
@@ -165,17 +180,16 @@ export function createSystemPanelController(
           const prereqMet = !sk.prereq || learned.includes(sk.prereq);
           const justUnlocked = !isLearned && freshLevels.has(sk.minLevel);
           const disabledReason = isLearned
-            ? '已习得'
+            ? t('system.reason.learned')
             : inLockedPhase
-              ? '现场禁用'
+              ? t('system.reason.site')
               : !prereqMet
-                ? `需先习「${prereqDef?.name ?? ''}」`
+                ? t('system.reason.needPrereq', { name: prereqDef?.name ?? '' })
                 : state.pts < sk.costPts
-                  ? '功德不足'
+                  ? t('system.reason.noPts')
                   : '';
           const canBuy = !isLearned && !disabledReason;
-          const tierLabel =
-            sk.tier === 1 ? '初阶' : sk.tier === 2 ? '中阶' : sk.tier === 3 ? '宗师' : '秘传';
+          const tierLabel = t(`system.skillTier.${sk.tier}` as Parameters<typeof t>[0]);
 
           const connector =
             idx > 0

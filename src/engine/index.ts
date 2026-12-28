@@ -1,3 +1,5 @@
+import { t } from '../i18n';
+import { getStreetShopOverlay, localizeCharacter, localizeDayMeta, localizeDayOrder, localizeNightOrder } from '../i18n/data';
 import {
   CHARACTER_PROFILES,
   getCharacterForDayOrder,
@@ -220,7 +222,7 @@ export function getStageView(
     if (!isIronman) {
       moves.push({
         id: 'rollback_day',
-        title: '回溯至今日清晨',
+        title: t('engine.action.rollback'),
         detail: '回到今日卯时清晨快照，优先兑换生存口粮与净纸稳住局势',
         primary: true,
         run: () => {
@@ -230,7 +232,7 @@ export function getStageView(
     }
     moves.push({
       id: 'replay',
-      title: '重新开铺 · 从第一日重来',
+      title: t('engine.action.replay'),
       detail: '清除本局进度，从第一日清晨重新开启永安纸扎铺',
       primary: isIronman,
       run: onRestart
@@ -238,7 +240,7 @@ export function getStageView(
     if (outcomeHooks?.onReplayEpilogue) {
       moves.push({
         id: 'replay_epilogue',
-        title: '重看凶兆水墨画',
+        title: t('engine.action.replayEpilogue'),
         detail: '重温方才的黑白水墨凶兆过场',
         run: outcomeHooks.onReplayEpilogue
       });
@@ -257,12 +259,13 @@ export function getStageView(
   }
 
   if (state.phase === 'site') {
-    const order =
+    const rawOrder =
       (state.activeNightOrderId && NIGHT_ORDERS[state.activeNightOrderId]) ||
       getScheduledNightOrder(state.day, state.h, {
         endless: Boolean(state.endless),
         isMaxLevel: computeSystemLevel(state).isMax
       });
+    const order = localizeNightOrder(rawOrder);
     const tabooVerified = isNightTabooVerified(state, order.id, state.day);
     const tabooTriggered = state.steps.includes('taboo_triggered');
     const isDrownedStudent = order.id === 'n_vir_drowned_student';
@@ -291,7 +294,8 @@ export function getStageView(
 
   if (state.phase === 'board') {
     const informed = state.informedDays.includes(state.day);
-    const selectedNight = getNightOrderById(state.selectedNightOrderId);
+    const rawSelectedNight = getNightOrderById(state.selectedNightOrderId);
+    const selectedNight = rawSelectedNight ? localizeNightOrder(rawSelectedNight) : undefined;
 
     if (selectedNight && !state.rejectedNightOrderIds.includes(selectedNight.id)) {
       const beats = paginateDialogueBeats(selectedNight.storyBeats);
@@ -324,7 +328,7 @@ export function getStageView(
                     ? `【高危 · ${selectedNight.turns} 回合】已听完来意，请自行决断。`
                     : '已听完来意，请自行决断接单、延办或拒接。';
 
-      const profile = getCharacterForNightOrder(selectedNight);
+      const profile = localizeCharacter(getCharacterForNightOrder(selectedNight));
       const pendingNightRec = (state.pendingNightOrders ?? []).find((p) => p.orderId === selectedNight.id);
       const nightDueDays = getNightOrderDueDays(selectedNight, state.day, state.maxDay, state.endless);
       const nightDueText = pendingNightRec
@@ -579,14 +583,15 @@ export function getStageView(
     let streetDialogue: StageView['dialogue'] = undefined;
     if (activeShop && STREET_SHOP_META[activeShop]) {
       const meta = STREET_SHOP_META[activeShop];
-      const profile = CHARACTER_PROFILES[meta.characterId];
+      const ov = getStreetShopOverlay(activeShop);
+      const profile = localizeCharacter(CHARACTER_PROFILES[meta.characterId]);
       const reply =
         state.streetShopReply && state.streetShopReply.shopId === activeShop
           ? state.streetShopReply
-          : { ...meta.greet(state), shopId: activeShop, topicId: 'greet', seq: 0 };
+          : { ...(ov ? { ...ov.greetDefault, mood: 'warm' as const, eerie: false } : meta.greet(state)), shopId: activeShop, topicId: 'greet', seq: 0 };
       streetDialogue = {
-        speaker: meta.speaker,
-        roleTag: meta.roleTag,
+        speaker: ov ? ov.speaker : meta.speaker,
+        roleTag: ov ? ov.roleTag : meta.roleTag,
         identity: profile?.bubbleIdentity,
         traits: profile?.bubbleTraits,
         characterId: meta.characterId,
@@ -603,29 +608,32 @@ export function getStageView(
     }
 
     const activeMeta = activeShop ? STREET_SHOP_META[activeShop] : null;
+    const activeShopOv = activeShop ? getStreetShopOverlay(activeShop) : null;
+    const activeShopName = activeShopOv?.shopName ?? activeMeta?.shopName ?? '';
+    const activeShopSpeaker = activeShopOv?.speaker ?? activeMeta?.speaker ?? '';
     return {
       title: activeMeta
-        ? `入店会客 · ${activeMeta.shopName}`
+        ? t('street.shopHeaderTitle', { shop: activeShopName })
         : isBack
-          ? `老镇深街 · 民俗旧坊 · 已探 ${visitedCount}/4`
-          : `老镇前街 · 骑楼市集 · 进货 ${state.streetSupplyUses}/2 · 打听 ${state.streetIntelUses}/2`,
+          ? t('street.backHeaderTitle', { visited: visitedCount })
+          : t('street.frontHeaderTitle', { supply: state.streetSupplyUses, intel: state.streetIntelUses }),
       description: '',
       notice: activeMeta
-        ? `与${activeMeta.speaker}面对面交谈：左侧办理本店买卖/正事，右侧可免费搭话；点「走出${activeMeta.shopName}」返回街巷换店。`
+        ? t('street.shopNotice', { speaker: activeShopSpeaker, shop: activeShopName })
         : isBack
-          ? '每处旧坊独立经营：点击店铺卡片或街边门面入店会客（按 ← / A 折返前街）。'
+          ? t('street.backNotice')
           : informedToday
-            ? `今夜禁忌已问清｜${nightOrder.taboo}（点击各家店铺独立入店办理买卖或搭话）`
+            ? t('street.frontNoticeInformed', { taboo: nightOrder.taboo })
             : backUnlocked
-              ? '每家商铺独立经营：点击下方店铺卡片或骑楼门面入店买卖/搭话（支持 ←/→ 或 A/D 巡街）。'
-              : '每家商铺独立经营：点击下方店铺卡片或骑楼门面推门入店，买卖与闲聊各自分开。',
+              ? t('street.frontNoticeBackUnlocked')
+              : t('street.frontNoticeDefault'),
       dialogue: streetDialogue,
       moves: buildStreetMoves(state)
     };
   }
 
   if (state.selectedOrderId && ORDER_BY_ID[state.selectedOrderId]) {
-    const order = ORDER_BY_ID[state.selectedOrderId];
+    const order = localizeDayOrder(ORDER_BY_ID[state.selectedOrderId]);
     const beats = paginateDialogueBeats(order.storyBeats);
     const totalBeats = Math.max(1, beats.length);
     const stepIdx = Math.max(0, Math.min(state.dialogueStep, totalBeats - 1));
@@ -645,7 +653,7 @@ export function getStageView(
             ? `阳间轻忌｜${order.lightTaboo}`
             : '白天活人单无性命之虞，最多费些工时料子。选择工艺档位接单，或放回柜台。';
 
-    const dayProfile = getCharacterForDayOrder(order);
+    const dayProfile = localizeCharacter(getCharacterForDayOrder(order));
     const pendingDayRec = (state.activeDayOrders ?? []).find((p) => p.orderId === order.id);
     const dayDueDays = getDayOrderDueDays(order, state.day, state.maxDay, state.endless);
     const dayDueText = pendingDayRec
@@ -717,7 +725,7 @@ export function getStageView(
               : '';
 
   return {
-    title: pendingDayCount > 0 ? `白天柜台 · 待办 ${pendingDayCount}` : '白天柜台',
+    title: pendingDayCount > 0 ? `${t('engine.dayBoardTitle')} · ${pendingDayCount}` : t('engine.dayBoardTitle'),
     description: '',
     notice: dayNotice,
     moves: buildDayOrderMoves(state)
@@ -840,7 +848,7 @@ export function buildLedgerNotes(state: GameState): Array<[string, string]> {
   for (let d = startD; d <= endD; d++) {
     const out = state.outcomes[d];
     if (out) {
-      lines.push([`D${d}`, `${getDayMeta(d, metaOpts).title} · ${OUTCOME_LABELS[out] ?? out}`]);
+      lines.push([`D${d}`, `${localizeDayMeta(d, getDayMeta(d, metaOpts)).title} · ${OUTCOME_LABELS[out] ?? out}`]);
     }
   }
   return lines;

@@ -1,3 +1,16 @@
+import {
+  LOCALE_NATIVE_NAMES,
+  SUPPORTED_LOCALES,
+  applyDomI18n,
+  getLocale,
+  getLocalePreference,
+  getSystemDetectedLocale,
+  onLocaleChange,
+  setLocalePreference,
+  t,
+  type LocalePreference
+} from './i18n';
+import { localizeBodyAnomaly, localizeDayMeta } from './i18n/data';
 import './styles/game.css';
 import { getBodyAnomalyForDay } from './data/immersion';
 import { getDayMeta, getNightOrderById, getScheduledNightOrder } from './data/night';
@@ -375,7 +388,11 @@ function syncClockHud() {
   sceneCtrl?.setPaused(modalPaused || endingScreen.isActive());
   systemMascot.setPaused(modalPaused || endingScreen.isActive());
   endingScreen.setFxPaused(modalPaused);
-  const pauseTag = inSite ? '履约暂停' : reading ? '听客暂停' : '暂停';
+  const pauseTag = inSite
+    ? t('clock.pauseSite')
+    : reading
+      ? t('clock.pauseRead')
+      : t('clock.pauseGeneric');
   hud.renderClock(buildClockView(state, modalPaused || inSite || reading, pauseTag));
 }
 
@@ -496,7 +513,7 @@ const dialogs = createDialogsController(
           sfx.bellChime();
           sceneCtrl?.triggerShopActionFx('upgrade');
           if (res.level >= 12 && !state.endless) {
-            state.message = '【阿契满阶】纸火系统已臻满级 Lv.12「掌灯破界」！随时可点右侧「阿契满阶 · 启封终局」或迎接天明揭晓结局。';
+            state.message = t('hud.maxLevelMsg');
           }
         } else {
           sfx.paper();
@@ -563,7 +580,7 @@ const dialogs = createDialogsController(
     onSaveToSlot: (slot) => {
       saveRun(state, slot);
       sfx.stamp();
-      state.message = `当前进度已存入「存档槽 ${slot}」。`;
+      state.message = t('settings.slotSavedMsg', { slot });
       titleScreen.refresh(state);
       render();
     },
@@ -586,7 +603,7 @@ const dialogs = createDialogsController(
       sfx.stamp();
       render();
       byId('stage').scrollTop = 0;
-      return { ok: true, message: '备份码已成功恢复！' };
+      return { ok: true, message: t('settings.backupImported') };
     },
     onTearSound: () => sfx.paperTear(),
     onTokenEchoSound: (sound) => {
@@ -654,14 +671,15 @@ const dialogs = createDialogsController(
     if (state.phase === 'site' || state.phase === 'end' || state.phase === 'bad_end') return;
     state.seenAnomalyDays ??= [];
     if (state.seenAnomalyDays.includes(state.day)) return;
-    const beat = getBodyAnomalyForDay(state.day);
-    if (!beat) return;
+    const rawBeat = getBodyAnomalyForDay(state.day);
+    if (!rawBeat) return;
+    const beat = localizeBodyAnomaly(rawBeat);
     state.seenAnomalyDays.push(state.day);
-    const logLine = `D${state.day} · 【纸身异感 · ${beat.title}】${beat.whisper}`;
+    const logLine = `D${state.day} · 【${t('hud.anomalyTag')} · ${beat.title}】${beat.whisper}`;
     if (!state.log.includes(logLine)) {
       state.log.push(logLine);
     }
-    anomalyTagEl.textContent = `纸身异感 · ${beat.title}`;
+    anomalyTagEl.textContent = t('hud.anomalyTagPrefix', { title: beat.title });
     anomalyTextEl.textContent = beat.whisper;
     anomalyBannerEl.hidden = false;
     window.clearTimeout(anomalyTimer);
@@ -720,8 +738,8 @@ function syncGuideRibbon() {
     aqiStrip.hidden = false;
     aqiStrip.dataset.tone = 'guide';
     aqiStrip.dataset.mode = 'guide';
-    if (aqiTag) aqiTag.textContent = `阿契 · ${tip.step}/${tip.total}`;
-    aqiText.textContent = `「${tip.text}」`;
+    if (aqiTag) aqiTag.textContent = t('hud.aqiStepTag', { step: tip.step, total: tip.total });
+    aqiText.textContent = t('hud.aqiQuote', { text: tip.text });
     if (dismissBtn) dismissBtn.hidden = false;
   }
 
@@ -750,7 +768,7 @@ function render() {
       onExportSummaryCard: () => {
         epilogue.exportSummaryCard(state, () => {
           sfx.stamp();
-          state.message = '已生成并保存《永安纸扎铺 · 结业总账》纪念图（PNG）。';
+          state.message = t('hud.exportedMsg');
           render();
         });
       }
@@ -828,31 +846,35 @@ function runMove(move: ActionOption) {
     });
     const atm = state.nightAtmosphere;
     hud.showTransition(
-      atm === 'quiet' ? '静' : nextNight.peak ? '顶' : '夜',
-      '日落酉时 · 落锁入夜',
+      atm === 'quiet'
+        ? t('transition.quietSeal')
+        : nextNight.peak
+          ? t('transition.peakSeal')
+          : t('transition.nightSeal'),
+      t('transition.nightKicker'),
       atm === 'quiet'
         ? state.todayNightOrders.length === 0
-          ? '风平雾静 · 今夜无诡叩门'
-          : '静夜无新诡 · 待清旧夜账'
+          ? t('transition.nightTitleQuietEmpty')
+          : t('transition.nightTitleQuietPending')
         : atm === 'single'
-          ? '长街寂然 · 独客叩门'
+          ? t('transition.nightTitleSingle')
           : nextNight.peak
-            ? '顶格诡异与诱杀并至'
-            : '活人散尽，诡影叩门',
+            ? t('transition.nightTitlePeak')
+            : t('transition.nightTitleNormal'),
       atm === 'quiet'
-        ? state.tonightEvent?.detail ?? '门外并无异响，可安稳落闩歇夜'
+        ? state.tonightEvent?.detail ?? t('transition.nightSubQuiet')
         : nextNight.peak
-          ? '系统警报：请先听清来意，谨防骗你出门的诱杀诡'
-          : '灯火低一寸，听清经过再决定接单、挂账或拒接'
+          ? t('transition.nightSubPeak')
+          : t('transition.nightSubNormal')
     );
   } else if (prevPhase === 'settle' && state.phase === 'board') {
     sfx.lock();
     sceneCtrl?.triggerShopActionFx('door_ward');
     hud.showTransition(
-      '续',
-      '重拨门闩 · 连夜应门',
-      '门外尚余候客 · 次单初局 +1',
-      '听清来意再定接单、挂账或落闩收尾'
+      t('transition.secondNightSeal'),
+      t('transition.secondNightKicker'),
+      t('transition.secondNightTitle'),
+      t('transition.secondNightSub')
     );
   } else if (prevPhase === 'site' && state.phase === 'site' && state.threat > prevThreat) {
     sfx.omen();
@@ -868,7 +890,12 @@ function runMove(move: ActionOption) {
       endless: Boolean(state.endless),
       isMaxLevel: computeSystemLevel(state).isMax
     });
-    hud.showTransition('局', '夜深履约 · 守住禁忌', meta.title, '守住禁忌，局面归零方可领赏');
+    hud.showTransition(
+      t('transition.siteSeal'),
+      t('transition.siteKicker'),
+      localizeDayMeta(state.day, meta).title,
+      t('transition.siteSub')
+    );
   } else if (prevPhase !== 'settle' && state.phase === 'settle') {
     if (
       state.outcomes[state.day] === 'success' ||
@@ -1102,10 +1129,10 @@ function tickPhaseClock() {
     flipToNight(state);
     sfx.lock();
     hud.showTransition(
-      '酉',
-      '日落酉时 · 自动落锁',
-      '暮色已尽，夜账开启',
-      '白昼时间耗尽，活人散尽，门外诡影开始叩门'
+      t('transition.autoNightSeal'),
+      t('transition.autoNightKicker'),
+      t('transition.autoNightTitle'),
+      t('transition.autoNightSub')
     );
     render();
   } else if (state.phase === 'board') {
@@ -1283,7 +1310,7 @@ document.addEventListener('keydown', (event) => {
       event.preventDefault();
       state.streetZone = 'back';
       state.streetShopReply = null;
-      state.message = '你穿过骑楼拱廊，步入烟火深处的后街旧坊。';
+      state.message = t('transition.streetEnterBack');
       sfx.paper();
       render();
     }
@@ -1298,7 +1325,7 @@ document.addEventListener('keydown', (event) => {
       event.preventDefault();
       state.streetZone = 'front';
       state.streetShopReply = null;
-      state.message = '你沿着骑楼廊道走回前街市集。';
+      state.message = t('transition.streetEnterFront');
       sfx.paper();
       render();
     }
@@ -1326,6 +1353,64 @@ document.addEventListener('visibilitychange', () => {
 });
 window.addEventListener('pagehide', () => saveRun(state));
 
+function populateLocaleSelect(sel: HTMLSelectElement | null) {
+  if (!sel) return;
+  const pref = getLocalePreference();
+  sel.replaceChildren();
+  const autoOpt = document.createElement('option');
+  autoOpt.value = 'auto';
+  autoOpt.textContent = `${t('lang.auto')} (${LOCALE_NATIVE_NAMES[getSystemDetectedLocale()]})`;
+  sel.append(autoOpt);
+  for (const loc of SUPPORTED_LOCALES) {
+    const opt = document.createElement('option');
+    opt.value = loc;
+    opt.textContent = LOCALE_NATIVE_NAMES[loc];
+    sel.append(opt);
+  }
+  sel.value = pref;
+}
+
+function syncLocaleSelectors() {
+  const tsSel = document.getElementById('ts-locale-select') as HTMLSelectElement | null;
+  const settingsSel = document.getElementById('settings-locale-select') as HTMLSelectElement | null;
+  populateLocaleSelect(tsSel);
+  populateLocaleSelect(settingsSel);
+  const hint = document.getElementById('settings-locale-hint');
+  if (hint) {
+    const pref = getLocalePreference();
+    const curName = LOCALE_NATIVE_NAMES[getLocale()];
+    hint.textContent =
+      pref === 'auto'
+        ? t('lang.autoDetected', { lang: curName })
+        : t('lang.manual', { lang: curName });
+  }
+}
+
+for (const id of ['ts-locale-select', 'settings-locale-select'] as const) {
+  document.getElementById(id)?.addEventListener('change', (ev) => {
+    const next = (ev.currentTarget as HTMLSelectElement).value as LocalePreference;
+    sfx.paper();
+    setLocalePreference(next);
+  });
+}
+
+onLocaleChange(() => {
+  applyDomI18n();
+  syncLocaleSelectors();
+  titleScreen.refresh(state);
+  syncAmbientAudio();
+  render();
+  if (dialogs.isAnyOpen()?.id === 'settings-dialog') {
+    dialogs.refreshSettings(state);
+  }
+  if (dialogs.isAnyOpen()?.id === 'system-shop' && rosterCtrl) {
+    rosterCtrl.sync(state);
+  }
+  prologueCtrl?.redraw();
+});
+
+applyDomI18n();
+syncLocaleSelectors();
 dialogs.markLogSeen(state.log.length);
 hud.syncAudioUI(sfx);
 render();

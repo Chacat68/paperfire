@@ -1,8 +1,30 @@
-import { CN_NUM, toChineseVol } from '../data/almanac';
 import { getDayMeta } from '../data/night';
 import type { GameState } from '../data/types';
-import { OUTCOME_LABELS, buildLedgerNotes, computeSystemLevel, isNightPhase } from '../engine';
+import { buildLedgerNotes, computeSystemLevel, isNightPhase } from '../engine';
+import { formatDayNumber, formatVolumeLabel, t } from '../i18n';
+import { localizeDayMeta } from '../i18n/data';
 import { escapeHtml } from './html';
+
+function getOutcomeLabel(code: string | undefined): string {
+  switch (code) {
+    case 'success':
+      return t('ledger.outcome.success');
+    case 'quiet':
+      return t('ledger.outcome.quiet');
+    case 'pressed':
+      return t('ledger.outcome.pressed');
+    case 'refused':
+      return t('ledger.outcome.refused');
+    case 'rested':
+      return t('ledger.outcome.rested');
+    case 'failed':
+      return t('ledger.outcome.failed');
+    case 'fled':
+      return t('ledger.outcome.fled');
+    default:
+      return t('ledger.outcomeDefault');
+  }
+}
 
 export interface LedgerDialogController {
   dialog: HTMLDialogElement;
@@ -13,18 +35,18 @@ export interface LedgerDialogController {
 }
 
 function classifyLogEntry(text: string): { tag: string; cls: string } {
-  if (text.includes('纸身异感')) return { tag: '异感', cls: 'eerie' };
-  if (text.includes('识破') || text.includes('诱杀')) return { tag: '诡破', cls: 'eerie' };
-  if (text.includes('阿契') || text.includes('系统') || text.includes('功德') || text.includes('兑换') || text.includes('指标')) {
-    return { tag: '系统', cls: 'sys' };
+  if (/纸身异感|Paper Anomaly/i.test(text)) return { tag: t('ledger.logTag.anomaly'), cls: 'eerie' };
+  if (/识破|诱杀|Trap|Exposed/i.test(text)) return { tag: t('ledger.logTag.expose'), cls: 'eerie' };
+  if (/阿契|系统|功德|兑换|指标|Aqi|System|Merit|Redeem/i.test(text)) {
+    return { tag: t('ledger.logTag.sys'), cls: 'sys' };
   }
-  if (text.includes('活人') || text.includes('订金') || text.includes('进货') || text.includes('补了货')) {
-    return { tag: '阳账', cls: 'day' };
+  if (/活人|订金|进货|补了货|Living|Deposit|Paper \+/i.test(text)) {
+    return { tag: t('ledger.logTag.day'), cls: 'day' };
   }
-  if (text.includes('夜') || text.includes('诡') || text.includes('把柄') || text.includes('阴气')) {
-    return { tag: '阴账', cls: 'eerie' };
+  if (/夜|诡|把柄|阴气|Night|Spirit|Yin|Leverage/i.test(text)) {
+    return { tag: t('ledger.logTag.eerie'), cls: 'eerie' };
   }
-  return { tag: '记事', cls: 'note' };
+  return { tag: t('ledger.logTag.note'), cls: 'note' };
 }
 
 export function createLedgerDialogController(onFlipSound?: () => void): LedgerDialogController {
@@ -49,11 +71,11 @@ export function createLedgerDialogController(onFlipSound?: () => void): LedgerDi
     const isToday = ledgerViewDay === state.day;
     const nighttime = isNightPhase(state.phase);
     const metaOpts = { endless: Boolean(state.endless), isMaxLevel: computeSystemLevel(state).isMax };
-    const meta = getDayMeta(ledgerViewDay, metaOpts);
+    const meta = localizeDayMeta(ledgerViewDay, getDayMeta(ledgerViewDay, metaOpts));
     const outcome = state.outcomes[ledgerViewDay];
 
     // 顶部按钮与红点同步
-    byId('ledger-btn-label').textContent = nighttime ? '夜账' : '日账';
+    byId('ledger-btn-label').textContent = nighttime ? t('hud.ledgerBtnNight') : t('hud.ledgerBtnDay');
     byId('ledger-dot').hidden = ledgerDialog.open || state.log.length <= seenLogCount;
 
     // 顶部书签条：超过 15 天自动显示最近 15 卷滑动窗口，防止无尽高天数撑爆顶栏
@@ -68,30 +90,32 @@ export function createLedgerDialogController(onFlipSound?: () => void): LedgerDi
       tab.className = `ledger-bm${d === ledgerViewDay ? ' active' : ''}${d === state.day ? ' today' : ''}`;
       tab.setAttribute('aria-selected', String(d === ledgerViewDay));
       tab.dataset.day = String(d);
-      tab.textContent = d === state.day ? `${CN_NUM[d] ?? d} · 今` : `${CN_NUM[d] ?? d}`;
+      const dayLabel = formatDayNumber(d);
+      tab.textContent = d === state.day ? t('ledger.bmTodayFmt', { num: dayLabel }) : dayLabel;
       bmEl.append(tab);
     }
 
     // 左页头部与印章
-    byId('ledger-page-vol').textContent = toChineseVol(ledgerViewDay);
+    const volLabel = formatVolumeLabel(ledgerViewDay);
+    byId('ledger-page-vol').textContent = volLabel;
     byId('ledger-title').textContent = isToday
       ? nighttime
-        ? '夜里那本账'
-        : '白天明面账'
-      : '往日归档老账';
+        ? t('ledger.titleNight')
+        : t('ledger.titleDay')
+      : t('ledger.titleArchive');
     byId('ledger-sub').textContent = isToday
       ? nighttime
-        ? '阴页 · 子夜忌讳与铺面盘点'
-        : '阳页 · 白昼收支与铺面盘点'
-      : `封存旧页 · ${meta.title}`;
+        ? t('ledger.subNight')
+        : t('ledger.subDay')
+      : t('ledger.subArchive', { title: meta.title });
 
     const sealText = outcome
-      ? OUTCOME_LABELS[outcome] ?? '已结'
+      ? getOutcomeLabel(outcome)
       : isToday
         ? nighttime
-          ? '夜审中'
-          : '营业中'
-        : '已归档';
+          ? t('ledger.sealNight')
+          : t('ledger.sealOpen')
+        : t('ledger.sealArchived');
     const sealEl = byId('ledger-page-seal');
     sealEl.textContent = sealText;
     sealEl.classList.toggle('settled', Boolean(outcome));
@@ -103,7 +127,7 @@ export function createLedgerDialogController(onFlipSound?: () => void): LedgerDi
       isToday && nighttime
         ? nightVerified
           ? meta.yiNight
-          : '忌 未明'
+          : t('ledger.yiUnknown')
         : meta.yiDay;
 
     // 左页主体切换：今日实时盘点 vs 往日归档摘要
@@ -135,12 +159,12 @@ export function createLedgerDialogController(onFlipSound?: () => void): LedgerDi
         })
         .join('');
     } else {
-      byId('ledger-archive-dayline').textContent = `【白昼】${meta.dayLine}`;
-      byId('ledger-archive-nightline').textContent = `【入夜】${meta.nightLine}`;
-      const statusSummary = outcome ? OUTCOME_LABELS[outcome] ?? outcome : '平稳度过';
+      byId('ledger-archive-dayline').textContent = t('ledger.archiveDayPrefix', { line: meta.dayLine });
+      byId('ledger-archive-nightline').textContent = t('ledger.archiveNightPrefix', { line: meta.nightLine });
+      const statusSummary = getOutcomeLabel(outcome);
       byId('ledger-archive-meta').innerHTML = `
-        <span><b>当夜结账</b>${escapeHtml(statusSummary)}</span>
-        <span><b>黄历日忌</b>${escapeHtml(meta.yiNight)}</span>
+        <span><b>${escapeHtml(t('ledger.archiveOutcomeLabel'))}</b>${escapeHtml(statusSummary)}</span>
+        <span><b>${escapeHtml(t('ledger.archiveTabooLabel'))}</b>${escapeHtml(meta.yiNight)}</span>
       `;
     }
 
@@ -150,8 +174,10 @@ export function createLedgerDialogController(onFlipSound?: () => void): LedgerDi
       .filter((entry) => entry.startsWith(prefix))
       .map((entry) => entry.slice(prefix.length));
 
-    byId('ledger-log-heading').textContent = isToday ? '今日收支与经过流水' : `${toChineseVol(ledgerViewDay)} · 当日流水明细`;
-    byId('ledger-log-count').textContent = `共 ${dayEntries.length} 笔`;
+    byId('ledger-log-heading').textContent = isToday
+      ? t('ledger.logHeadingToday')
+      : t('ledger.logHeadingArchive', { vol: volLabel });
+    byId('ledger-log-count').textContent = t('ledger.logCount', { count: dayEntries.length });
 
     const logEl = byId('log');
     logEl.replaceChildren();
@@ -176,15 +202,15 @@ export function createLedgerDialogController(onFlipSound?: () => void): LedgerDi
       const li = document.createElement('li');
       li.className = 'lf-empty';
       li.textContent = isToday
-        ? '今日尚未落笔流水。接下一笔活人单或外出走动后，账目会自动记入此页。'
+        ? t('ledger.emptyToday')
         : outcome
-          ? `【前账已合】当日「${meta.title}」以「${OUTCOME_LABELS[outcome] ?? outcome}」归档入册，细目已随旧页封存。`
-          : '此页暂未记有额外流水。';
+          ? t('ledger.emptyArchived', { title: meta.title, outcome: getOutcomeLabel(outcome) })
+          : t('ledger.emptyNone');
       logEl.append(li);
     }
 
-    byId('ledger-page-num').textContent = `第 ${ledgerViewDay} / ${maxPage} 页`;
-    byId('ledger-pager-info').textContent = `${toChineseVol(ledgerViewDay)} · ${meta.title}`;
+    byId('ledger-page-num').textContent = t('ledger.pageNum', { cur: ledgerViewDay, max: maxPage });
+    byId('ledger-pager-info').textContent = `${volLabel} · ${meta.title}`;
     (byId('ledger-prev') as HTMLButtonElement).disabled = ledgerViewDay <= 1;
     (byId('ledger-next') as HTMLButtonElement).disabled = ledgerViewDay >= maxPage;
   }
@@ -233,7 +259,7 @@ export function createLedgerDialogController(onFlipSound?: () => void): LedgerDi
     render(state: GameState) {
       lastLedgerState = state;
       const nighttime = isNightPhase(state.phase);
-      byId('ledger-btn-label').textContent = nighttime ? '夜账' : '日账';
+      byId('ledger-btn-label').textContent = nighttime ? t('hud.ledgerBtnNight') : t('hud.ledgerBtnDay');
       byId('ledger-dot').hidden = ledgerDialog.open || state.log.length <= seenLogCount;
       if (!ledgerDialog.open) {
         ledgerViewDay = state.day;

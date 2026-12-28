@@ -1,7 +1,18 @@
+import { getLocale } from '../i18n';
+
 export const COMIC_CANVAS_W = 960;
 export const COMIC_CANVAS_H = 540;
 export const SERIF_FONT = '"Songti SC","STSong","Noto Serif CJK SC",SimSun,serif';
 const NO_LINE_START = new Set('，。、：；！？…」】》）—·.,:;!?');
+
+export function getComicSerifFont(): string {
+  const loc = getLocale();
+  if (loc === 'zh-TW') return '"PingFang TC","Noto Serif CJK TC","PMingLiU","Songti TC",serif';
+  if (loc === 'ja') return '"Hiragino Mincho ProN","Yu Mincho","Noto Serif CJK JP",serif';
+  if (loc === 'ko') return '"Nanum Myeongjo","AppleMyungjo","Batang","Noto Serif CJK KR",serif';
+  if (loc === 'en') return '"Iowan Old Style","Palatino Linotype","Book Antiqua",Georgia,serif';
+  return SERIF_FONT;
+}
 
 export interface StyledChar {
   ch: string;
@@ -40,12 +51,19 @@ export function layoutStyledLines(
   if (cached) return cached;
 
   const chars = tokenizeRichText(text, highlightRe);
-  // Group atomic pairs like —— and …… and closing quote clusters like 。」 so they never split across lines
+  // Group atomic pairs like —— / …… / 。」 AND Latin word runs so English words never wrap mid-word
   const units: StyledChar[][] = [];
   for (let i = 0; i < chars.length; i++) {
     const cur = chars[i];
     const next = chars[i + 1];
-    if (next && ((cur.ch === '—' && next.ch === '—') || (cur.ch === '…' && next.ch === '…'))) {
+    if (/[A-Za-z0-9]/.test(cur.ch)) {
+      const word: StyledChar[] = [cur];
+      while (i + 1 < chars.length && /[A-Za-z0-9'’-]/.test(chars[i + 1].ch)) {
+        i++;
+        word.push(chars[i]);
+      }
+      units.push(word);
+    } else if (next && ((cur.ch === '—' && next.ch === '—') || (cur.ch === '…' && next.ch === '…'))) {
       units.push([cur, next]);
       i++;
     } else if (next && (cur.ch === '。' || cur.ch === '！' || cur.ch === '？') && next.ch === '」') {

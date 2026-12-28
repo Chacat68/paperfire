@@ -26,6 +26,7 @@ export default defineConfig({
           ) {
             return undefined;
           }
+          if (id.includes('/src/i18n/')) return 'game-i18n';
           if (id.includes('/src/scene/')) return 'scene-comic2d';
           if (id.includes('/src/data/') || id.includes('/src/engine/endless')) return 'game-data';
           if (id.includes('/src/engine/')) return 'game-engine';

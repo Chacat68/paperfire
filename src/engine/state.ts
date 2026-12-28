@@ -1,4 +1,5 @@
 import { DAY_ORDERS } from '../data/orders';
+import { t } from '../i18n';
 import { buildDailyQuests } from '../data/systemShop';
 import type { GameState, Phase, RunDifficulty, ScenarioId, SkillId, VisitRecord } from '../data/types';
 import {
@@ -298,7 +299,7 @@ export function createRun(mode: ScenarioId = 'd1_full', options: CreateRunOption
     watchedBreachProvisionalTonight: false,
     uneasyCleanCountedTonight: false,
     log: [],
-    message: '【阿契提示】已接入永安纸扎铺。白天满足活人需求，晚上满足诡异需求，赚取功德兑换生存口粮。'
+    message: t('engine.initMessage')
   };
 
   if (mode === 'd2_story') {
@@ -946,7 +947,7 @@ export function importBackupCode(
   slot: SaveSlotId = getActiveSaveSlot()
 ): { ok: true; state: GameState } | { ok: false; error: string } {
   const trimmed = rawCode.trim();
-  if (!trimmed) return { ok: false, error: '存档码为空，请先粘贴有效存档码。' };
+  if (!trimmed) return { ok: false, error: t('settings.backupErrEmpty') };
   try {
     const jsonText = trimmed.startsWith(BACKUP_PREFIX)
       ? decodeUtf8Base64(trimmed.slice(BACKUP_PREFIX.length))
@@ -955,7 +956,7 @@ export function importBackupCode(
     const candidate = parsed?.run ?? (parsed as unknown as GameState);
     const validated = validateSavedState(candidate);
     if (!validated) {
-      return { ok: false, error: '存档码内容校验未通过，请确认复制完整。' };
+      return { ok: false, error: t('settings.backupErrChecksum') };
     }
     if (validated.phase === 'site') {
       validated.phase = 'board';
@@ -985,6 +986,6 @@ export function importBackupCode(
     saveRun(validated, slot);
     return { ok: true, state: validated };
   } catch {
-    return { ok: false, error: '存档码解析失败，格式可能已损坏。' };
+    return { ok: false, error: t('settings.backupErrCorrupt') };
   }
 }

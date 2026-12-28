@@ -8,6 +8,8 @@ import {
   type EndingId
 } from '../engine/meta';
 import { computeRecognitionState } from '../engine/systemEngine';
+import { t } from '../i18n';
+import { localizeEndingPresentation } from '../i18n/data';
 import { ENDING_ART_SRC, resolveEpilogueKind, type EpilogueKind } from './endingMeta';
 
 export interface EndingScreenController {
@@ -40,11 +42,26 @@ const MAIN_ENDINGS: Array<{ id: EndingId; seal: string; name: string }> = [
 
 function buildPresentationMeta(kind: EpilogueKind, state: GameState): EndingPresentationMeta {
   const diaryCount = state.diaryPageIds?.length ?? 0;
+  const wave = state.endlessWave ?? getEndlessWave(state.day);
+  const score = state.endlessScore ?? 0;
+  const rank = getEndlessRankTitle(state.day, score);
+  const echoCount = state.triggeredEchoIds?.length ?? 0;
+  const trapsCount = (state.visitRecords ?? []).filter((r) => r.result === 'trap_exposed').length;
+  const tokenCount = state.tokens.length;
+  const params = {
+    day: state.day,
+    wave,
+    score,
+    rank,
+    echoCount,
+    tokenCount,
+    trapsCount,
+    diaryCount,
+    diaryTotal: DIARY_PAGES.length
+  };
+  let meta: EndingPresentationMeta;
   if (kind === 'endless_retired') {
-    const wave = state.endlessWave ?? getEndlessWave(state.day);
-    const score = state.endlessScore ?? 0;
-    const rank = getEndlessRankTitle(state.day, score);
-    return {
+    meta = {
       seal: '长',
       badge: `无尽守铺 · 第 ${wave} 旬挂印结业`,
       title: `长夜永安 · ${rank}`,
@@ -52,9 +69,8 @@ function buildPresentationMeta(kind: EpilogueKind, state: GameState): EndingPres
       story: `你在重重冥墟律令与大煞潮汐中安稳守铺至第 ${state.day} 日（闯过 ${wave} 旬），累计无尽功绩 ${score} 分。今朝朱砂落印、功成身退，全镇阴阳两界皆铭记永安纸扎铺掌柜之名。`,
       theme: 'retreat'
     };
-  }
-  if (kind === 'true_ending') {
-    return {
+  } else if (kind === 'true_ending') {
+    meta = {
       seal: '真',
       badge: '真结局 · 01 / 06',
       title: '阴阳两安 · 纸火长明',
@@ -63,10 +79,8 @@ function buildPresentationMeta(kind: EpilogueKind, state: GameState): EndingPres
         '纸火契灵满阶之刻，你摊开前任老板留下的五篇日记残页，以活人街坊的真心信赖与满街亡魂的善缘香火冲破了「镇魂契约残灵」的死局。柜角红袍纸人微笑躬身、化作一缕青烟散入晨风，脑海中的系统承认度轰然归零——从此你不再是替身纸偶，而是真正以活人之身立于阴阳缝口的永安掌柜。',
       theme: 'dawn'
     };
-  }
-  if (kind === 'street_patron') {
-    const echoCount = state.triggeredEchoIds?.length ?? 0;
-    return {
+  } else if (kind === 'street_patron') {
+    meta = {
       seal: '烟',
       badge: '烟火结局 · 02 / 06',
       title: '老街灯火 · 众望成锚',
@@ -74,20 +88,17 @@ function buildPresentationMeta(kind: EpilogueKind, state: GameState): EndingPres
       story: `历时 ${state.day} 日晋至系统满阶，你与老街街坊结下的 ${echoCount} 段温热回响凝作不灭阳火。陈婶、林医生、柳裁缝、老船工与小栓守在双红灯外替你挡回冷雾——人间情义成了最牢不可破的锚点，永安纸扎铺从此长驻烟火人间。`,
       theme: 'dawn'
     };
-  }
-  if (kind === 'folklore_warden') {
-    const trapsCount = (state.visitRecords ?? []).filter((r) => r.result === 'trap_exposed').length;
-    return {
+  } else if (kind === 'folklore_warden') {
+    meta = {
       seal: '诡',
       badge: '异闻结局 · 03 / 06',
       title: '百诡共契 · 掌灯执规',
       subtitle: '奇客信物齐鸣夜，十里阴市共尊灯',
-      story: `你收存了 ${state.tokens.length} 件异闻与两界信物、识破 ${trapsCount} 次门外诱杀，从午夜四点四十四分骑手到十二生肖「人羊」皆服你立下的规矩。纸火满阶落印之时，十里阴市共推你为阴阳掌灯执契人，百诡过街皆须先礼后行。`,
+      story: `你收存了 ${tokenCount} 件异闻与两界信物、识破 ${trapsCount} 次门外诱杀，从午夜四点四十四分骑手到十二生肖「人羊」皆服你立下的规矩。纸火满阶落印之时，十里阴市共推你为阴阳掌灯执契人，百诡过街皆须先礼后行。`,
       theme: 'retreat'
     };
-  }
-  if (kind === 'steady_foot') {
-    return {
+  } else if (kind === 'steady_foot') {
+    meta = {
       seal: '镇',
       badge: '宿命结局 · 04 / 06',
       title: '永安镇魂 · 百年轮回',
@@ -95,9 +106,8 @@ function buildPresentationMeta(kind: EpilogueKind, state: GameState): EndingPres
       story: `纸火系统满阶顺遂合账，但你仅解开 ${diaryCount}/${DIARY_PAGES.length} 篇前任日记残页，未能看破镇魂契约的真正代价。系统承认度悄然跃至 100%——你亲手替老镇封固了百年阵眼，自身魂影却坐进了柜角竹凳。许多年后的冷雨子夜，木门再启，你轻轻推去了一支沾满朱砂的毛笔……`,
       theme: 'rain'
     };
-  }
-  if (kind === 'barely_open') {
-    return {
+  } else if (kind === 'barely_open') {
+    meta = {
       seal: '破',
       badge: '破局结局 · 05 / 06',
       title: '焚铺游方 · 柳火断契',
@@ -106,9 +116,8 @@ function buildPresentationMeta(kind: EpilogueKind, state: GameState): EndingPres
         '纸火满阶之时，你不愿被困死在永安阵眼与冰冷规矩里，点起柳木真火一把烧断了旧账死契。朱砂烈焰映亮满屋纸马，你拎起半捆净纸与一盏不灭红灯踏入茫茫夜雾——从此诡异长街上多了一位来去无踪的游方纸扎匠。',
       theme: 'embers'
     };
-  }
-  if (kind === 'debt_left') {
-    return {
+  } else if (kind === 'debt_left') {
+    meta = {
       seal: '冥',
       badge: '沉沦结局 · 06 / 06',
       title: '冥墟易主 · 鬼市据铺',
@@ -117,9 +126,8 @@ function buildPresentationMeta(kind: EpilogueKind, state: GameState): EndingPres
         '满阶清算失衡，铺内阴气彻底压过阳火。门楣「纸」「火」双红灯齐齐褪赤转作幽森青白，架上素白纸马自行踏地出列，浓雾中无面长衫群影鱼贯入铺——永安纸扎铺失去活人锚定，暂别尘世烟火，沦为冥墟鬼市新据点。',
       theme: 'spectral'
     };
-  }
-  if (kind === 'bad_end_trap') {
-    return {
+  } else if (kind === 'bad_end_trap') {
+    meta = {
       seal: '凶',
       badge: '凶兆 · 诱杀身殒',
       title: '错跨门槛 · 红灯坠碎',
@@ -129,17 +137,19 @@ function buildPresentationMeta(kind: EpilogueKind, state: GameState): EndingPres
         '你轻信了门外伪客的托词，一步跨出了双红灯庇护的门槛。老木门在身后轰然合拢，红灯笼摔碎在湿冷青石巷口，浓雾里无数惨白纸手合围而来。',
       theme: 'trap'
     };
+  } else {
+    meta = {
+      seal: '灭',
+      badge: state.endless && state.difficulty === 'strict' ? '加严无尽 · 铁人封卷' : '终焉 · 规则清算',
+      title: state.endless && state.difficulty === 'strict' ? '长夜止步 · 铁人封卷' : '平安烛灭 · 灯火俱熄',
+      subtitle: '阳火耗尽残烟袅袅，红袍纸人悄然起身',
+      story:
+        state.badEndReason ||
+        '生存口粮断供或铺面阳火耗尽，永安纸扎铺没能撑过这一晚。冷月穿过窗棂斜照空荡柜台，残烛飘起最后一缕惨白细烟。',
+      theme: 'collapse'
+    };
   }
-  return {
-    seal: '灭',
-    badge: state.endless && state.difficulty === 'strict' ? '加严无尽 · 铁人封卷' : '终焉 · 规则清算',
-    title: state.endless && state.difficulty === 'strict' ? '长夜止步 · 铁人封卷' : '平安烛灭 · 灯火俱熄',
-    subtitle: '阳火耗尽残烟袅袅，红袍纸人悄然起身',
-    story:
-      state.badEndReason ||
-      '生存口粮断供或铺面阳火耗尽，永安纸扎铺没能撑过这一晚。冷月穿过窗棂斜照空荡柜台，残烛飘起最后一缕惨白细烟。',
-    theme: 'collapse'
-  };
+  return localizeEndingPresentation(kind, meta, params);
 }
 
 export function createEndingScreenController(
@@ -382,9 +392,9 @@ export function createEndingScreenController(
           slot.className = `es-col-item${isUnlocked ? ' unlocked' : ''}${isCurrent ? ' current' : ''}`;
           slot.title = ENDING_LABELS[item.id];
           const stamp = document.createElement('i');
-          stamp.textContent = isUnlocked ? item.seal : '封';
+          stamp.textContent = isUnlocked ? t(`ending.mainEnding.${item.id}.seal` as Parameters<typeof t>[0]) : '封';
           const name = document.createElement('span');
-          name.textContent = isUnlocked ? item.name : '未解终卷';
+          name.textContent = isUnlocked ? t(`ending.mainEnding.${item.id}.name` as Parameters<typeof t>[0]) : '—';
           slot.append(stamp, name);
           collectionEl.append(slot);
         }

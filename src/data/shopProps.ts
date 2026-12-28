@@ -1,3 +1,4 @@
+import { getShopPropOverlay } from '../i18n/data';
 import type { GameState, SystemLevelId } from './types';
 
 export type ShopPropId =
@@ -162,6 +163,10 @@ export function getPropLabel(
   shopLevel: SystemLevelId,
   nightLampLit = false
 ): string {
+  const ov = getShopPropOverlay(id);
+  if (ov) {
+    return night ? ov.labelNight : ov.labelDay;
+  }
   switch (id) {
     case 'lantern_left':
       return night ? '晃动「纸」灯笼' : '轻拂左檐红灯';
@@ -210,6 +215,16 @@ export function pickPropWhisper(
   const hasCabinet = state.upgrades.includes('tall_cabinet') || shopLevel >= 5;
 
   const pick = (arr: string[]) => arr[count % arr.length];
+
+  const ov = getShopPropOverlay(id);
+  if (ov) {
+    const list = night ? ov.whisperNight : ov.whisperDay;
+    return {
+      title: night ? ov.titleNight : ov.titleDay,
+      whisper: pick(list),
+      eerie: night || highYin
+    };
+  }
 
   switch (id) {
     case 'lantern_left':

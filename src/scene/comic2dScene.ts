@@ -38,6 +38,7 @@ import {
   type ShopPropSfxKind
 } from './shopInteractFx';
 import { createWeatherStreetController } from './weatherStreetFx';
+import { t } from '../i18n';
 import { createComicPatterns, makeSeededRand } from './comic2d/textures';
 
 export function getShopSceneSrc(level: SystemLevelId, period: 'day' | 'night'): string {
@@ -1102,36 +1103,36 @@ const RESIDENT_CHAR_IDS = new Set(['liu_tailor', 'helper_xiaoshuan', 'paper_boy'
     toZone: 'shop_day' | 'shop_night' | 'street_front' | 'street_back'
   ) {
     let dir: 'slide-left' | 'slide-right' | 'door-out' | 'door-in' | 'dusk' | 'dawn' = 'door-in';
-    let seal = '铺';
-    let title = '永安纸扎铺';
+    let seal = t('scene.veil.shopSeal');
+    let title = t('scene.veil.shopTitle');
     if (fromZone === 'street_front' && toZone === 'street_back') {
       dir = 'slide-left';
-      seal = '深';
-      title = '深街旧坊';
+      seal = t('scene.veil.backSeal');
+      title = t('scene.veil.backTitle');
     } else if (fromZone === 'street_back' && toZone === 'street_front') {
       dir = 'slide-right';
-      seal = '前';
-      title = '老镇前街';
+      seal = t('scene.veil.frontSeal');
+      title = t('scene.veil.frontTitle');
     } else if (toZone === 'street_front') {
       dir = 'door-out';
-      seal = '街';
-      title = '老镇前街';
+      seal = t('scene.veil.streetSeal');
+      title = t('scene.veil.frontTitle');
     } else if (toZone === 'street_back') {
       dir = 'door-out';
-      seal = '深';
-      title = '深街旧坊';
+      seal = t('scene.veil.backSeal');
+      title = t('scene.veil.backTitle');
     } else if (toZone === 'shop_night') {
       dir = 'dusk';
-      seal = '夜';
-      title = '落锁开夜账';
+      seal = t('scene.veil.nightSeal');
+      title = t('scene.veil.nightTitle');
     } else if (fromZone === 'shop_night' && toZone === 'shop_day') {
       dir = 'dawn';
-      seal = '昼';
-      title = '破晓启铺门';
+      seal = t('scene.veil.dawnSeal');
+      title = t('scene.veil.dawnTitle');
     } else {
       dir = 'door-in';
-      seal = '铺';
-      title = '永安纸扎铺';
+      seal = t('scene.veil.shopSeal');
+      title = t('scene.veil.shopTitle');
     }
 
     clearLeavingBackdrops();
@@ -1162,7 +1163,7 @@ const RESIDENT_CHAR_IDS = new Set(['liu_tailor', 'helper_xiaoshuan', 'paper_boy'
     if (!transitionVeilEl || reducedMotion.matches) return;
     clearLeavingBackdrops();
     if (transitionSealEl) transitionSealEl.textContent = seal;
-    if (transitionTitleEl) transitionTitleEl.textContent = `铺面焕新 · ${facadeTitle}`;
+    if (transitionTitleEl) transitionTitleEl.textContent = t('scene.veil.upgradeTitle', { title: facadeTitle });
     window.clearTimeout(transitionTimer);
     transitionVeilEl.dataset.dir = 'dawn';
     transitionVeilEl.classList.remove('playing');
@@ -1828,12 +1829,12 @@ const RESIDENT_CHAR_IDS = new Set(['liu_tailor', 'helper_xiaoshuan', 'paper_boy'
       inspectFxEl.dataset.result = isTrap ? 'trap' : 'real';
       if (kind === 'red_thread') {
         inspectFxEl.innerHTML = isTrap
-          ? '<span class="fx-thread-left"></span><span class="fx-thread-right"></span><span class="fx-label danger">红线寸断 · 伪装现形</span>'
-          : '<span class="fx-thread-whole"></span><span class="fx-label safe">红线绷直 · 阴气凝实</span>';
+          ? `<span class="fx-thread-left"></span><span class="fx-thread-right"></span><span class="fx-label danger">${t('scene.inspectThreadBroken')}</span>`
+          : `<span class="fx-thread-whole"></span><span class="fx-label safe">${t('scene.inspectThreadWhole')}</span>`;
       } else {
-        inspectFxEl.innerHTML = `<span class="fx-mirror-disc"></span><span class="fx-label ${isTrap ? 'danger' : 'safe'}">${
-          isTrap ? '铜镜照影 · 破绽毕露' : '铜镜照影 · 执念显形'
-        }</span>`;
+        inspectFxEl.innerHTML = `<span class="fx-mirror-disc"></span><span class="fx-label ${isTrap ? 'danger' : 'safe'}">${t(
+          isTrap ? 'scene.inspectMirrorTrap' : 'scene.inspectMirrorReal'
+        )}</span>`;
       }
       inspectFxEl.classList.remove('active');
       void inspectFxEl.offsetWidth;
@@ -1965,7 +1966,7 @@ const RESIDENT_CHAR_IDS = new Set(['liu_tailor', 'helper_xiaoshuan', 'paper_boy'
                 .join('');
               sbPeepholeEl.innerHTML = `
                 <div class="sbp-head">
-                  <span class="sbp-tag">门缝察异</span>
+                  <span class="sbp-tag">${t('scene.peepholeTag')}</span>
                   <i class="sbp-dot" aria-hidden="true"></i>
                 </div>
                 <p class="sbp-knock">${obs.knockLabel}</p>
@@ -1982,7 +1983,7 @@ const RESIDENT_CHAR_IDS = new Set(['liu_tailor', 'helper_xiaoshuan', 'paper_boy'
           if (sbProgressEl) {
             if (dialogue.total > 1) {
               sbProgressEl.textContent = dialogue.finished
-                ? `${dialogue.total}/${dialogue.total} · 讲毕`
+                ? t('dialogue.finishedFmt', { cur: dialogue.total, total: dialogue.total })
                 : `${dialogue.step}/${dialogue.total}`;
               sbProgressEl.hidden = false;
             } else {
@@ -1998,7 +1999,7 @@ const RESIDENT_CHAR_IDS = new Set(['liu_tailor', 'helper_xiaoshuan', 'paper_boy'
           if (sbPlayerLineEl) {
             if (dialogue.playerLine) {
               sbPlayerLineEl.hidden = false;
-              sbPlayerLineEl.innerHTML = `<span class="sbp-you">你</span><span class="sbp-say"></span>`;
+              sbPlayerLineEl.innerHTML = `<span class="sbp-you">${t('dialogue.youTag')}</span><span class="sbp-say"></span>`;
               const sayEl = sbPlayerLineEl.querySelector<HTMLElement>('.sbp-say');
               if (sayEl) sayEl.textContent = `「${dialogue.playerLine}」`;
             } else {
@@ -2008,7 +2009,7 @@ const RESIDENT_CHAR_IDS = new Set(['liu_tailor', 'helper_xiaoshuan', 'paper_boy'
           }
           if (sbFootEl) {
             if (!dialogue.finished && dialogue.total > 1) {
-              sbFootEl.textContent = '点击对白框 / 按 1 继续 ›';
+              sbFootEl.textContent = t('dialogue.footPromptCanvas');
               sbFootEl.hidden = false;
             } else {
               sbFootEl.textContent = '';
@@ -2064,7 +2065,7 @@ const RESIDENT_CHAR_IDS = new Set(['liu_tailor', 'helper_xiaoshuan', 'paper_boy'
       if (!inStreet && state.phase === 'day' && !state.selectedOrderId) {
         clickable.set('open_street', {
           id: 'open_street',
-          title: '推门外出街巷（进货·问忌·折符）',
+          title: t('scene.doorwayTitle'),
           detail: '',
           run: () => {}
         });
@@ -2073,22 +2074,24 @@ const RESIDENT_CHAR_IDS = new Set(['liu_tailor', 'helper_xiaoshuan', 'paper_boy'
         const isBack = state.day >= GAMEPLAY_UNLOCK_DAYS.backStreet && state.streetZone === 'back';
         const shopHotspotIds: Array<[string, string]> = isBack
           ? [
-              ['open_street_shop:teahouse', '推门入德昌茶楼与老板娘交谈'],
-              ['open_street_shop:bookstore', '推门入墨香书肆与老学究交谈'],
-              ['open_street_shop:shrine', '踏入城隍香火堂敬香叙话'],
-              ['open_street_shop:alley', '去老槐巷口找阿杰聊聊']
+              ['open_street_shop:teahouse', t('scene.streetSpot.teahouse')],
+              ['open_street_shop:bookstore', t('scene.streetSpot.bookstore')],
+              ['open_street_shop:shrine', t('scene.streetSpot.shrine')],
+              ['open_street_shop:alley', t('scene.streetSpot.alley')]
             ]
           : [
-              ['open_street_shop:grocery', '推门入镇集杂货铺与周掌柜交谈'],
-              ['open_street_shop:clinic', '推门入林氏诊所与林医生交谈'],
-              ['open_street_shop:tailor', '推门入柳记裁缝铺与柳裁缝交谈'],
+              ['open_street_shop:grocery', t('scene.streetSpot.grocery')],
+              ['open_street_shop:clinic', t('scene.streetSpot.clinic')],
+              ['open_street_shop:tailor', t('scene.streetSpot.tailor')],
               ...(state.day >= GAMEPLAY_UNLOCK_DAYS.incenseRival
-                ? ([['open_street_shop:incense', '推门入对门香火店找王老三交谈']] as Array<[string, string]>)
+                ? ([['open_street_shop:incense', t('scene.streetSpot.incense')]] as Array<[string, string]>)
                 : [])
             ];
         for (const [id, title] of shopHotspotIds) {
           clickable.set(id, { id, title, detail: '', run: () => {} });
         }
+        clickable.set('street_go_back', { id: 'street_go_back', title: t('scene.streetGoBack'), detail: '', run: () => {} });
+        clickable.set('street_go_front', { id: 'street_go_front', title: t('scene.streetGoFront'), detail: '', run: () => {} });
       }
       for (const target of targets) {
         const modeMatches = inStreet ? target.mode === 'street' && !inStreetShopBooth : target.mode === 'shop';
@@ -2103,9 +2106,20 @@ const RESIDENT_CHAR_IDS = new Set(['liu_tailor', 'helper_xiaoshuan', 'paper_boy'
         target.action = choice?.[0];
         target.marker.classList.remove('linked');
         if (choice) {
-          target.marker.dataset.action = choice[0];
-          target.marker.textContent = choice[1];
-          target.marker.setAttribute('aria-label', clickable.get(choice[0])!.title);
+          const actionId = choice[0];
+          target.marker.dataset.action = actionId;
+          const localizedLabel =
+            actionId === 'open_street'
+              ? t('scene.doorwayShort')
+              : actionId === 'street_go_back'
+                ? t('scene.streetGoBack')
+                : actionId === 'street_go_front'
+                  ? t('scene.streetGoFront')
+                  : actionId.startsWith('open_street_shop:')
+                    ? t(`scene.streetSpot.${actionId.slice('open_street_shop:'.length)}` as Parameters<typeof t>[0])
+                    : choice[1];
+          target.marker.textContent = localizedLabel;
+          target.marker.setAttribute('aria-label', clickable.get(actionId)!.title);
         } else {
           delete target.marker.dataset.action;
           target.marker.hidden = true;

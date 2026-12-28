@@ -8,6 +8,7 @@ import {
   isEndlessPeakDay,
   isNightPhase
 } from '../engine';
+import { t } from '../i18n';
 import type { SfxEngine } from './audio';
 import { escapeHtml } from './html';
 
@@ -25,7 +26,9 @@ type StatSnapshot = Record<'ap' | 'f' | 'm' | 's' | 'h' | 'pts' | 'ration', numb
 
 export interface ClockView {
   periodText: string;
+  shortPeriod?: string;
   countdownLabel: string;
+  shortCountdownLabel?: string;
   countdownText: string;
   progressPct: number;
   urgent: boolean;
@@ -192,7 +195,7 @@ export function createHudController(): HudController {
     // 4. Prominent cinnabar-gold '+X 功德' banner pop beneath target
     const banner = document.createElement('span');
     banner.className = 'pts-gain-banner';
-    banner.textContent = `+${diff} 功德`;
+    banner.textContent = t('hud.ptsGainBanner', { diff });
     banner.style.left = `${tx}px`;
     banner.style.top = `${rect.bottom + 8}px`;
     layer.append(banner);
@@ -313,14 +316,14 @@ export function createHudController(): HudController {
       : 1;
     const turnAlert =
       state.turns < remainingSteps
-        ? `<span class="turn-alert critical">余 ${state.turns} 回合不足完成全部步骤 · 可用人情压下</span>`
+        ? `<span class="turn-alert critical">${escapeHtml(t('hud.encounter.turnCritical', { turns: state.turns }))}</span>`
         : state.turns === remainingSteps && state.threat > 0
-          ? `<span class="turn-alert warn">余 ${state.turns} 回合吃紧 · 须速压零交付</span>`
+          ? `<span class="turn-alert warn">${escapeHtml(t('hud.encounter.turnWarn', { turns: state.turns }))}</span>`
           : '';
-    hud.innerHTML = `<div class="encounter-row">${meter('局面', state.threat, maxThreat, 'threat')}${meter('剩余回合', state.turns, maxTurns, 'turns')}${turnAlert}</div>
+    hud.innerHTML = `<div class="encounter-row">${meter(t('hud.encounter.threat'), state.threat, maxThreat, 'threat')}${meter(t('hud.encounter.turns'), state.turns, maxTurns, 'turns')}${turnAlert}</div>
       <div class="encounter-taboo">
-        ${screen.notice ? `<span class="taboo-tag"><b>忌</b>${escapeHtml(screen.notice)}</span>` : ''}
-        ${stepsHtml ? `<ol class="encounter-steps" aria-label="履约步骤">${stepsHtml}</ol>` : ''}
+        ${screen.notice ? `<span class="taboo-tag"><b>${escapeHtml(t('hud.encounter.taboo'))}</b>${escapeHtml(screen.notice)}</span>` : ''}
+        ${stepsHtml ? `<ol class="encounter-steps" aria-label="${escapeHtml(t('hud.encounter.stepsAria'))}">${stepsHtml}</ol>` : ''}
       </div>`;
   }
 
@@ -328,15 +331,17 @@ export function createHudController(): HudController {
     const btn = byId('toggle-audio');
     const on = sfx.enabled;
     btn.setAttribute('aria-pressed', String(on));
-    byId('audio-label').textContent = on ? '声景与拟音：已开启' : '声景与拟音：已静音';
+    byId('audio-label').textContent = on ? t('settings.audioOn') : t('settings.audioOff');
     const pill = document.getElementById('audio-pill');
     if (pill) {
-      pill.textContent = on ? '开 · M' : '关 · M';
+      pill.textContent = on ? t('settings.audioPillOn') : t('settings.audioPillOff');
       pill.classList.toggle('off', !on);
     }
     const ambientNow = document.getElementById('audio-ambient-now');
     if (ambientNow) {
-      ambientNow.textContent = on ? `当前音景：${sfx.ambientLabel}` : '已静音 · 按 M 或点击按钮重新开启';
+      ambientNow.textContent = on
+        ? t('settings.ambientNow', { label: sfx.ambientLabel })
+        : t('settings.ambientMuted');
     }
     const syncSlider = (sliderId: string, valId: string, val: number) => {
       const slider = document.getElementById(sliderId) as HTMLInputElement | null;
@@ -347,7 +352,7 @@ export function createHudController(): HudController {
         slider.disabled = !on;
       }
       if (out) {
-        out.textContent = on ? `${pct}%` : '静音';
+        out.textContent = on ? `${pct}%` : t('settings.mutedVal');
       }
     };
     syncSlider('audio-volume', 'audio-volume-val', sfx.volume);
@@ -368,23 +373,13 @@ export function createHudController(): HudController {
     showTransition,
     hideTransition,
     renderClock(clock: ClockView) {
-      const compactPeriod = clock.periodText
-        .replace(/^(?:白天|夜里|将晓|天明)\s*·\s*/, '')
-        .replace(/\s+\d{2}:\d{2}$/, '')
-        .trim();
+      const compactPeriod = clock.shortPeriod ?? clock.periodText;
+      const baseLabel = clock.shortCountdownLabel ?? clock.countdownLabel;
       const compactLabel = clock.paused
-        ? clock.pauseTag === '履约暂停'
-          ? '履约暂停'
-          : `${clock.countdownLabel.replace(/落锁|五更/, '')} · ${clock.pauseTag ?? '暂停'}`
-        : clock.countdownLabel === '距入夜落锁'
-          ? '距入夜'
-          : clock.countdownLabel === '距五更天明'
-            ? '距天明'
-            : clock.countdownLabel === '五更已尽 · 待迎天明'
-              ? '待迎天明'
-              : clock.countdownLabel === '阴阳合账已定'
-                ? '已合账'
-                : clock.countdownLabel;
+        ? clock.pauseTag === t('clock.pauseSite')
+          ? clock.pauseTag
+          : t('clock.pausedFmt', { label: baseLabel, tag: clock.pauseTag ?? t('clock.pauseGeneric') })
+        : baseLabel;
       const hideTimeVal = clock.countdownText === '00:00' && !clock.urgent;
       const pct = Math.max(0, Math.min(100, clock.progressPct));
       const key = `${compactPeriod}|${compactLabel}|${hideTimeVal ? '' : clock.countdownText}|${pct.toFixed(1)}|${clock.urgent ? 1 : 0}`;
@@ -405,17 +400,17 @@ export function createHudController(): HudController {
       const nighttime = isNightPhase(state.phase);
       const shownPts = ptsRollRaf && displayedPts !== null ? Math.round(displayedPts) : state.pts;
       const tally: Array<[string, string, string | number]> = [
-        [nighttime ? 'f' : 'ap', nighttime ? '人情' : '工时', nighttime ? state.f : `${state.ap}/${state.apMax}`],
-        ['pts', '功德', shownPts],
-        ['ration', '口粮', state.ration],
-        ['m', '现金', state.m],
-        ['s', '纸料', state.s],
-        ['h', '阴气', state.h],
-        ['ty', '镇民信任', state.ty],
-        ['tn', '夜口碑', state.tn]
+        [nighttime ? 'f' : 'ap', nighttime ? t('hud.stats.f') : t('hud.stats.ap'), nighttime ? state.f : `${state.ap}/${state.apMax}`],
+        ['pts', t('hud.stats.pts'), shownPts],
+        ['ration', t('hud.stats.ration'), state.ration],
+        ['m', t('hud.stats.m'), state.m],
+        ['s', t('hud.stats.s'), state.s],
+        ['h', t('hud.stats.h'), state.h],
+        ['ty', t('hud.stats.ty'), state.ty],
+        ['tn', t('hud.stats.tn'), state.tn]
       ];
       if (state.helper.hired) {
-        tally.push(['nerve', '小栓胆量', `${state.helper.nerve}/10`]);
+        tally.push(['nerve', t('hud.stats.nerve'), `${state.helper.nerve}/10`]);
       }
       const html = tally
         .map(([key, name, value]) => {
@@ -454,20 +449,18 @@ export function createHudController(): HudController {
       }
       const dayEl = document.getElementById('almanac-day');
       if (dayEl) {
-        const strictTag = state.difficulty === 'strict' ? ' · 严' : '';
+        const strictTag = state.difficulty === 'strict' ? t('hud.strictShort') : '';
         const wave = state.endless ? state.endlessWave ?? getEndlessWave(state.day) : 0;
         dayEl.textContent = state.endless
-          ? `第 ${state.day} 日 · ${wave}旬${isPeakDay ? '大煞' : ''}${strictTag}`
-          : isPeakDay
-            ? `第 ${state.day} 日 · 顶格${strictTag}`
-            : `第 ${state.day} 日${strictTag}`;
+          ? t(isPeakDay ? 'hud.dayEndlessPeakFmt' : 'hud.dayEndlessFmt', { day: state.day, wave, strict: strictTag })
+          : t(isPeakDay ? 'hud.dayPeakFmt' : 'hud.dayFmt', { day: state.day, strict: strictTag });
         dayEl.classList.toggle('peak', isPeakDay);
       }
       const progEl = document.getElementById('almanac-day-progress');
       if (progEl) {
         const sysLv = computeSystemLevel(state);
         progEl.textContent = state.endless
-          ? '无尽'
+          ? t('hud.endlessBadge')
           : state.maxDay <= 5
             ? `${state.day}/${state.maxDay}`
             : `Lv.${sysLv.level}`;
@@ -490,16 +483,16 @@ export function createHudController(): HudController {
 
       const phaseHeading =
         state.phase === 'end' || state.phase === 'bad_end'
-          ? '终局'
+          ? t('hud.phase.end')
           : state.phase === 'settle'
-            ? '收尾'
+            ? t('hud.phase.settle')
             : inSite
-              ? '履约'
+              ? t('hud.phase.site')
               : nighttime
-                ? '守夜'
+                ? t('hud.phase.board')
                 : state.dayTab === 'street'
-                  ? '街巷'
-                  : '开铺';
+                  ? t('hud.phase.street')
+                  : t('hud.phase.day');
       byId('scene-name').textContent = phaseHeading;
       const sceneLineEl = byId('scene-line');
       sceneLineEl.textContent = '';
@@ -513,17 +506,17 @@ export function createHudController(): HudController {
             : state.pts;
 
       const tally: Array<[string, string, string | number]> = [
-        [nighttime ? 'f' : 'ap', nighttime ? '人情' : '工时', nighttime ? state.f : `${state.ap}/${state.apMax}`],
-        ['pts', '功德', shownPts],
-        ['ration', '口粮', state.ration],
-        ['m', '现金', state.m],
-        ['s', '纸料', state.s],
-        ['h', '阴气', state.h],
-        ['ty', '镇民信任', state.ty],
-        ['tn', '夜口碑', state.tn]
+        [nighttime ? 'f' : 'ap', nighttime ? t('hud.stats.f') : t('hud.stats.ap'), nighttime ? state.f : `${state.ap}/${state.apMax}`],
+        ['pts', t('hud.stats.pts'), shownPts],
+        ['ration', t('hud.stats.ration'), state.ration],
+        ['m', t('hud.stats.m'), state.m],
+        ['s', t('hud.stats.s'), state.s],
+        ['h', t('hud.stats.h'), state.h],
+        ['ty', t('hud.stats.ty'), state.ty],
+        ['tn', t('hud.stats.tn'), state.tn]
       ];
       if (state.helper.hired) {
-        tally.push(['nerve', '小栓胆量', `${state.helper.nerve}/10`]);
+        tally.push(['nerve', t('hud.stats.nerve'), `${state.helper.nerve}/10`]);
       }
 
       const STAT_GROUP: Record<string, { group: 'core' | 'shop' | 'aura'; tip: string }> = {
@@ -609,43 +602,43 @@ export function createHudController(): HudController {
         if (!isEnded) {
           if (state.uneasy) {
             flags.push({
-              label: '不对劲',
-              tip: `顶格失守遗留：再次顶格失败将崩盘！当前消煞进度 ${state.uneasyCleanDays}/1（需稳过常规夜或城隍堂上香后收尾净铺）`,
+              label: t('hud.flags.uneasy'),
+              tip: t('hud.flags.uneasy'),
               tone: 'danger'
             });
           }
           if (state.starveStreak > 0) {
             flags.push({
-              label: `断供 ${state.starveStreak}/2`,
-              tip: '生存口粮已断供，明晨仍缺粮将触发规则清算坏结局！请立即按 S 兑换口粮。',
+              label: t('hud.flags.starve', { count: state.starveStreak }),
+              tip: t('hud.flags.starve', { count: state.starveStreak }),
               tone: 'danger'
             });
           }
           if (state.handle > 0) {
             flags.push({
-              label: `把柄 ×${state.handle}`,
-              tip: '账上暗债把柄：D5/终审初始局面 +1，且锁定真结局与宿命结局（收尾可托人洗除）。',
+              label: t('hud.flags.handle', { count: state.handle }),
+              tip: t('hud.flags.handle', { count: state.handle }),
               tone: 'warn'
             });
           }
           if (state.audit && state.day === 3) {
             flags.push({
-              label: '镇府抽查',
-              tip: '吴支书失约余波：今日普通活人单回款降低。',
+              label: t('hud.flags.audit'),
+              tip: t('hud.flags.audit'),
               tone: 'warn'
             });
           }
           if (state.rumor && state.day === 4) {
             flags.push({
-              label: '镇群传闻',
-              tip: '阿杰余波：今日普通活人单减少 1 笔，可去深街老槐巷圆场。',
+              label: t('hud.flags.rumor'),
+              tip: t('hud.flags.rumor'),
               tone: 'warn'
             });
           }
           if (state.helper.hired && state.helper.nerve <= 2) {
             flags.push({
-              label: '小栓怯夜',
-              tip: `伙计小栓胆量 ${state.helper.nerve}/10，拒上夜班（收尾热汤或清心丸/城隍堂可安抚）。`,
+              label: t('hud.flags.helperScared'),
+              tip: t('hud.flags.helperScared'),
               tone: 'warn'
             });
           }
@@ -676,9 +669,9 @@ export function createHudController(): HudController {
           aqiStrip.hidden = false;
           aqiStrip.dataset.tone = 'alert';
           aqiStrip.dataset.mode = 'alert';
-          if (aqiTag) aqiTag.textContent = '叮';
+          if (aqiTag) aqiTag.textContent = t('hud.urgent.tag');
           aqiText.textContent =
-            state.ration === 0 ? '「生存口粮已断供，请立即按 S 补给。」' : `「铺内阴气已至 ${state.h}，建议净铺或请符镇煞。」`;
+            state.ration === 0 ? t('hud.urgent.ration') : t('hud.urgent.yin', { h: state.h });
           if (guideDismiss) guideDismiss.hidden = true;
         } else if (aqiStrip.dataset.mode !== 'guide') {
           aqiStrip.hidden = true;

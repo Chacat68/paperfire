@@ -670,6 +670,12 @@ dialog{
 .settings-row-info strong{font:700 .86rem var(--serif);color:#fff0d8}
 .settings-row-info small{font-size:.73rem;color:var(--muted)}
 .settings-inline-btn{flex-shrink:0;min-height:34px;padding:0 14px;font-family:var(--serif);font-size:.8rem}
+.settings-locale-select{
+  min-width:158px;padding:6px 10px;font-family:var(--serif);font-size:.82rem;
+  color:#f7ebd6;background:rgba(16,12,10,.92);border:1px solid rgba(206,168,120,.36);border-radius:3px;cursor:pointer}
+.settings-locale-select:hover,.settings-locale-select:focus-visible{
+  border-color:rgba(232,186,126,.72);outline:none}
+.settings-locale-select option{background:#181311;color:#f7ebd6}
 #settings-dialog .move{height:auto;min-height:46px;padding:8px 12px}
 #settings-dialog .move strong,#settings-dialog .move small{white-space:normal;overflow:visible;text-overflow:clip}
 

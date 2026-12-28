@@ -1,4 +1,6 @@
 import { getDayMeta } from '../data/night';
+import { t } from '../i18n';
+import { localizeDayMeta } from '../i18n/data';
 import { isEndlessPeakDay } from './endless';
 
 export type WeatherCategory = 'fog' | 'damp' | 'omen' | 'finale';
@@ -26,16 +28,17 @@ export interface WeatherEffect {
 }
 
 export function getWeatherEffect(day: number): WeatherEffect {
-  const meta = getDayMeta(day);
-  const label = meta.weather;
+  const rawMeta = getDayMeta(day);
+  const rawLabel = rawMeta.weather;
+  const label = localizeDayMeta(day, rawMeta).weather;
 
-  if (day === 15 || label.includes('阴阳交昼')) {
+  if (day === 15 || rawLabel.includes('阴阳交昼')) {
     return {
       day,
       label,
       category: 'finale',
-      shortRule: '白单现+5 · 夜胜功德+6',
-      detail: '【天象·阴阳交昼】终审大日：白天活人单现钱回款 +5，今夜履约成功功德额外 +6。',
+      shortRule: t('weather.short.finale'),
+      detail: t('weather.detail.finale'),
       trapExposeBonusPts: 0,
       alleyBonusPts: 0,
       cleanShopBonusYin: 0,
@@ -46,13 +49,13 @@ export function getWeatherEffect(day: number): WeatherEffect {
     };
   }
 
-  if (label.includes('潮') || label.includes('雨')) {
+  if (rawLabel.includes('潮') || rawLabel.includes('雨')) {
     return {
       day,
       label,
       category: 'damp',
-      shortRule: '净铺阴气−1 · 夜胜现+5',
-      detail: `【天象·${label}】湿气重：收尾「扫灰焚香净铺」额外降阴气 −1；今夜履约成功额外加酬 +5 现金。`,
+      shortRule: t('weather.short.damp'),
+      detail: t('weather.detail.damp', { label }),
       trapExposeBonusPts: 0,
       alleyBonusPts: 0,
       cleanShopBonusYin: 1,
@@ -63,16 +66,14 @@ export function getWeatherEffect(day: number): WeatherEffect {
     };
   }
 
-  if (label.includes('雾')) {
+  if (rawLabel.includes('雾')) {
     const trapBonus = day >= 3 ? 2 : 0;
     return {
       day,
       label,
       category: 'fog',
-      shortRule: trapBonus ? '识破诱杀功德+2 · 拾遗功德+2' : '老槐巷拾遗功德+2',
-      detail: trapBonus
-        ? `【天象·${label}】迷雾藏真：入夜识破诱杀诡额外 +2 功德，白天后街老槐巷拾遗额外 +2 功德。`
-        : `【天象·${label}】初雾笼街：白天去后街老槐巷拾遗可额外收获 +2 功德。`,
+      shortRule: trapBonus ? t('weather.short.fogTrap') : t('weather.short.fog'),
+      detail: trapBonus ? t('weather.detail.fogTrap', { label }) : t('weather.detail.fog', { label }),
       trapExposeBonusPts: trapBonus,
       alleyBonusPts: 2,
       cleanShopBonusYin: 0,
@@ -90,8 +91,8 @@ export function getWeatherEffect(day: number): WeatherEffect {
     day,
     label,
     category: 'omen',
-    shortRule: `夜胜功德+${nightPts} · 茶楼/香火堂阴−1`,
-    detail: `【天象·${label}】诡气压境、险中求赏：今夜履约成功额外 +${nightPts} 功德；白天去后街茶楼或城隍香火堂额外降阴气 −1。`,
+    shortRule: t('weather.short.omen', { pts: nightPts }),
+    detail: t('weather.detail.omen', { label, pts: nightPts }),
     trapExposeBonusPts: 0,
     alleyBonusPts: 0,
     cleanShopBonusYin: 0,

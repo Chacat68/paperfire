@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { getNightOrderById, getScheduledNightOrder } from '../data/night';
 import { GAMEPLAY_UNLOCK_DAYS } from '../data/systemShop';
 import type { ActionOption, CardIconKind, GameState } from '../data/types';
@@ -483,7 +484,7 @@ export function buildSettleShopMoves(state: GameState): ActionOption[] {
 
   moves.push({
     id: 'dawn',
-    title: canRetireEndless ? '续守下一旬 · 迎接天明' : '迎接明日天明',
+    title: canRetireEndless ? '续守下一旬 · 迎接天明' : t('engine.action.dawn'),
     detail: urgentPendingForSecond.length > 0
       ? `${urgentPendingForSecond.length} 笔到期夜单未办 · 直接天明将逾期`
       : done

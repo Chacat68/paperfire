@@ -1,7 +1,14 @@
 import type { DialogueBeat } from '../data/types';
+import { t } from '../i18n';
 
 /** 单次对白框推荐最大可见字数（约 2 行清爽漫画排版，超出则自动拆成多页播放） */
 export const MAX_DIALOGUE_LINE_CHARS = 58;
+const MAX_LATIN_DIALOGUE_CHARS = 128;
+
+const CJK_RE = /[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]/;
+function isLatinLine(text: string): boolean {
+  return !CJK_RE.test(text);
+}
 
 const SOFT_ORPHAN_SLACK = 5;
 const MIN_TAIL_CHARS = 8;
@@ -141,10 +148,48 @@ function hasBalancedOuterQuotes(text: string): boolean {
   return depth === 0;
 }
 
-/** 将一条对白按字数上限智能拆分成多条短对白（保持中文句读自然与引用符号完整） */
+/** 将一条对白按字数上限智能拆分成多条短对白（保持中文句读自然与引用符号完整，英文按词边界切分） */
 export function splitDialogueLine(line: string, maxChars = MAX_DIALOGUE_LINE_CHARS): string[] {
   const trimmed = line.trim();
   if (!trimmed) return [''];
+
+  // Latin/English text: use wider char cap and split cleanly on punctuation or whitespace (never mid-word)
+  if (isLatinLine(trimmed)) {
+    const limit = maxChars === MAX_DIALOGUE_LINE_CHARS ? MAX_LATIN_DIALOGUE_CHARS : maxChars;
+    if (visibleDialogueLength(trimmed) <= limit + SOFT_ORPHAN_SLACK) return [trimmed];
+    const wrappedQ = trimmed.startsWith('"') && trimmed.endsWith('"') && trimmed.length > 2;
+    const body = wrappedQ ? trimmed.slice(1, -1).trim() : trimmed;
+    const sentences = body.match(/[^.!?]+[.!?]+["']?|[^.!?]+$/g)?.map((s) => s.trim()).filter(Boolean) ?? [body];
+    const chunks: string[] = [];
+    let cur = '';
+    for (const s of sentences) {
+      if (s.length > limit) {
+        if (cur) {
+          chunks.push(cur);
+          cur = '';
+        }
+        const words = s.split(/\s+/);
+        for (const w of words) {
+          if (!cur) cur = w;
+          else if (cur.length + 1 + w.length <= limit) cur = `${cur} ${w}`;
+          else {
+            chunks.push(cur);
+            cur = w;
+          }
+        }
+      } else if (!cur) {
+        cur = s;
+      } else if (cur.length + 1 + s.length <= limit) {
+        cur = `${cur} ${s}`;
+      } else {
+        chunks.push(cur);
+        cur = s;
+      }
+    }
+    if (cur) chunks.push(cur);
+    return wrappedQ ? chunks.map((c) => `"${c}"`) : chunks;
+  }
+
   if (visibleDialogueLength(trimmed) <= maxChars + SOFT_ORPHAN_SLACK) return [trimmed];
 
   const wrapped = hasBalancedOuterQuotes(trimmed);
@@ -211,20 +256,6 @@ export function paginateDialogueBeats(
   return expanded;
 }
 
-const DAY_BEAT_PROMPTS = [
-  { title: '「请讲，这单有何讲究？」', hint: '听明来意' },
-  { title: '「尺寸料子怎么定？」', hint: '细问要求' },
-  { title: '「交期与细节如何？」', hint: '核清细节' },
-  { title: '「接着说，我记在账上」', hint: '听完再定' }
-] as const;
-
-const NIGHT_BEAT_PROMPTS = [
-  { title: '「站稳门槛外，报明来意」', hint: '听清来意' },
-  { title: '「这单要扎什么、怎么交？」', hint: '核清要求' },
-  { title: '「还有何话未说清？」', hint: '继续听讲' },
-  { title: '「把话说透，莫藏掖」', hint: '细听来意' }
-] as const;
-
 /**
  * 生成不重复、带进度感的对白推进按钮文案：
  * - 若下一页属于同一段超长台词的续句（nextBeat.cue === ''），显示「继续往下听」而非假装玩家反复插话；
@@ -244,21 +275,21 @@ export function getDialogueAdvancePrompt(
   if (isContinuation) {
     const prevWasContinuation = Boolean(stepIdx > 0 && !beats[stepIdx]?.cue);
     const title = isFinalStep
-      ? '听完最后一句'
+      ? t('dialogue.contFinal')
       : prevWasContinuation
-        ? '听清下句交代'
-        : '继续往下听';
+        ? t('dialogue.contNext')
+        : t('dialogue.contMore');
     const detail = isFinalStep
-      ? `第 ${currentNum}/${total} 句 · 听完即${isNight ? '决断' : '择工艺'}`
-      : `第 ${currentNum}/${total} 句 · 听完这段话`;
-    return { title, detail, badge: `继续 ${currentNum}/${total}` };
+      ? t(isNight ? 'dialogue.stepDetailFinalNight' : 'dialogue.stepDetailFinalDay', { cur: currentNum, total })
+      : t('dialogue.stepDetailMore', { cur: currentNum, total });
+    return { title, detail, badge: t('dialogue.badgeContinue', { cur: currentNum, total }) };
   }
 
   if (isFinalStep) {
     return {
-      title: isNight ? '「规矩说透，我再定接不接」' : '「还有什么忌讳要求？」',
-      detail: `第 ${currentNum}/${total} 句 · 听完即${isNight ? '决断' : '择工艺'}`,
-      badge: `${isNight ? '盘问' : '回话'} ${currentNum}/${total}`
+      title: t(isNight ? 'dialogue.finalNightTitle' : 'dialogue.finalDayTitle'),
+      detail: t(isNight ? 'dialogue.stepDetailFinalNight' : 'dialogue.stepDetailFinalDay', { cur: currentNum, total }),
+      badge: t(isNight ? 'dialogue.badgeAskNight' : 'dialogue.badgeReplyDay', { cur: currentNum, total })
     };
   }
 
@@ -267,11 +298,12 @@ export function getDialogueAdvancePrompt(
   for (let i = 1; i <= stepIdx && i < beats.length; i++) {
     if (beats[i].cue) beatOrder += 1;
   }
-  const pool = isNight ? NIGHT_BEAT_PROMPTS : DAY_BEAT_PROMPTS;
-  const entry = pool[beatOrder % pool.length];
+  const idx = beatOrder % 4;
+  const titleKey = (isNight ? `dialogue.nightPrompt${idx}Title` : `dialogue.dayPrompt${idx}Title`) as Parameters<typeof t>[0];
+  const hintKey = (isNight ? `dialogue.nightPrompt${idx}Hint` : `dialogue.dayPrompt${idx}Hint`) as Parameters<typeof t>[0];
   return {
-    title: entry.title,
-    detail: `第 ${currentNum}/${total} 句 · ${entry.hint}`,
-    badge: `${isNight ? '盘问' : '回话'} ${currentNum}/${total}`
+    title: t(titleKey),
+    detail: `第 ${currentNum}/${total} · ${t(hintKey)}`,
+    badge: t(isNight ? 'dialogue.badgeAskNight' : 'dialogue.badgeReplyDay', { cur: currentNum, total })
   };
 }
